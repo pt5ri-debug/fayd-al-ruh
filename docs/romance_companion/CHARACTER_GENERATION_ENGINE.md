@@ -138,6 +138,36 @@ instead of sliding off the skin).
 - `merge_anatomy` appends both to the body; the body is found by **topology**
   (the largest connected shell), never by position in the vertex list.
 
+## Breast shaping (a complete adult breast, not a shallow morph)
+
+The MakeHuman bust morph alone is subtle, so `BreastShape` / `shape_breasts` add a
+real, rounded breast volume on top of it. Each breast is built as a smooth dome in
+its own anatomical frame: the displacement falls to zero at the footprint's edge,
+so the chest stays one unbroken skin, and a smooth cleavage window keeps the two
+domes from ever pulling one vertex in two directions. The neutral settings return
+the mesh **exactly** as it was built.
+
+The `woman` (and `feminine` / `curvy`) template now ships with a complete adult
+breast shape, so the default figure is a full 30-year-old woman rather than the
+base morph. Every component stays an individually editable dial:
+
+| dial | what it does |
+| --- | --- |
+| `breast_size` / `breast_size_left` / `breast_size_right` | the overall size, and each breast's own size |
+| `chest_size` | the ribcage the breasts sit on (independent of the breast volume) |
+| `breast_projection` | how far the breast stands forward |
+| `breast_fullness` | how round the breast is |
+| `breast_width` / `breast_length` | the breast's own horizontal and vertical radius on the chest |
+| `breast_upper_fullness` / `breast_lower_fullness` | how full the upper and lower poles are |
+| `breast_separation` / `breast_height` | the distance between the two, and how high they sit |
+| `breast_sag` | how much the lower half hangs |
+| `breast_tilt` | the breast's own direction up/down (degrees) |
+| `breast_outward` | the breast's own direction in/out (degrees) |
+
+One-click shapes are `flat`, `small`, `medium`, `large`, `full`, and
+`woman30` (the complete 30-year-old default); a preset only sets dials, so every
+value stays editable afterwards.
+
 The controls, in the window's **Intimate detail** group:
 
 | dial | what it does |
@@ -146,8 +176,10 @@ The controls, in the window's **Intimate detail** group:
 | `genital_size` / `genital_length` / `genital_fullness` | the set's overall scale, forward extent, and fullness |
 | `genital_direction` | the set's tilt in the vertical plane (degrees) |
 | `areola` / `areola_raise` | the areola's size, and how far it stands proud |
+| `areola_width` / `areola_height` | the areola's horizontal and vertical radius (1 is round, so the two make an oval) |
 | `nipple_size` / `nipple_length` | the nipple's radius (relative to the areola) and protrusion |
-| `nipple_direction` / `nipple_spacing` | the protrusion's tilt, and the two areolae's separation |
+| `nipple_direction` / `nipple_outward` | the protrusion's tilt up/down and in/out |
+| `nipple_spacing` | the two areolae's separation |
 | `nipple_color` / `nipple_tip_color` / `genital_color` | the areola's, the nipple's, and the set's own colours |
 
 **Age safety is structural**: `FigureParameters.minor` is an explicit, auditable

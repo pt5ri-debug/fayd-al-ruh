@@ -128,6 +128,18 @@ class FigureParameters:
     breast_height: float = 1.0
     #: How much the lower half hangs (``0`` is perky, ``1`` is a full droop).
     breast_sag: float = 0.0
+    #: The breast's own horizontal radius on the chest (a multiplier).
+    breast_width: float = 1.0
+    #: The breast's own vertical radius on the chest (a multiplier).
+    breast_length: float = 1.0
+    #: How full the upper pole is (the part above the nipple).
+    breast_upper_fullness: float = 1.0
+    #: How full the lower pole is (the part below the nipple).
+    breast_lower_fullness: float = 1.0
+    #: The breast's direction in the vertical plane (degrees, ``+`` is up).
+    breast_tilt: float = 0.0
+    #: The breast's direction outward from the body (degrees, ``+`` is out).
+    breast_outward: float = 0.0
     waist_shape: float = 0.0
     hip_shape: float = 0.0
     belly: float = 0.0
@@ -209,6 +221,13 @@ class FigureParameters:
     nipple_direction: float = 0.0
     #: The two areolae's separation, as a multiplier of their natural spacing.
     nipple_spacing: float = 1.0
+    #: The areola's horizontal radius as a multiplier of its base radius (``1`` is
+    #: round, below 1 is narrow, above 1 is wide).
+    areola_width: float = 1.0
+    #: The areola's vertical radius as a multiplier of its base radius.
+    areola_height: float = 1.0
+    #: The nipple's direction outward from the body (degrees, ``+`` is out).
+    nipple_outward: float = 0.0
     #: The genital set's tilt in the vertical plane (degrees, ``+`` is up).
     genital_direction: float = 0.0
     #: The genital set's forward extent, as a multiplier of its reference length.
@@ -298,6 +317,12 @@ class FigureParameters:
             "breast_fullness",
             "breast_separation",
             "breast_height",
+            "breast_width",
+            "breast_length",
+            "breast_upper_fullness",
+            "breast_lower_fullness",
+            "areola_width",
+            "areola_height",
         ):
             value = getattr(self, field_name)
             if value <= 0.0:
@@ -327,7 +352,13 @@ class FigureParameters:
         for field_name in ("nipple_spacing",):
             if getattr(self, field_name) <= 0.0:
                 raise ValueError(f"Figure {field_name} must be positive.")
-        for field_name in ("nipple_direction", "genital_direction"):
+        for field_name in (
+            "nipple_direction",
+            "nipple_outward",
+            "genital_direction",
+            "breast_tilt",
+            "breast_outward",
+        ):
             if not -90.0 <= getattr(self, field_name) <= 90.0:
                 raise ValueError(f"Figure {field_name} must be between -90 and 90 degrees.")
         if not 0 <= self.subdivisions <= 2:
@@ -792,6 +823,12 @@ def _breast_shape(params: FigureParameters) -> BreastShape:
         separation=params.breast_separation,
         height=params.breast_height,
         sag=params.breast_sag,
+        width=params.breast_width,
+        length=params.breast_length,
+        upper_fullness=params.breast_upper_fullness,
+        lower_fullness=params.breast_lower_fullness,
+        tilt=params.breast_tilt,
+        outward=params.breast_outward,
     )
 
 
@@ -811,6 +848,9 @@ def _breast_detail(params: FigureParameters) -> BreastDetail | None:
         nipple_length=params.nipple_length,
         nipple_direction=params.nipple_direction,
         nipple_spacing=params.nipple_spacing,
+        areola_width=params.areola_width,
+        areola_height=params.areola_height,
+        nipple_outward=params.nipple_outward,
         areola_color=params.nipple_color,
         nipple_color=params.nipple_tip_color,
     )
@@ -1312,6 +1352,12 @@ FIGURE_PRESETS: dict[str, FigureParameters] = {
         waist=0.22,
         chest_depth=0.21,
         bust=0.5,
+        breast_size=1.20,
+        breast_projection=1.10,
+        breast_fullness=1.05,
+        breast_upper_fullness=0.95,
+        breast_lower_fullness=1.10,
+        breast_sag=0.18,
         waist_shape=0.6,
         hip_shape=0.5,
         arm_thickness=0.92,
@@ -1351,6 +1397,11 @@ FIGURE_PRESETS: dict[str, FigureParameters] = {
         hip_width=0.37,
         waist=0.30,
         bust=0.62,
+        breast_size=1.35,
+        breast_projection=1.18,
+        breast_fullness=1.10,
+        breast_lower_fullness=1.18,
+        breast_sag=0.24,
         waist_shape=0.7,
         hip_shape=0.7,
         belly=0.25,
@@ -1370,6 +1421,17 @@ FIGURE_PRESETS: dict[str, FigureParameters] = {
         waist=0.22,
         chest_depth=0.21,
         bust=0.5,
+        # A complete adult breast: a full rounded volume with a fuller lower pole,
+        # a gentle rise, and a natural resting drop -- not the shallow bust morph
+        # alone. Every one of these stays an individually editable dial.
+        breast_size=1.20,
+        breast_projection=1.10,
+        breast_fullness=1.05,
+        breast_width=1.00,
+        breast_length=1.02,
+        breast_upper_fullness=0.95,
+        breast_lower_fullness=1.10,
+        breast_sag=0.18,
         waist_shape=0.6,
         hip_shape=0.5,
         arm_thickness=0.92,

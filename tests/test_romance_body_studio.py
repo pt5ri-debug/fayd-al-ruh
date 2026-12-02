@@ -1248,7 +1248,9 @@ def test_the_body_window_imports_and_edits_a_model(tmp_path: Path) -> None:
 def test_the_breast_shapes_are_named_bilingual_and_distinct() -> None:
     from core.romance.body import breast_preset_keys, breast_preset_titles
 
-    assert breast_preset_keys() == ("flat", "small", "medium", "large", "full")
+    assert breast_preset_keys() == (
+        "flat", "small", "medium", "large", "full", "woman30",
+    )
     english = dict(breast_preset_titles("en"))
     arabic = dict(breast_preset_titles("ar"))
     assert set(english) == set(arabic) == set(breast_preset_keys())
@@ -1260,7 +1262,7 @@ def test_each_breast_shape_sets_every_size_dial_and_moves_the_mesh() -> None:
     from core.scene3d_figures import build_figure_mesh
 
     base = default_parameters()
-    for key in ("flat", "small", "medium", "large", "full"):
+    for key in ("flat", "small", "medium", "large", "full", "woman30"):
         changes = breast_preset_changes(key)
         assert set(changes) >= {
             "breast_size",
@@ -1268,6 +1270,10 @@ def test_each_breast_shape_sets_every_size_dial_and_moves_the_mesh() -> None:
             "breast_projection",
             "breast_fullness",
             "breast_sag",
+            "breast_width",
+            "breast_length",
+            "breast_upper_fullness",
+            "breast_lower_fullness",
         }
         shaped = apply_breast_preset(base, key)
         assert shaped.breast_size == pytest.approx(changes["breast_size"])
@@ -1305,7 +1311,7 @@ def test_the_body_window_has_one_click_breast_shapes(tmp_path: Path) -> None:
         root.update()
         buttons = _all_buttons(dialog.window)
         labels = {button.cget("text") for button in buttons}
-        assert {"Flat", "Small", "Medium", "Large", "Full"} <= labels
+        assert {"Flat", "Small", "Medium", "Large", "Full", "Woman (30)"} <= labels
         large = next(button for button in buttons if button.cget("text") == "Large")
         large.invoke()
         root.update()
