@@ -487,10 +487,20 @@ def group_titles(language: str = "en") -> tuple[tuple[str, str], ...]:
 #: The ready-made bodies a user can start from and then edit. Each is a full set of
 #: dials, so applying one really changes the body.
 BODY_PRESETS: tuple[tuple[str, str, str, FigureParameters], ...] = (
-    ("woman", "Woman", "امرأة", FIGURE_PRESETS["woman"]),
+    # -- the age gallery: a man and a woman at every stage of life.
     ("girl", "Girl", "بنت", FIGURE_PRESETS["girl"]),
-    ("man", "Man", "رجل", FIGURE_PRESETS["man"]),
     ("boy", "Boy", "ولد", FIGURE_PRESETS["boy"]),
+    ("teen_girl", "Teen girl", "فتاة مراهقة", FIGURE_PRESETS["teen_girl"]),
+    ("teen_boy", "Teen boy", "فتى مراهق", FIGURE_PRESETS["teen_boy"]),
+    ("young_woman", "Young woman", "شابة", FIGURE_PRESETS["young_woman"]),
+    ("young_man", "Young man", "شاب", FIGURE_PRESETS["young_man"]),
+    ("woman", "Woman", "امرأة", FIGURE_PRESETS["woman"]),
+    ("man", "Man", "رجل", FIGURE_PRESETS["man"]),
+    ("mature_woman", "Mature woman", "امرأة ناضجة", FIGURE_PRESETS["mature_woman"]),
+    ("mature_man", "Mature man", "رجل ناضج", FIGURE_PRESETS["mature_man"]),
+    ("senior_woman", "Senior woman", "مسنّة", FIGURE_PRESETS["senior_woman"]),
+    ("senior_man", "Senior man", "مسنّ", FIGURE_PRESETS["senior_man"]),
+    # -- build families, for a shape rather than an age.
     ("average", "Average adult", "بالغ معتاد", FIGURE_PRESETS["adult"]),
     ("athletic", "Athletic", "رياضي", FIGURE_PRESETS["athletic"]),
     ("slim", "Slim", "نحيف", FIGURE_PRESETS["slim"]),

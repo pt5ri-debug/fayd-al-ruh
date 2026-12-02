@@ -8404,3 +8404,38 @@ regression monitor each can refuse a change.
   the outward nipple judgements, and its dial catalogues were widened;
   `tests/test_romance_body_studio.py` pins the sixth preset and the new dials.
   Gates: ruff clean, mypy 1211 files OK, the anatomy/body/scene suites green.
+
+- Phase 76 — **the Body & shape studio becomes an age gallery with a bilingual,
+  professional interface**. Three additive pieces. **(1) A complete body at every
+  stage of life.** `core/scene3d_figures.FIGURE_PRESETS` gained eight real
+  presets -- `teen_girl`/`teen_boy`, `young_woman`/`young_man`,
+  `mature_woman`/`mature_man`, `senior_woman`/`senior_man` -- beside the four base
+  figures, each a complete body on real proportions with the height, head size,
+  build, belly, bust and hair colour changing with age (a senior is shorter and
+  fuller with grey hair; a child has the classic larger head). A minor's figure is
+  built with the `minor` flag, so no adult anatomy is ever generated for a girl, a
+  boy, or a teen. `core/romance/figures.py` gained `GALLERY` (twelve figures in
+  six bilingual age groups), `AgeGroup`/`GalleryFigure`, `age_group_titles`,
+  `figure_gallery`, `gallery_by_age(sex=)`, `gallery_parameters` (a `KeyError` for
+  an unknown key), and `figure_for_character` (sex + `fictional_age` -> the right
+  age figure, never an adult body for a minor, and a documented default when no
+  age is recorded); `default_parameters` and `slot_parameters_for_character` now
+  open on that age figure. `BODY_PRESETS` carries the eight as templates.
+  **(2) The studio's first section is the gallery.** `gui/romance_body.py` gained
+  a **Figure gallery (every age)** sidebar section -- an all/women/men filter, one
+  group per age with the two figures -- that applies a figure's measurements in
+  one click while every dial stays editable; the service exposes `body_gallery`/
+  `body_age_groups`/`body_gallery_figure`/`apply_body_gallery`/
+  `character_gallery_figure`. **(3) The window is bilingual and reads as a
+  studio.** An EN/العربية switch in the header rebuilds the window in place in the
+  chosen language (every title the window owns goes through one `_t()` lookup with
+  an Arabic table), a live read-out line names the current figure, its age range,
+  height, build and pose, and the section order was reorganised so a professional
+  user starts from a body and moves outward (gallery, figure library, character
+  templates, ready-made bodies, body type, poses, measurements, lighting, camera,
+  model import). `tests/test_romance_figures.py` gained the gallery coverage, the
+  age-driven body differences, the character-age selection, the bilingual/filter
+  behaviour, and the minor-never-adult-anatomy judgement;
+  `tests/test_romance_body_studio.py` gained the service gallery, the age-aware
+  parameters, and the real window's gallery + language switch. Gates: ruff clean,
+  mypy clean, the figures/body/scene/anatomy suites green.

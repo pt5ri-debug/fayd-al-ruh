@@ -1319,3 +1319,85 @@ def test_the_body_window_has_one_click_breast_shapes(tmp_path: Path) -> None:
         assert dialog._dial_vars["breast_size"].get() == pytest.approx(1.40)
     finally:
         _close_window(root, dialog)
+
+
+# -- the age gallery ------------------------------------------------------
+
+
+def test_the_service_exposes_the_age_gallery(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    groups = service.body_age_groups()
+    assert [key for key, _title in groups] == [
+        "child", "teen", "young", "adult", "mature", "senior"
+    ]
+    assert dict(service.body_age_groups(language="ar"))["senior"] == "مسنّ"
+    gallery = service.body_gallery()
+    assert len(gallery) == 6
+    assert all(len(figures) == 2 for _key, _title, figures in gallery)
+    women = service.body_gallery(sex="female")
+    assert all(figure.sex == "female" for _k, _t, figures in women for figure in figures)
+    assert len(women) == 6
+
+
+def test_the_service_applies_a_gallery_figure_and_keeps_the_name(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    character = service.create_character(name="Amina", role=ROLE_COMPANION, gender="woman")
+    params = service.body_parameters(character.id)
+    updated = service.apply_body_gallery(params, "senior_woman")
+    assert updated.height == pytest.approx(1.57)
+    assert updated.name == "Amina"
+    assert updated.belly > 0.0
+    assert service.body_gallery_figure("senior_woman").age_range == "65+"
+    with pytest.raises(KeyError):
+        service.apply_body_gallery(params, "not-a-figure")
+
+
+def test_a_characters_gallery_figure_follows_its_sex(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    woman = service.create_character(name="Amina", role=ROLE_COMPANION, gender="woman")
+    man = service.create_character(name="Karim", role=ROLE_COMPANION, gender="man")
+    assert service.character_gallery_figure(woman.id) == "woman"
+    assert service.character_gallery_figure(man.id) == "man"
+    # A blank id is not an error: the studio may open before a character exists.
+    assert service.character_gallery_figure("") == "woman"
+
+
+@pytest.mark.skipif(not _display_available(), reason="no display available")
+def test_the_body_window_browses_the_gallery_and_switches_language(tmp_path: Path) -> None:
+    import tkinter as tk
+
+    from gui.app import DARK_THEME
+    from gui.romance_body import BodyStudioDialog
+
+    service = _service(tmp_path)
+    character = service.create_character(name="Amina", role=ROLE_COMPANION, gender="woman")
+    root = tk.Tk()
+    root.withdraw()
+    dialog = None
+    try:
+        dialog = BodyStudioDialog(
+            root, service, character.id, role=ROLE_COMPANION,
+            theme=DARK_THEME, font="TkDefaultFont", mono="TkFixedFont",
+        )
+        root.update()
+        # Every gallery figure is a real, placed button.
+        assert len(dialog._gallery_buttons) == 12
+        assert all(button.winfo_manager() for button in dialog._gallery_buttons.values())
+        # Choosing a senior woman really changes the body and the read-out.
+        dialog._apply_gallery_figure("senior_woman")
+        root.update()
+        assert dialog._gallery_key == "senior_woman"
+        assert dialog._params.height == pytest.approx(1.57)
+        assert dialog._params.name == "Amina"
+        # The filter narrows the gallery to one sex.
+        dialog._set_gallery_sex("male")
+        root.update()
+        assert len(dialog._gallery_buttons) == 6
+        # The language switch rebuilds the window in Arabic, keeping the body.
+        dialog._set_language("ar")
+        root.update()
+        assert dialog._language == "ar"
+        assert dialog._params.height == pytest.approx(1.57)
+        assert dialog._gallery_label.cget("text").startswith("المجسم الحالي")
+    finally:
+        _close_window(root, dialog)

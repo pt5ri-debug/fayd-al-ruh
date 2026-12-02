@@ -502,3 +502,94 @@ def test_the_body_window_imports_a_model_into_a_figure(tmp_path) -> None:
             dialog._close()
         root.destroy()
         gc.collect()
+
+
+# -- the age gallery ------------------------------------------------------
+
+
+def test_the_gallery_covers_every_age_for_both_sexes() -> None:
+    from core.romance.figures import AGE_GROUPS, GALLERY
+
+    assert len(GALLERY) == 12
+    for group_key, _english, _arabic in AGE_GROUPS:
+        figures = [figure for figure in GALLERY if figure.age_group == group_key]
+        assert {figure.sex for figure in figures} == {"female", "male"}, group_key
+    for figure in GALLERY:
+        # Every gallery entry is a real preset, with a title in both languages.
+        assert figure.key in FIGURE_PRESETS
+        assert figure.title("en") and figure.title("ar")
+        assert figure.age_range
+        # The minor flag agrees with the preset that actually builds the body.
+        assert FIGURE_PRESETS[figure.key].is_minor == figure.minor
+
+
+def test_the_gallery_figures_are_real_bodies_that_change_with_age() -> None:
+    from core.romance.figures import gallery_parameters
+
+    child = gallery_parameters("girl")
+    adult = gallery_parameters("woman")
+    senior = gallery_parameters("senior_woman")
+    man = gallery_parameters("man")
+    senior_man = gallery_parameters("senior_man")
+    # A child is shorter with a proportionally larger head; a senior is shorter
+    # again, with a fuller middle and grey hair.
+    assert child.height < adult.height
+    assert child.head_scale > adult.head_scale
+    assert senior.height < adult.height
+    assert senior.belly > adult.belly
+    assert senior.hair_color[0] > 0.6
+    assert senior_man.height < man.height
+    assert senior_man.hair_color[0] > 0.6
+    # The teen figures are minors, so their adult anatomy is never generated.
+    assert gallery_parameters("teen_girl").is_minor
+    assert gallery_parameters("teen_boy").is_minor
+
+
+def test_the_character_age_selects_the_gallery_figure() -> None:
+    from core.romance.figures import figure_for_character
+
+    assert figure_for_character(_Record("A", "woman", 8)) == "girl"
+    assert figure_for_character(_Record("A", "man", 8)) == "boy"
+    assert figure_for_character(_Record("A", "woman", 15)) == "teen_girl"
+    assert figure_for_character(_Record("A", "man", 15)) == "teen_boy"
+    assert figure_for_character(_Record("A", "woman", 22)) == "young_woman"
+    assert figure_for_character(_Record("A", "man", 22)) == "young_man"
+    assert figure_for_character(_Record("A", "woman", 35)) == "woman"
+    assert figure_for_character(_Record("A", "man", 35)) == "man"
+    assert figure_for_character(_Record("A", "woman", 55)) == "mature_woman"
+    assert figure_for_character(_Record("A", "man", 55)) == "mature_man"
+    assert figure_for_character(_Record("A", "woman", 70)) == "senior_woman"
+    assert figure_for_character(_Record("A", "man", 70)) == "senior_man"
+    # No age is shown as an adult; an unrecorded sex follows the woman's line,
+    # but a minor of unrecorded sex still gets a minor's body (never an adult's).
+    assert figure_for_character(_Record("A", "woman", None)) == "woman"
+    assert figure_for_character(_Record("A", "non-binary", 10)) == "girl"
+    assert figure_for_character(None) == "woman"
+
+
+def test_the_age_gallery_is_offered_in_both_languages_and_filtered_by_sex() -> None:
+    from core.romance.figures import (
+        age_group_titles,
+        gallery_by_age,
+        gallery_parameters,
+    )
+
+    assert dict(age_group_titles("ar"))["child"] == "طفل"
+    women = gallery_by_age("en", sex="female")
+    men = gallery_by_age("en", sex="male")
+    assert all(figure.sex == "female" for _k, _t, figures in women for figure in figures)
+    assert all(figure.sex == "male" for _k, _t, figures in men for figure in figures)
+    assert len(women) == len(men) == 6
+    with pytest.raises(KeyError):
+        gallery_parameters("not-a-figure")
+
+
+def test_a_gallery_minor_never_gets_adult_anatomy() -> None:
+    from core.romance.figures import gallery_parameters
+
+    for key in ("girl", "boy", "teen_girl", "teen_boy"):
+        mesh = build_figure_mesh(gallery_parameters(key))
+        # The base body alone: no areolae, nipples, or genital set are appended.
+        assert len(mesh.vertices) == 13_660, key
+    adult = build_figure_mesh(gallery_parameters("woman"))
+    assert len(adult.vertices) > 13_660

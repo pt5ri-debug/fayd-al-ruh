@@ -640,6 +640,46 @@ class RomanceStudioService:
 
         return tuple((key, BUILD_TITLES.get(key, key)) for key in BUILD_CHOICES)
 
+    # -- the age gallery --------------------------------------------------
+
+    def body_age_groups(self, *, language: str = "en") -> tuple[tuple[str, str], ...]:
+        """``(age-group key, title)`` for the gallery's browser, in life order."""
+        from core.romance.figures import age_group_titles
+
+        return age_group_titles(language)
+
+    def body_gallery(
+        self, *, language: str = "en", sex: str = "",
+    ) -> tuple[tuple[str, str, tuple[Any, ...]], ...]:
+        """The gallery grouped by age (optionally one sex), each figure named."""
+        from core.romance.figures import gallery_by_age
+
+        return gallery_by_age(language, sex=sex)
+
+    def body_gallery_figure(self, key: str) -> Any:
+        """The gallery entry named ``key``, or ``None`` when it is unknown."""
+        from core.romance.figures import find_gallery_figure
+
+        return find_gallery_figure(key)
+
+    def apply_body_gallery(self, params: Any, key: str) -> Any:
+        """Put a gallery figure's measurements on ``params`` (its name kept)."""
+        from core.romance.figures import gallery_parameters
+
+        preset = gallery_parameters(key)
+        return preset.with_changes(name=str(params.name or preset.name))
+
+    def character_gallery_figure(self, character_id: str) -> str:
+        """The gallery figure a character's own sex and age select."""
+        from core.best_effort import best_effort
+        from core.romance.figures import figure_for_character
+
+        character = None
+        if character_id:
+            with best_effort("resolve a character for the body gallery"):
+                character = self.character(character_id)
+        return figure_for_character(character)
+
     def set_body_dial(self, params: Any, key: str, value: Any) -> Any:
         """A copy of ``params`` with one dial set (clamped); unknown keys raise."""
         from core.romance.body import set_dial
