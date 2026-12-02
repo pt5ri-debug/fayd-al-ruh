@@ -65,6 +65,12 @@ def clamp(value: float, low: float, high: float) -> float:
     return min(high, max(low, number))
 
 
+def _smoothstep(t: float) -> float:
+    """A C1 0..1 ramp (used for the breast's smooth falloff and cleavage)."""
+    t = clamp(t, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 @dataclass(frozen=True)
 class BreastDetail:
     """The areola and nipple pair: size, protrusion, tilt, and colours."""
@@ -81,6 +87,14 @@ class BreastDetail:
     nipple_direction: float = 0.0
     #: How far apart the two are, as a multiplier of their natural separation.
     nipple_spacing: float = 1.0
+    #: The areola's horizontal radius, as a multiplier of its base radius. ``1``
+    #: is round; a value below 1 makes it narrow, above 1 makes it wide (an oval).
+    areola_width: float = 1.0
+    #: The areola's vertical radius, as a multiplier of its base radius.
+    areola_height: float = 1.0
+    #: Tilt of the protrusion axis toward the outside of the body (degrees, ``+``
+    #: points the nipple outward, away from the centre line).
+    nipple_outward: float = 0.0
     areola_color: RGB = (0.60, 0.34, 0.32)
     nipple_color: RGB = (0.66, 0.38, 0.35)
 
@@ -92,6 +106,9 @@ class BreastDetail:
             nipple_length=clamp(self.nipple_length, 0.0, 2.5),
             nipple_direction=clamp(self.nipple_direction, MIN_DIRECTION, MAX_DIRECTION),
             nipple_spacing=clamp(self.nipple_spacing, 0.5, 1.8),
+            areola_width=clamp(self.areola_width, 0.3, 2.0),
+            areola_height=clamp(self.areola_height, 0.3, 2.0),
+            nipple_outward=clamp(self.nipple_outward, MIN_DIRECTION, MAX_DIRECTION),
             areola_color=_rgb(self.areola_color),
             nipple_color=_rgb(self.nipple_color),
         )
@@ -120,6 +137,19 @@ class BreastShape:
     separation: float = 1.0
     height: float = 1.0
     sag: float = 0.0
+    #: The breast's width -- the horizontal radius of its root on the chest.
+    width: float = 1.0
+    #: The breast's length -- the vertical radius of its root on the chest.
+    length: float = 1.0
+    #: How full the upper pole is (the part above the nipple).
+    upper_fullness: float = 1.0
+    #: How full the lower pole is (the part below the nipple).
+    lower_fullness: float = 1.0
+    #: The breast's own direction in the vertical plane (degrees, ``+`` is up).
+    tilt: float = 0.0
+    #: The breast's own direction outward from the body (degrees, ``+`` is out,
+    #: away from the centre line).
+    outward: float = 0.0
 
     @property
     def is_neutral(self) -> bool:
@@ -133,6 +163,12 @@ class BreastShape:
             and abs(self.separation - 1.0) < 1e-9
             and abs(self.height - 1.0) < 1e-9
             and abs(self.sag) < 1e-9
+            and abs(self.width - 1.0) < 1e-9
+            and abs(self.length - 1.0) < 1e-9
+            and abs(self.upper_fullness - 1.0) < 1e-9
+            and abs(self.lower_fullness - 1.0) < 1e-9
+            and abs(self.tilt) < 1e-9
+            and abs(self.outward) < 1e-9
         )
 
     def size_for_side(self, side: float) -> float:
@@ -151,6 +187,12 @@ class BreastShape:
             separation=clamp(self.separation, 0.5, 1.8),
             height=clamp(self.height, 0.6, 1.4),
             sag=clamp(self.sag, 0.0, 1.0),
+            width=clamp(self.width, 0.3, 2.5),
+            length=clamp(self.length, 0.3, 2.5),
+            upper_fullness=clamp(self.upper_fullness, 0.2, 2.0),
+            lower_fullness=clamp(self.lower_fullness, 0.2, 2.0),
+            tilt=clamp(self.tilt, -60.0, 60.0),
+            outward=clamp(self.outward, -60.0, 60.0),
         )
 
 
@@ -284,13 +326,35 @@ class _Frame:
 
 def _tilt(frame: _Frame, degrees: float) -> _Frame:
     """Tilt a frame's outward axis toward its up axis (the direction dial)."""
-    if abs(degrees) < 1e-9:
+    return _tilt_two(frame, degrees, 0.0)
+
+
+def _tilt_two(
+    frame: _Frame, up_degrees: float, outward_degrees: float, *, side: float = 1.0
+) -> _Frame:
+    """Tilt a frame's outward axis toward up **and** outward.
+
+    The two angles are independent: ``up_degrees`` raises or lowers the axis in
+    the vertical plane and ``outward_degrees`` moves it toward the side of the body
+    (``+`` is away from the centre line for either breast). Both are bounded by the
+    direction dial's own range, so a hand-edited value cannot flip the surface.
+    """
+    up_angle = math.radians(clamp(up_degrees, MIN_DIRECTION, MAX_DIRECTION))
+    out_angle = math.radians(clamp(outward_degrees, MIN_DIRECTION, MAX_DIRECTION))
+    if abs(up_angle) < 1e-9 and abs(out_angle) < 1e-9:
         return frame
-    angle = math.radians(clamp(degrees, MIN_DIRECTION, MAX_DIRECTION))
-    cos_a, sin_a = math.cos(angle), math.sin(angle)
-    normal = (frame.n * cos_a + frame.u * sin_a).normalized()
-    up = (frame.u * cos_a - frame.n * sin_a).normalized()
-    return _Frame(frame.origin, normal, up)
+    normal = frame.n
+    up = frame.u
+    if abs(up_angle) > 1e-9:
+        # Rotate the pair in their own plane, so the basis stays orthonormal.
+        cos_a, sin_a = math.cos(up_angle), math.sin(up_angle)
+        normal, up = normal * cos_a + up * sin_a, up * cos_a - normal * sin_a
+    if abs(out_angle) > 1e-9:
+        # ``up`` is already perpendicular to both ``normal`` and ``r``, so the
+        # outward rotation needs only the normal moved.
+        cos_a, sin_a = math.cos(out_angle), math.sin(out_angle)
+        normal = normal * cos_a + frame.r * (sin_a * side)
+    return _Frame(frame.origin, normal.normalized(), up)
 
 
 # ---------------------------------------------------------------------------
@@ -303,6 +367,7 @@ def _dome(
     radius: float,
     height: float,
     *,
+    radius_up: float | None = None,
     rim: float = 0.0,
     segments: int = DEFAULT_SEGMENTS,
     rings: int = DEFAULT_RINGS,
@@ -312,19 +377,21 @@ def _dome(
     The rim sits *on* the surface (out = 0), so the disc's edge is flush with the
     skin and only its middle stands proud -- which is what an areola is. The
     profile is ``out = height * (1 - t**2)`` for ``t`` in ``0..1``, so it leaves
-    the surface tangentially instead of meeting it at a crease.
+    the surface tangentially instead of meeting it at a crease. ``radius`` is the
+    horizontal radius and ``radius_up`` the vertical one, so an oval areola is the
+    same builder with two different radii (``None`` keeps it round).
     """
+    up_radius = radius if radius_up is None else radius_up
     points: list[Vec3] = [frame.point(0.0, 0.0, height)]  # apex
     for ring in range(1, rings + 1):
         t = ring / rings
-        ring_radius = radius * t
         ring_out = height * (1.0 - t * t) + rim * t * t
         for segment in range(segments):
             angle = 2.0 * math.pi * segment / segments
             points.append(
                 frame.point(
-                    ring_radius * math.cos(angle),
-                    ring_radius * math.sin(angle),
+                    radius * t * math.cos(angle),
+                    up_radius * t * math.sin(angle),
                     ring_out,
                 )
             )
@@ -507,15 +574,18 @@ def _breast_frames(mesh: Mesh) -> tuple[_Frame, _Frame] | None:
     y_lo = low.y + height * 0.63
     y_hi = low.y + height * 0.79
     target_y = low.y + height * 0.715
-    target_x = height * 0.075
-    half_x = height * 0.030
-    half_y = height * 0.045
+    # A generous window around the anatomical point: the new ``tilt``/``outward``
+    # breast dials can move the apex a few centimetres, and the areola must follow
+    # it rather than stay behind at the old position.
+    target_x = height * 0.070
+    half_x = height * 0.050
+    half_y = height * 0.055
     torso = [
         index
         for index in indices
         if y_lo <= mesh.vertices[index].y <= y_hi
         and mesh.vertices[index].z > 0.0
-        and abs(mesh.vertices[index].x) <= height * 0.16
+        and abs(mesh.vertices[index].x) <= height * 0.17
     ]
     if not torso:
         return None
@@ -618,13 +688,18 @@ def shape_breasts(mesh: Mesh, shape: BreastShape) -> Mesh:
     """Deform the chest region by the breast dials, as real geometry.
 
     Every component is its own control: ``chest_size`` grows the ribcage the
-    breasts sit on, ``size`` scales both breasts, ``size_left``/``size_right``
-    scale each one independently, ``fullness`` rounds it, ``projection`` pushes it
-    forward, ``separation`` moves the two apart, ``height`` lifts them, and
-    ``sag`` lets the lower half hang. A smooth, bounded falloff around each
-    breast's own centre keeps the deformation local -- the sternum, the ribs, and
-    the back are untouched -- and the neutral settings return the mesh **exactly**
-    as it was built.
+    breasts sit on; ``size`` scales both breasts and ``size_left``/``size_right``
+    scale each one independently; ``width`` and ``length`` set the breast's own
+    root on the chest; ``projection`` pushes it forward; ``fullness`` rounds it and
+    ``upper_fullness``/``lower_fullness`` fill its two poles; ``separation`` moves
+    the two apart; ``height`` lifts them; ``sag`` lets the lower half hang; and
+    ``tilt``/``outward`` aim the breast itself up or down and in or out.
+
+    The breast is built as a smooth, rounded dome in each breast's own frame: the
+    displacement falls to zero at the footprint's edge, so the chest is one unbroken
+    skin, and a smooth cleavage window keeps the two domes from ever pulling one
+    vertex in two directions. The neutral settings return the mesh **exactly** as
+    it was built.
     """
     settings = shape.normalised()
     if settings.is_neutral:
@@ -652,7 +727,7 @@ def shape_breasts(mesh: Mesh, shape: BreastShape) -> Mesh:
                 vertex.y,
                 spine_z + (vertex.z - spine_z) * (1.0 + (settings.chest_size - 1.0) * 0.85 * weight),
             )
-    if (
+    breast_neutral = (
         abs(settings.size - 1.0) < 1e-9
         and abs(settings.size_left - 1.0) < 1e-9
         and abs(settings.size_right - 1.0) < 1e-9
@@ -661,7 +736,14 @@ def shape_breasts(mesh: Mesh, shape: BreastShape) -> Mesh:
         and abs(settings.separation - 1.0) < 1e-9
         and abs(settings.height - 1.0) < 1e-9
         and abs(settings.sag) < 1e-9
-    ):
+        and abs(settings.width - 1.0) < 1e-9
+        and abs(settings.length - 1.0) < 1e-9
+        and abs(settings.upper_fullness - 1.0) < 1e-9
+        and abs(settings.lower_fullness - 1.0) < 1e-9
+        and abs(settings.tilt) < 1e-9
+        and abs(settings.outward) < 1e-9
+    )
+    if breast_neutral:
         return Mesh(
             name=mesh.name, vertices=tuple(points), faces=mesh.faces,
             normals=(), vertex_colors=mesh.vertex_colors,
@@ -673,67 +755,67 @@ def shape_breasts(mesh: Mesh, shape: BreastShape) -> Mesh:
     frames = _breast_frames(work)
     if frames is None:
         return work
-    sigma_x = 0.075 * height
-    sigma_y = 0.090 * height
-    z_front = max(frame.origin.z for frame in frames)
-    z_limit = z_front - 0.13 * height
-    max_step = 0.07 * height
-    for index, vertex in enumerate(work.vertices):
-        if vertex.y < low.y + 0.56 * height or vertex.y > low.y + 0.87 * height:
-            continue
-        if vertex.z < z_limit:
-            continue
-        best_centre: Vec3 | None = None
-        best_weight = 0.0
-        best_dx = 0.0
-        best_dy = 0.0
-        for frame in frames:
-            centre = frame.origin
-            dx = vertex.x - centre.x
-            dy = vertex.y - centre.y
-            weight = math.exp(-0.5 * ((dx / sigma_x) ** 2 + (dy / sigma_y) ** 2))
-            # Fade the deformation out at the sternum, so the two sides never
-            # push a vertex across the centre line (which tore a visible seam
-            # down the middle of the chest).
-            weight *= min(1.0, (abs(vertex.x) / (0.028 * height)) ** 1.5)
-            if weight > best_weight:
-                best_weight = weight
-                best_centre = centre
-                best_dx = dx
-                best_dy = dy
-        if best_centre is None or best_weight < 1e-3:
-            continue
-        side = 1.0 if vertex.x >= 0.0 else -1.0
+    base_width = 0.056 * height
+    base_length = 0.068 * height
+    base_projection = 0.050 * height
+    for side, frame in ((1.0, frames[0]), (-1.0, frames[1])):
         # The overall breast size and that side's own size multiply together, so
         # "both bigger" and "only the left bigger" are independent controls.
         side_size = settings.size * settings.size_for_side(side)
-        scale = (
-            1.0
-            + (settings.fullness - 1.0) * 0.50 * best_weight
-            + (side_size - 1.0) * 0.50 * best_weight
+        radius_x = base_width * settings.width * (side_size ** 0.25)
+        radius_y = base_length * settings.length * (side_size ** 0.38)
+        projection = (
+            base_projection
+            * settings.projection
+            * (side_size ** 0.55)
+            * (settings.fullness ** 0.30)
         )
-        new_x = best_centre.x + best_dx * scale
-        new_y = best_centre.y + best_dy * scale
-        # Volume is three-dimensional: a larger or fuller breast also projects
-        # forward, not merely wider. Without this the size dial only widened the
-        # breast and the "size" control looked like it did nothing.
-        new_z = vertex.z + (
-            (settings.projection - 1.0) * 0.050
-            + (side_size - 1.0) * 0.035
-            + (settings.fullness - 1.0) * 0.015
-        ) * height * best_weight
-        new_x += (settings.separation - 1.0) * 0.020 * height * best_weight * side
-        new_y += (settings.height - 1.0) * 0.030 * height * best_weight
-        if settings.sag > 0.0 and best_dy < 0.0:
-            new_y -= settings.sag * 0.040 * height * best_weight
-            new_z += settings.sag * 0.012 * height * best_weight
-        # Never let a breast pull a vertex across the body's centre line.
-        new_x = max(new_x, 0.001 * height) if vertex.x >= 0.0 else min(new_x, -0.001 * height)
-        moved = Vec3(new_x, new_y, new_z)
-        displacement = moved - vertex
-        if displacement.length() > max_step:
-            moved = vertex + displacement * (max_step / displacement.length())
-        points[index] = moved
+        root = frame.origin
+        root = root + frame.u * ((settings.height - 1.0) * 0.030 * height)
+        root = root + frame.r * ((settings.separation - 1.0) * 0.020 * height * side)
+        # The breast's own direction: up/down and outward/inward, independent.
+        axis = frame.n
+        if abs(settings.tilt) > 1e-9:
+            angle = math.radians(settings.tilt)
+            axis = (axis * math.cos(angle) + frame.u * math.sin(angle)).normalized()
+        if abs(settings.outward) > 1e-9:
+            angle = math.radians(settings.outward)
+            axis = (
+                axis * math.cos(angle) + frame.r * math.sin(angle) * side
+            ).normalized()
+        for index, vertex in enumerate(work.vertices):
+            # Each side owns its own half, so one breast can never be deformed
+            # twice by the other's dome.
+            if vertex.x * side <= 0.0:
+                continue
+            if vertex.y < low.y + 0.54 * height or vertex.y > low.y + 0.90 * height:
+                continue
+            dx = (vertex - root).dot(frame.r)
+            dy = (vertex - root).dot(frame.u)
+            q2 = (dx / radius_x) ** 2 + (dy / radius_y) ** 2
+            if q2 >= 1.0:
+                continue
+            q2 = min(q2, 1.0)
+            # A smooth dome: its value and its slope both reach zero at the edge,
+            # so the breast meets the chest without a shelf or a crease.
+            profile = (1.0 - q2) ** 1.4
+            if dy < 0.0:
+                pole = 1.0 + (settings.lower_fullness - 1.0) * 0.45 * (-dy / radius_y)
+            else:
+                pole = 1.0 + (settings.upper_fullness - 1.0) * 0.45 * (dy / radius_y)
+            pole = max(0.15, pole)
+            # Fade to zero at the sternum, so the two breasts stay apart and a
+            # vertex is never displaced toward both sides at once.
+            cleave = _smoothstep((abs(vertex.x) - 0.004 * height) / (0.028 * height))
+            weight = profile * pole * cleave
+            if weight <= 1e-4:
+                continue
+            displacement = axis * (projection * weight)
+            if settings.sag > 0.0 and dy < 0.0:
+                # The lower pole hangs: it drops a little and comes forward with it.
+                drop = settings.sag * 0.028 * height * (-dy / radius_y) * weight
+                displacement = displacement + frame.u * (-drop) + axis * (drop * 0.35)
+            points[index] = vertex + displacement
     return Mesh(
         name=mesh.name,
         vertices=tuple(points),
@@ -775,14 +857,24 @@ def breast_geometry(mesh: Mesh, detail: BreastDetail) -> AnatomyGeometry:
             # world x, which would lift it off a curved chest.
             centre = centre + frame.r * ((settings.nipple_spacing - 1.0) * base_radius * 1.7 * side)
         placed = _Frame(centre, frame.n, frame.u)
+        # The areola can be oval: its horizontal and vertical radii are separate
+        # dials, so a wide or tall areola is the same dome with two radii.
         areola_points, areola_faces = _dome(
             placed,
-            base_radius,
+            base_radius * settings.areola_width,
             base_radius * 0.30 * settings.areola_raise,
+            radius_up=base_radius * settings.areola_height,
             rim=embed,
         )
         geometry.add(areola_points, areola_faces, settings.areola_color)
-        nipple_frame = _tilt(placed, settings.nipple_direction)
+        # The nipple's own direction: up/down *and* outward/inward, each an
+        # independent angle from the breast's surface normal.
+        nipple_frame = _tilt_two(
+            placed,
+            settings.nipple_direction,
+            settings.nipple_outward,
+            side=side,
+        )
         nipple_points, nipple_faces = _cone(
             nipple_frame,
             base_radius * settings.nipple_size,

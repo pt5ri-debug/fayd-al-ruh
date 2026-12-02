@@ -8372,3 +8372,35 @@ regression monitor each can refuse a change.
   the body remains the one large skin). Gates: ruff clean, mypy 1211 files OK,
   evaluation PASS (`overall` 0.9918 unchanged), the body/scene/anatomy suites
   green.
+
+- Phase 75 — **a complete adult breast, with every dimension and direction a
+  window control**. The reported defect: the woman's breast in the Body & shape
+  studio read as the shallow MakeHuman bust morph, not a full breast, and several
+  of its dimensions (width, length, upper/lower pole, direction) had no control at
+  all. Three additive pieces close it. **(1) The shape engine.** `core.human_anatomy`'s
+  `BreastShape` gained `width`, `length`, `upper_fullness`, `lower_fullness`,
+  `tilt`, and `outward`; `shape_breasts` was rewritten to build each breast as a
+  smooth, rounded **dome** in that breast's own anatomical frame, with the
+  displacement falling to zero at the footprint's edge (so the chest stays one
+  unbroken skin), a smooth cleavage window (so no vertex is pulled toward both
+  sides), an independent per-side size, and a forward axis aimed by `tilt`/`outward`.
+  The old ribcage (`chest_size`) behaviour and the exact-neutral early return are
+  preserved. **(2) The detail follows the shape.** `BreastDetail` gained
+  `areola_width`/`areola_height` (an oval areola is the same dome with two radii)
+  and `nipple_outward` (the nipple's horizontal aim), `_dome` takes a vertical
+  radius, and `_breast_frames`' search window was widened so the areola follows an
+  apex that a direction dial moved. **(3) The window and the defaults.**
+  `FigureParameters` carries the nine new fields; `core.romance.body`'s `DIALS`
+  exposes them in the **Breasts** and **Intimate detail** groups (the window's
+  generic dial builder draws every one, and the CLI's `--dials`/`--set` reach
+  them); the `woman` (and `feminine`/`curvy`) template now ships a **complete adult
+  breast** (`breast_size=1.20`, projection 1.10, fullness 1.05, lower-pole 1.10,
+  sag 0.18), so the default figure is a full 30-year-old woman; and a sixth
+  one-click shape, **Woman (30)** (`woman30`), applies that complete shape in one
+  click while every dial stays editable. The existing five presets also set the
+  new width/length/pole dials, so a click leaves a coherent shape rather than
+  whatever width happened to be there. `tests/test_human_anatomy.py` gained the
+  complete-breast volume, the direction-dials-move-the-apex, the oval areola, and
+  the outward nipple judgements, and its dial catalogues were widened;
+  `tests/test_romance_body_studio.py` pins the sixth preset and the new dials.
+  Gates: ruff clean, mypy 1211 files OK, the anatomy/body/scene suites green.

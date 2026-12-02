@@ -260,6 +260,36 @@ DIALS: tuple[DialSpec, ...] = (
         minimum=0.0, maximum=1.0, step=0.01,
         hint="How much the lower half hangs (0 is perky, 1 is a full droop)",
     ),
+    DialSpec(
+        "breast_width", "Breast width", "عرض الثدي", "breasts",
+        minimum=0.30, maximum=2.50, step=0.01,
+        hint="The breast's own horizontal radius on the chest",
+    ),
+    DialSpec(
+        "breast_length", "Breast length", "طول الثدي", "breasts",
+        minimum=0.30, maximum=2.50, step=0.01,
+        hint="The breast's own vertical radius on the chest",
+    ),
+    DialSpec(
+        "breast_upper_fullness", "Upper-pole fullness", "امتلاء أعلى الثدي", "breasts",
+        minimum=0.20, maximum=2.00, step=0.01,
+        hint="How full the breast is above the nipple",
+    ),
+    DialSpec(
+        "breast_lower_fullness", "Lower-pole fullness", "امتلاء أسفل الثدي", "breasts",
+        minimum=0.20, maximum=2.00, step=0.01,
+        hint="How full the breast is below the nipple",
+    ),
+    DialSpec(
+        "breast_tilt", "Breast direction (up/down)", "اتجاه الثدي (أعلى/أسفل)", "breasts",
+        minimum=-60.0, maximum=60.0, step=1.0,
+        hint="Aim the breast up or down (degrees, + is up)",
+    ),
+    DialSpec(
+        "breast_outward", "Breast direction (in/out)", "اتجاه الثدي (داخل/خارج)", "breasts",
+        minimum=-60.0, maximum=60.0, step=1.0,
+        hint="Aim the breast inward or outward (degrees, + is out)",
+    ),
     DialSpec("waist_shape", "Waist curve", "انحناء الخصر", "torso"),
     DialSpec("hip_shape", "Hip curve", "انحناء الحوض", "torso"),
     DialSpec("belly", "Belly", "البطن", "torso"),
@@ -373,6 +403,21 @@ DIALS: tuple[DialSpec, ...] = (
         hint="How far apart the two are, as a multiplier of their natural spacing",
     ),
     DialSpec(
+        "areola_width", "Areola width", "عرض الهالة", "intimate",
+        minimum=0.30, maximum=2.00, step=0.01,
+        hint="The areola's horizontal radius: 1 is round, below 1 is narrow, above 1 is wide",
+    ),
+    DialSpec(
+        "areola_height", "Areola height", "ارتفاع الهالة", "intimate",
+        minimum=0.30, maximum=2.00, step=0.01,
+        hint="The areola's vertical radius: 1 is round, below 1 is short, above 1 is tall",
+    ),
+    DialSpec(
+        "nipple_outward", "Nipple direction (in/out)", "اتجاه الحلمة (داخل/خارج)", "intimate",
+        minimum=-85.0, maximum=85.0, step=1.0,
+        hint="Aim the nipple inward or outward (degrees, + is out)",
+    ),
+    DialSpec(
         "subdivisions", "Mesh detail (smoothness)", "دقة الشبكة (النعومة)", "detail",
         kind="int", minimum=0, maximum=2, step=1,
         hint="How finely the skin mesh is subdivided: 0 is the raw mesh, 1 is the "
@@ -473,43 +518,66 @@ def body_preset_titles(language: str = "en") -> tuple[tuple[str, str], ...]:
 
 #: Ready-made breast shapes, as one click on the *Breasts* group. Each is a set of
 #: the breast dials applied together, so a user who wants a size picks a word
-#: rather than guessing six numbers -- and every dial stays individually editable
-#: afterwards, because a preset only sets them.
+#: rather than guessing a dozen numbers -- and every dial stays individually
+#: editable afterwards, because a preset only sets them.
 BREAST_PRESETS: tuple[tuple[str, str, str, dict[str, float]], ...] = (
     (
         "flat",
         "Flat",
         "مسطح",
         {"breast_size": 0.35, "bust": 0.10, "breast_projection": 0.50,
-         "breast_fullness": 0.50, "breast_sag": 0.30},
+         "breast_fullness": 0.50, "breast_width": 0.80, "breast_length": 0.85,
+         "breast_upper_fullness": 0.70, "breast_lower_fullness": 0.70,
+         "breast_sag": 0.30},
     ),
     (
         "small",
         "Small",
         "صغير",
         {"breast_size": 0.70, "bust": 0.30, "breast_projection": 0.80,
-         "breast_fullness": 0.55, "breast_sag": 0.35},
+         "breast_fullness": 0.55, "breast_width": 0.90, "breast_length": 0.95,
+         "breast_upper_fullness": 0.85, "breast_lower_fullness": 0.95,
+         "breast_sag": 0.35},
     ),
     (
         "medium",
         "Medium",
         "متوسط",
         {"breast_size": 1.00, "bust": 0.50, "breast_projection": 1.00,
-         "breast_fullness": 0.65, "breast_sag": 0.40},
+         "breast_fullness": 0.65, "breast_width": 1.00, "breast_length": 1.00,
+         "breast_upper_fullness": 0.90, "breast_lower_fullness": 1.05,
+         "breast_sag": 0.40},
     ),
     (
         "large",
         "Large",
         "كبير",
         {"breast_size": 1.40, "bust": 0.70, "breast_projection": 1.20,
-         "breast_fullness": 0.75, "breast_sag": 0.45},
+         "breast_fullness": 0.75, "breast_width": 1.08, "breast_length": 1.05,
+         "breast_upper_fullness": 0.92, "breast_lower_fullness": 1.12,
+         "breast_sag": 0.45},
     ),
     (
         "full",
         "Full",
         "ممتلئ",
         {"breast_size": 1.80, "bust": 0.85, "breast_projection": 1.35,
-         "breast_fullness": 0.85, "breast_sag": 0.50},
+         "breast_fullness": 0.85, "breast_width": 1.15, "breast_length": 1.10,
+         "breast_upper_fullness": 0.95, "breast_lower_fullness": 1.20,
+         "breast_sag": 0.50},
+    ),
+    (
+        # A complete adult breast: the owner's own default for a 30-year-old
+        # woman -- a full rounded volume, a fuller lower pole, a gentle lift and
+        # a natural resting drop. It is a starting point, not a fixed shape: every
+        # dial stays editable afterwards.
+        "woman30",
+        "Woman (30)",
+        "امرأة (٣٠)",
+        {"breast_size": 1.20, "bust": 0.60, "breast_projection": 1.08,
+         "breast_fullness": 1.05, "breast_width": 1.02, "breast_length": 1.02,
+         "breast_upper_fullness": 0.92, "breast_lower_fullness": 1.12,
+         "breast_sag": 0.18, "breast_tilt": 0.0, "breast_outward": 0.0},
     ),
 )
 

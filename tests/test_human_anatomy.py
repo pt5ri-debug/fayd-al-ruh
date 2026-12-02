@@ -132,6 +132,9 @@ NIPPLE_DIALS = (
     ("nipple_length", 0.10, 2.20),
     ("nipple_direction", -60.0, 60.0),
     ("nipple_spacing", 0.60, 1.70),
+    ("areola_width", 0.40, 1.90),
+    ("areola_height", 0.40, 1.90),
+    ("nipple_outward", -60.0, 60.0),
 )
 
 GENITAL_DIALS = (
@@ -154,6 +157,12 @@ BREAST_DIALS = (
     ("breast_separation", 0.60, 1.60),
     ("breast_height", 0.70, 1.30),
     ("breast_sag", 0.0, 1.0),
+    ("breast_width", 0.40, 2.20),
+    ("breast_length", 0.40, 2.20),
+    ("breast_upper_fullness", 0.30, 1.90),
+    ("breast_lower_fullness", 0.30, 1.90),
+    ("breast_tilt", -50.0, 50.0),
+    ("breast_outward", -50.0, 50.0),
 )
 
 
@@ -311,6 +320,90 @@ def test_the_full_chest_size_grows_the_ribcage_not_only_the_breast() -> None:
     assert half_width(BreastShape(size=2.0)) <= base + 0.005
 
 
+def test_the_woman_template_carries_a_complete_adult_breast() -> None:
+    """The default woman is not merely the shallow MakeHuman bust morph.
+
+    A full breast is a real volume: the preset's own dials add forward projection
+    to the breast, and the shaped chest stands deeper than the same body with every
+    breast dial returned to neutral.
+    """
+    from core.scene3d_figures import FIGURE_PRESETS, build_figure_mesh
+
+    woman = FIGURE_PRESETS["woman"]
+    assert woman.breast_size > 1.0
+    assert woman.breast_lower_fullness > 1.0
+    neutral = woman.with_changes(
+        breast_size=1.0,
+        breast_projection=1.0,
+        breast_fullness=1.0,
+        breast_width=1.0,
+        breast_length=1.0,
+        breast_upper_fullness=1.0,
+        breast_lower_fullness=1.0,
+        breast_sag=0.0,
+    )
+
+    def front(params) -> float:
+        mesh = build_figure_mesh(params)
+        low, high = mesh.bounds()
+        height = high.y - low.y
+        band = [
+            point
+            for point in mesh.vertices[:BODY_VERTICES]
+            if low.y + height * 0.66 <= point.y <= low.y + height * 0.78
+            and height * 0.04 < point.x < height * 0.16
+        ]
+        return max(point.z for point in band)
+
+    assert front(woman) > front(neutral) + 0.02
+
+
+def test_the_breast_direction_dials_aim_the_volume() -> None:
+    """``breast_tilt`` and ``breast_outward`` move the apex itself, not a number."""
+    from core.human_anatomy import _breast_frames
+    from core.scene3d_figures import build_figure_mesh
+
+    def apex(**changes):
+        mesh = build_figure_mesh(default_parameters().with_changes(**changes))
+        frames = _breast_frames(mesh)
+        assert frames is not None
+        return frames[0].origin
+
+    up = apex(breast_tilt=40.0)
+    down = apex(breast_tilt=-40.0)
+    out = apex(breast_outward=40.0)
+    inward = apex(breast_outward=-40.0)
+    assert up.y > down.y + 0.010
+    assert out.x > inward.x + 0.010
+
+
+def test_the_areola_can_be_an_oval() -> None:
+    wide = _mesh(areola_width=1.80, areola_height=0.60)
+    tall = _mesh(areola_width=0.60, areola_height=1.80)
+
+    def extent(mesh):
+        # The left areola is the first 61 detail vertices (one dome).
+        points = mesh.vertices[BODY_VERTICES : BODY_VERTICES + 61]
+        return (
+            max(point.x for point in points) - min(point.x for point in points),
+            max(point.y for point in points) - min(point.y for point in points),
+        )
+
+    wide_x, wide_y = extent(wide)
+    tall_x, tall_y = extent(tall)
+    assert wide_x > tall_x
+    assert tall_y > wide_y
+
+
+def test_the_nipple_can_be_aimed_outward() -> None:
+    outward = _mesh(nipple_outward=40.0)
+    inward = _mesh(nipple_outward=-40.0)
+    # The left nipple's tip is the apex of the second detail dome (61..101).
+    out_tip = outward.vertices[BODY_VERTICES + 61]
+    in_tip = inward.vertices[BODY_VERTICES + 61]
+    assert out_tip.x > in_tip.x + 0.005
+
+
 def test_an_erection_changes_the_male_organ_itself() -> None:
     flaccid = _mesh(genital_sex="male", genital_erection=0.0)
     erect = _mesh(genital_sex="male", genital_erection=1.0)
@@ -378,6 +471,9 @@ def test_the_intimate_group_holds_every_detail_dial() -> None:
         "nipple_length",
         "nipple_direction",
         "nipple_spacing",
+        "areola_width",
+        "areola_height",
+        "nipple_outward",
     } <= keys
 
 
