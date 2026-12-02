@@ -50,6 +50,156 @@ _VIEW_BUTTONS: tuple[tuple[str, str], ...] = (("full", "Full body"), ("face", "F
 _PREVIEW_WIDTH = 420
 _PREVIEW_HEIGHT = 600
 
+#: The window's own Arabic labels. The dial, template, pose, breast and gallery
+#: titles already come from the service in either language, so this table is only
+#: the window's own furniture -- section titles, buttons, and the short notes. A
+#: string with no entry is shown in English, so a new control is never blank.
+_ARABIC: dict[str, str] = {
+    # header and notes
+    "Body & shape": "الجسم والقوام",
+    "Build the character's body: pick a template, then shape every measurement. "
+    "The picture is drawn by the project's own renderer and can become the "
+    "character's picture.": (
+        "ابنِ جسم الشخصية: اختر قالبًا ثم عدّل كل قياس. الرسم من مُصيّر المشروع "
+        "نفسه ويمكن أن يصبح صورة الشخصية."
+    ),
+    "Companion": "رفيق",
+    "Body studio": "استوديو الجسم",
+    "A parametric figure drawn locally by the project's own CPU rasteriser: "
+    "a subdivided, smooth-shaded mesh with per-part colour — not a licensed "
+    "likeness, a photograph, or a commercial render.": (
+        "مجسم بارامتري يُرسم محليًا بمُصيّر المشروع: شبكة ناعمة مظللة بألوان لكل "
+        "جزء — ليس صورة مرخّصة أو فوتوغرافية أو تصييرًا تجاريًا."
+    ),
+    # sections
+    "Figure gallery (every age)": "معرض المجسمات (كل الأعمار)",
+    "Figure library": "مكتبة المجسمات",
+    "Character templates": "قوالب الشخصيات",
+    "Model (import & edit)": "النموذج (استيراد وتعديل)",
+    "Camera (orbit)": "الكاميرا (دوران)",
+    "Lighting": "الإضاءة",
+    "Ready-made bodies": "أجسام جاهزة",
+    "Body type": "نوع البنية",
+    "Parameters": "القياسات",
+    "Pose": "الوضعية",
+    # gallery
+    "Browse a complete body at every stage of life — a girl, a teen, a young "
+    "woman, an adult, a mature woman and a senior, and the same for men. Pick one "
+    "to start from; every measurement stays editable below.": (
+        "تصفّح جسمًا كاملًا في كل مرحلة عمرية — بنت، مراهقة، شابة، بالغة، ناضجة، "
+        "ومسنّة، وكذلك للرجال. اختر نقطة بداية، وكل القياسات تبقى قابلة للتعديل."
+    ),
+    "All": "الكل",
+    "Women": "نساء",
+    "Men": "رجال",
+    "Show every age group": "اعرض كل الفئات العمرية",
+    "Current figure": "المجسم الحالي",
+    # figures / templates
+    "Start from one of four complete bodies — a woman, a girl, a man, or a "
+    "boy. The one matching the character is chosen for you. You can also import "
+    "a ready-made model (OBJ/STL/PLY) into any of the four.": (
+        "ابدأ من أحد أربعة أجسام كاملة — امرأة أو بنت أو رجل أو ولد. يُختار "
+        "المناسب للشخصية تلقائيًا. ويمكنك استيراد نموذج جاهز (OBJ/STL/PLY) في أي منها."
+    ),
+    "Import a model into this figure…": "استورد نموذجًا إلى هذا المجسم…",
+    "Edit this figure (resize, add parts)": "عدّل هذا المجسم (تحجيم وإضافة أجزاء)",
+    "Remove the imported model": "أزل النموذج المستورد",
+    "The native character engine's four base templates. Choosing one rebuilds "
+    "the body from that template; Save writes a preset you can return to.": (
+        "قوالب المحرك الأربعة. اختيار قالب يعيد بناء الجسم منه؛ و«حفظ» يكتب إعدادًا "
+        "يمكنك العودة إليه."
+    ),
+    "Regenerate from template": "أعد التوليد من القالب",
+    "Save custom preset…": "احفظ إعدادًا مخصصًا…",
+    "Load custom preset…": "حمّل إعدادًا مخصصًا…",
+    "Save this character's body": "احفظ جسم هذه الشخصية",
+    "Restore the saved body": "استعد الجسم المحفوظ",
+    # build / parameters / pose
+    "The build family the figure is drawn from.": "عائلة البنية التي يُرسم منها المجسم.",
+    "Search the measurements…": "ابحث في القياسات…",
+    "Undo": "تراجع",
+    "Redo": "إعادة",
+    "Reset every measurement": "صفّر كل القياسات",
+    "Type a pose (e.g. wave, sit, lying)…": "اكتب وضعية (مثلًا: تلويح، جلوس، استلقاء)…",
+    "Apply": "طبّق",
+    # camera
+    "Turn the camera around the body. The figure and its pose stay as they are. "
+    "Pick an angle, drag the sliders, or click and drag directly on the picture.": (
+        "أدِر الكاميرا حول الجسم. يبقى المجسم ووضعيته كما هما. اختر زاوية، أو اسحب "
+        "المؤشرات، أو اسحب الصورة مباشرة."
+    ),
+    "Turn (left / right)": "الدوران (يمين / يسار)",
+    "Height (up / down)": "الارتفاع (أعلى / أسفل)",
+    "Zoom (near / far)": "التقريب (قريب / بعيد)",
+    "Reset the camera": "أعد ضبط الكاميرا",
+    "Full body": "الجسم كاملًا",
+    "Face and head": "الوجه والرأس",
+    # lighting
+    "Light the body. This scales the studio's own three-point lighting.": (
+        "أضِئ الجسم. يضبط هذا شدة إضاءة الاستوديو ثلاثية النقاط."
+    ),
+    "Light intensity": "شدة الإضاءة",
+    "Reset the lighting": "أعد ضبط الإضاءة",
+    # actions
+    "Render": "ارسم",
+    "Use as the picture": "استخدمها كصورة",
+    "Reset the shape": "صفّر الشكل",
+    "Close": "إغلاق",
+    # model section
+    "Open a ready-made human model (OBJ, STL, or PLY), see it in the window, "
+    "change the size or shape of any part, and add a missing part.": (
+        "افتح نموذجًا بشريًا جاهزًا (OBJ أو STL أو PLY)، واعرضه، وغيّر حجم أو شكل أي "
+        "جزء، وأضف جزءًا ناقصًا."
+    ),
+    "Open a model…": "افتح نموذجًا…",
+    "Use the built body as a model": "استخدم الجسم المبني كنموذج",
+    "Save the model…": "احفظ النموذج…",
+    "Size": "الحجم",
+    "Move": "التحريك",
+    "Rotate": "التدوير",
+    "Reset the sliders": "صفّر المؤشرات",
+    "Apply the part edit": "طبّق تعديل الجزء",
+    "Shape to add": "الشكل المراد إضافته",
+    "Add the part": "أضف الجزء",
+    # parameters
+    "Breast shape": "شكل الصدر",
+    "Start from a ready-made body, then adjust any measurement below.": (
+        "ابدأ من جسم جاهز ثم عدّل أي قياس أدناه."
+    ),
+    # model section
+    "Open a ready-made model (OBJ, STL, or PLY) to see and edit it here, or turn "
+    "the built body into an editable model. Then pick a part and resize, move, or "
+    "rotate it — or add a missing part.": (
+        "افتح نموذجًا جاهزًا (OBJ أو STL أو PLY) لتراه وتعدّله هنا، أو حوّل الجسم "
+        "المبني إلى نموذج قابل للتعديل. ثم اختر جزءًا وغيّر حجمه أو حرّكه أو دوّره — "
+        "أو أضف جزءًا ناقصًا."
+    ),
+    "Import a model…": "استورد نموذجًا…",
+    "Use the built body as the model": "استخدم الجسم المبني كنموذج",
+    "Back to the built figure": "عودة إلى المجسم المبني",
+    "Part to edit": "الجزء المراد تعديله",
+    "Part width": "عرض الجزء",
+    "Part height": "ارتفاع الجزء",
+    "Part depth": "عمق الجزء",
+    "Move left / right": "تحريك يمينًا / يسارًا",
+    "Move up / down": "تحريك أعلى / أسفل",
+    "Move forward / back": "تحريك أمامًا / خلفًا",
+    "Rotate the part": "تدوير الجزء",
+    "Add size": "حجم الإضافة",
+    "Place it where the chosen part is and it fuses into the body as one skin. "
+    "Widen 'Add size' for a larger piece.": (
+        "ضعه حيث الجزء المختار ليندمج في الجسم كجلد واحد. وسّع «حجم الإضافة» لقطعة أكبر."
+    ),
+    # pose
+    "Choose a ready-made position, or describe one in words.": (
+        "اختر وضعية جاهزة، أو صِف وضعية بالكلمات."
+    ),
+    "Apply the described pose": "طبّق الوضعية الموصوفة",
+    # the language switch itself
+    "English": "English",
+    "العربية": "العربية",
+}
+
 
 class BodyStudioDialog(ThemedDialog):
     """The body builder for one character, with live preview and every dial."""
@@ -81,6 +231,16 @@ class BodyStudioDialog(ThemedDialog):
         self._on_close = on_close
         self._on_changed = on_changed
         self._closed = False
+        # The window is bilingual: the whole interface switches between English
+        # and Arabic without reopening, and every gallery/template title already
+        # comes from the service in the chosen language.
+        self._language = "en"
+        self._gallery_key = service.character_gallery_figure(character_id)
+        self._gallery_sex = ""
+        self._figure_buttons: dict[str, tk.Button] = {}
+        self._template_buttons: dict[str, tk.Button] = {}
+        self._gallery_buttons: dict[str, tk.Button] = {}
+        self._gallery_sex_buttons: dict[str, tk.Button] = {}
 
         self._params = service.character_body_parameters(character_id)
         self._figure_slot = service.character_figure_slot(character_id)
@@ -145,16 +305,57 @@ class BodyStudioDialog(ThemedDialog):
     def _plural(self) -> str:
         return "persona" if self.role == "user" else "companion"
 
+    def _t(self, text: str) -> str:
+        """The window's own label in the chosen language (English when unknown)."""
+        if self._language == "ar":
+            return _ARABIC.get(text, text)
+        return text
+
+    def _toggle_language(self) -> None:
+        """Switch the whole interface between English and Arabic, in place."""
+        self._language = "ar" if self._language == "en" else "en"
+        self._rebuild_keeping_messages()
+
+    def _set_language(self, code: str) -> None:
+        """Switch to ``en`` or ``ar``; a no-op when that language is already shown."""
+        if code not in ("en", "ar") or code == self._language:
+            return
+        self._language = code
+        self._rebuild_keeping_messages()
+
     # -- build ------------------------------------------------------------
 
     def _build(self) -> None:
         from gui.components import DialogHeader
 
+        # A rebuild (a language switch) destroys and recreates every widget, so the
+        # per-widget maps are emptied first: a stale reference to a destroyed Tk
+        # widget would otherwise be configured by ``_sync_controls``.
+        self._dial_vars = {}
+        self._dial_labels = {}
+        self._dial_holders = {}
+        self._dial_sections = {}
+        self._choice_vars = {}
+        self._colour_vars = {}
+        self._swatches = {}
+        self._edit_vars = {}
+        self._edit_labels = {}
+        self._edit_defaults = {}
+        self._edit_scales = []
+        self._figure_buttons.clear()
+        self._template_buttons.clear()
+        self._gallery_buttons.clear()
+        self._gallery_sex_buttons.clear()
+
+        name = self._character_name()
+        title = self._t(TITLE)
+        self.window.title(f"{title} — {name}" if name else title)
+
         header = DialogHeader(
             self.window,
-            icon="🧍", eyebrow="Companion",
-            title=TITLE,
-            subtitle=_SUBTITLE,
+            icon="🧍", eyebrow=self._t("Companion"),
+            title=self._t(TITLE),
+            subtitle=self._t(_SUBTITLE),
             theme=self.theme,
             typography=self._type,
             on_close=self._close,
@@ -211,26 +412,34 @@ class BodyStudioDialog(ThemedDialog):
 
     def _build_sidebar(self, column: SidebarColumn) -> None:
         theme = self.theme
+        language = self._language
 
-        figures = column.add("figures", "Figure library", icon="🧑‍🤝‍🧑", open=True)
+        # 1. The age gallery -- the professional starting point: a complete body at
+        #    every stage of life, for both sexes, in one browsable place.
+        gallery = column.add(
+            "gallery", self._t("Figure gallery (every age)"), icon="🖼", open=True
+        )
+        self._build_gallery_section(gallery)
+
+        # 2. The four importable figures (the slots a ready-made model goes into).
+        figures = column.add(
+            "figures", self._t("Figure library"), icon="🧑‍🤝‍🧑", open=False
+        )
         self._build_figures_section(figures)
 
-        templates = column.add("templates", "Character templates", icon="🧬", open=True)
+        # 3. The native engine templates and the character's own save/restore.
+        templates = column.add(
+            "templates", self._t("Character templates"), icon="🧬", open=False
+        )
         self._build_templates_section(templates)
 
-        model = column.add("model", "Model (import & edit)", icon="🗿", open=True)
-        self._build_model_section(model)
-
-        camera = column.add("camera", "Camera (orbit)", icon="🎥", open=True)
-        self._build_camera_section(camera)
-
-        lighting = column.add("lighting", "Lighting", icon="💡", open=True)
-        self._build_lighting_section(lighting)
-
-        bodies = column.add("templates2", "Ready-made bodies", icon="🧍", open=True)
+        # 4. A ready-made body of any build family.
+        bodies = column.add(
+            "templates2", self._t("Ready-made bodies"), icon="🧍", open=False
+        )
         tk.Label(
             bodies,
-            text="Start from a ready-made body, then adjust any measurement below.",
+            text=self._t("Start from a ready-made body, then adjust any measurement below."),
             bg=theme.surface,
             fg=theme.text_dim,
             font=self._type.font("2xs"),
@@ -238,15 +447,22 @@ class BodyStudioDialog(ThemedDialog):
             justify="left",
             wraplength=340,
         ).pack(fill="x", pady=(0, 4))
-        for preset_key, title in self.service.body_presets():
+        for preset_key, title in self.service.body_presets(language=language):
+            # The age figures have their own gallery above; this list is the
+            # build families, so a body is never offered twice under one window.
+            if self.service.body_gallery_figure(preset_key) is not None:
+                continue
             self._button(
                 bodies, title, _binder(self._apply_preset, preset_key),
             ).pack(side="top", fill="x", pady=1)
 
-        build_section = column.add("build", "Body type", icon="⚧", open=True)
+        # 5. The build family.
+        build_section = column.add(
+            "build", self._t("Body type"), icon="⚧", open=False
+        )
         tk.Label(
             build_section,
-            text="The build family the figure is drawn from.",
+            text=self._t("The build family the figure is drawn from."),
             bg=theme.surface,
             fg=theme.text_dim,
             font=self._type.font("2xs"),
@@ -259,11 +475,14 @@ class BodyStudioDialog(ThemedDialog):
         for build_key, title in self.service.body_builds():
             self._button(row, title, _binder(self._set_build, build_key))
 
-        parameters = column.add("parameters", "Parameters", icon="🔎", open=True)
+        # 6. The measurement search and the dials themselves.
+        parameters = column.add("parameters", self._t("Parameters"), icon="🔎", open=True)
         self._build_parameters_section(parameters)
 
-        for group_key, title, dials in self.service.body_dial_groups():
-            section = column.add(group_key, title, icon="🎚", open=(group_key == "proportions"))
+        for group_key, title, dials in self.service.body_dial_groups(language=language):
+            section = column.add(
+                group_key, title, icon="🎚", open=(group_key == "proportions")
+            )
             self._dial_sections[group_key] = section
             if group_key == "pose":
                 self._build_pose_section(section)
@@ -273,6 +492,142 @@ class BodyStudioDialog(ThemedDialog):
             if group_key == "breasts":
                 self._build_breast_presets(section)
 
+        # 7. The view controls that belong with the picture.
+        camera = column.add("camera", self._t("Camera (orbit)"), icon="🎥", open=False)
+        self._build_camera_section(camera)
+
+        lighting = column.add("lighting", self._t("Lighting"), icon="💡", open=False)
+        self._build_lighting_section(lighting)
+
+        # 8. Import and edit a ready-made model.
+        model = column.add("model", self._t("Model (import & edit)"), icon="🗿", open=False)
+        self._build_model_section(model)
+
+    def _build_gallery_section(self, parent: tk.Frame) -> None:
+        """The age gallery: every stage of life, for women and men alike.
+
+        It is the studio's first section on purpose -- a professional body editor
+        starts from a complete, age-correct figure, not from a single generic body
+        a user has to reshape. The age groups are buttons, the figures are buttons,
+        and a click applies that figure's measurements (every dial stays editable).
+        """
+        theme = self.theme
+        tk.Label(
+            parent,
+            text=self._t(
+                "Browse a complete body at every stage of life — a girl, a teen, a "
+                "young woman, an adult, a mature woman and a senior, and the same "
+                "for men. Pick one to start from; every measurement stays editable "
+                "below."
+            ),
+            bg=theme.surface,
+            fg=theme.text_dim,
+            font=self._type.font("2xs"),
+            anchor="w",
+            justify="left",
+            wraplength=340,
+        ).pack(fill="x", pady=(0, 4))
+
+        sex_row = tk.Frame(parent, bg=theme.surface)
+        sex_row.pack(fill="x", pady=(0, 4))
+        self._gallery_sex_buttons.clear()
+        for sex_key, label in (
+            ("", self._t("All")),
+            ("female", self._t("Women")),
+            ("male", self._t("Men")),
+        ):
+            button = self._button(
+                sex_row, label, _binder(self._set_gallery_sex, sex_key)
+            )
+            self._gallery_sex_buttons[sex_key] = button
+
+        self._gallery_label = tk.Label(
+            parent,
+            text="",
+            bg=theme.surface,
+            fg=theme.text_dim,
+            font=self._type.font("2xs"),
+            anchor="w",
+            justify="left",
+            wraplength=340,
+        )
+        self._gallery_label.pack(fill="x", pady=(0, 4))
+
+        self._gallery_holder = tk.Frame(parent, bg=theme.surface)
+        self._gallery_holder.pack(fill="x")
+        self._fill_gallery()
+
+    def _fill_gallery(self) -> None:
+        """Draw the gallery's age groups and figures for the current filter."""
+        for child in self._gallery_holder.winfo_children():
+            child.destroy()
+        theme = self.theme
+        self._gallery_buttons.clear()
+        for _group_key, group_title, figures in self.service.body_gallery(
+            language=self._language, sex=self._gallery_sex
+        ):
+            head = tk.Frame(self._gallery_holder, bg=theme.surface)
+            head.pack(fill="x", pady=(6, 1))
+            tk.Label(
+                head, text=group_title, bg=theme.surface, fg=theme.foreground,
+                font=self._type.font("2xs", weight="bold"), anchor="w",
+            ).pack(side="left")
+            row = tk.Frame(self._gallery_holder, bg=theme.surface)
+            row.pack(fill="x")
+            for figure in figures:
+                label = f"{figure.title(self._language)} · {figure.age_range}"
+                button = self._button(
+                    row, label, _binder(self._apply_gallery_figure, figure.key)
+                )
+                button.pack(side="left", fill="x", expand=True, padx=(0, 4), pady=1)
+                self._gallery_buttons[figure.key] = button
+        self._refresh_gallery_controls()
+
+    def _set_gallery_sex(self, sex: str) -> None:
+        self._gallery_sex = sex
+        self._fill_gallery()
+
+    def _apply_gallery_figure(self, key: str) -> None:
+        self._remember()
+        try:
+            self._params = self.service.apply_body_gallery(self._params, key)
+        except KeyError as error:
+            self._set_status(str(error))
+            return
+        self._gallery_key = key
+        self._sync_controls()
+        figure = self.service.body_gallery_figure(key)
+        title = figure.title(self._language) if figure is not None else key
+        self._set_status(f"{self._t('Current figure')}: {title}.")
+        self._render_now()
+
+    def _refresh_gallery_controls(self) -> None:
+        """Mark the figure in force and say which one is showing."""
+        if not hasattr(self, "_gallery_label"):
+            return
+        figure = self.service.body_gallery_figure(self._gallery_key)
+        if figure is not None:
+            text = (
+                f"{self._t('Current figure')}: {figure.title(self._language)}"
+                f" · {figure.age_range}"
+            )
+        else:
+            text = f"{self._t('Current figure')}: —"
+        try:
+            self._gallery_label.configure(text=text)
+        except tk.TclError:
+            pass
+        for key, button in getattr(self, "_gallery_buttons", {}).items():
+            try:
+                button.configure(relief="sunken" if key == self._gallery_key else "raised")
+            except tk.TclError:
+                pass
+        for key, button in getattr(self, "_gallery_sex_buttons", {}).items():
+            try:
+                button.configure(relief="sunken" if key == self._gallery_sex else "raised")
+            except tk.TclError:
+                pass
+
     def _build_breast_presets(self, parent: tk.Frame) -> None:
         """One-click breast shapes, so a size is a word and not six dials."""
         from core.romance.body import breast_preset_titles
@@ -280,14 +635,14 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         label = tk.Label(
             parent,
-            text="Breast shape",
+            text=self._t("Breast shape"),
             bg=theme.surface,
             fg=theme.text_dim,
             font=self._type.font("2xs"),
             anchor="w",
         )
         label.pack(fill="x", pady=(6, 2))
-        titles = breast_preset_titles("en")
+        titles = breast_preset_titles(self._language)
         for start in range(0, len(titles), 3):
             row = tk.Frame(parent, bg=theme.surface)
             row.pack(fill="x")
@@ -333,11 +688,15 @@ class BodyStudioDialog(ThemedDialog):
 
         row = tk.Frame(parent, bg=theme.surface)
         row.pack(fill="x", pady=(0, 4))
-        self._button(row, "↶ Undo", self._undo).pack(side="left", fill="x", expand=True)
-        self._button(row, "↷ Redo", self._redo_last).pack(side="left", fill="x", expand=True)
-        self._button(parent, "Reset every measurement", self._reset_all_dials).pack(
-            fill="x", pady=(0, 4)
-        )
+        self._button(
+            row, f"↶ {self._t('Undo')}", self._undo
+        ).pack(side="left", fill="x", expand=True)
+        self._button(
+            row, f"↷ {self._t('Redo')}", self._redo_last
+        ).pack(side="left", fill="x", expand=True)
+        self._button(
+            parent, self._t("Reset every measurement"), self._reset_all_dials
+        ).pack(fill="x", pady=(0, 4))
 
         self._summary_label = tk.Label(
             parent,
@@ -409,10 +768,28 @@ class BodyStudioDialog(ThemedDialog):
 
     def _refresh_summary(self) -> None:
         label = self._summary_label
-        if label is None:
+        if label is not None:
+            try:
+                label.configure(text=self.service.body_summary(self._params))
+            except Exception:
+                pass
+        info = getattr(self, "_info_label", None)
+        if info is None:
             return
+        parts: list[str] = []
+        figure = self.service.body_gallery_figure(self._gallery_key)
+        if figure is not None:
+            parts.append(f"{figure.title(self._language)} · {figure.age_range}")
+        parts.append(f"{self._params.height:.2f} m")
         try:
-            label.configure(text=self.service.body_summary(self._params))
+            builds = dict(self.service.body_builds())
+            parts.append(builds.get(self._params.build, self._params.build))
+            poses = dict(self.service.body_poses(language=self._language))
+            parts.append(poses.get(self._params.pose, self._params.pose))
+        except Exception:
+            pass
+        try:
+            info.configure(text="  ·  ".join(parts))
         except Exception:
             pass
 
@@ -468,7 +845,7 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         tk.Label(
             parent,
-            text=(
+            text=self._t(
                 "The native character engine's four base templates. Choosing one "
                 "rebuilds the body from that template; Save writes a preset you can "
                 "return to."
@@ -495,22 +872,29 @@ class BodyStudioDialog(ThemedDialog):
 
         grid = tk.Frame(parent, bg=theme.surface)
         grid.pack(fill="x")
-        self._template_buttons: dict[str, tk.Button] = {}
+        self._template_buttons.clear()
         for key, title in self.service.character_templates():
             button = self._button(grid, title, _binder(self._select_template, key))
             button.pack(side="top", fill="x", pady=1)
             self._template_buttons[key] = button
 
         self._button(
-            parent, "Regenerate from template", self._regenerate_template
-        ).pack(fill="x", pady=(4, 1))
-        self._button(parent, "Save custom preset…", self._save_preset).pack(fill="x", pady=1)
-        self._button(parent, "Load custom preset…", self._load_preset).pack(fill="x", pady=1)
-        self._button(
-            parent, "Save this character's body", self._save_character_body, variant="primary"
+            parent, self._t("Regenerate from template"), self._regenerate_template
         ).pack(fill="x", pady=(4, 1))
         self._button(
-            parent, "Restore the saved body", self._restore_character_body
+            parent, self._t("Save custom preset…"), self._save_preset
+        ).pack(fill="x", pady=1)
+        self._button(
+            parent, self._t("Load custom preset…"), self._load_preset
+        ).pack(fill="x", pady=1)
+        self._button(
+            parent,
+            self._t("Save this character's body"),
+            self._save_character_body,
+            variant="primary",
+        ).pack(fill="x", pady=(4, 1))
+        self._button(
+            parent, self._t("Restore the saved body"), self._restore_character_body
         ).pack(fill="x", pady=1)
         self._refresh_template_controls()
 
@@ -524,7 +908,7 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         tk.Label(
             parent,
-            text="Light the body. This scales the studio's own three-point lighting.",
+            text=self._t("Light the body. This scales the studio's own three-point lighting."),
             bg=theme.surface,
             fg=theme.text_dim,
             font=self._type.font("2xs"),
@@ -539,7 +923,7 @@ class BodyStudioDialog(ThemedDialog):
         head = tk.Frame(holder, bg=theme.surface)
         head.pack(fill="x")
         tk.Label(
-            head, text="Light intensity", bg=theme.surface, fg=theme.foreground,
+            head, text=self._t("Light intensity"), bg=theme.surface, fg=theme.foreground,
             font=self._type.font("2xs", weight="bold"), anchor="w",
         ).pack(side="left")
         self._light_label = tk.Label(
@@ -555,7 +939,7 @@ class BodyStudioDialog(ThemedDialog):
         )
         scale.pack(fill="x", pady=(1, 0))
         self._light_var.trace_add("write", _light_trace(self._on_light))
-        self._button(parent, "Reset the lighting", self._reset_lighting).pack(
+        self._button(parent, self._t("Reset the lighting"), self._reset_lighting).pack(
             fill="x", pady=(6, 0)
         )
         self._sync_light_label()
@@ -600,9 +984,10 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         tk.Label(
             parent,
-            text=(
-                "Turn the viewpoint around the body. Pick an angle, drag the sliders, "
-                "or click and drag directly on the picture."
+            text=self._t(
+                "Turn the camera around the body. The figure and its pose stay as "
+                "they are. Pick an angle, drag the sliders, or click and drag "
+                "directly on the picture."
             ),
             bg=theme.surface,
             fg=theme.text_dim,
@@ -634,7 +1019,7 @@ class BodyStudioDialog(ThemedDialog):
             head = tk.Frame(holder, bg=theme.surface)
             head.pack(fill="x")
             tk.Label(
-                head, text=label, bg=theme.surface, fg=theme.foreground,
+                head, text=self._t(label), bg=theme.surface, fg=theme.foreground,
                 font=self._type.font("2xs", weight="bold"), anchor="w",
             ).pack(side="left")
             value_label = tk.Label(
@@ -654,7 +1039,7 @@ class BodyStudioDialog(ThemedDialog):
             variable.trace_add("write", _camera_trace(self._on_camera, key, variable))
 
         self._button(
-            parent, "Reset the camera", self._reset_camera, variant="primary"
+            parent, self._t("Reset the camera"), self._reset_camera, variant="primary"
         ).pack(fill="x", pady=(6, 0))
         self._sync_camera_labels()
 
@@ -776,7 +1161,7 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         tk.Label(
             parent,
-            text=(
+            text=self._t(
                 "Start from one of four complete bodies — a woman, a girl, a man, or "
                 "a boy. The one matching the character is chosen for you. You can "
                 "also import a ready-made model (OBJ/STL/PLY) into any of the four."
@@ -803,20 +1188,22 @@ class BodyStudioDialog(ThemedDialog):
 
         row = tk.Frame(parent, bg=theme.surface)
         row.pack(fill="x")
-        self._figure_buttons: dict[str, tk.Button] = {}
-        for slot, title, _imported in self.service.figure_slots():
+        self._figure_buttons.clear()
+        for slot, title, _imported in self.service.figure_slots(language=self._language):
             button = self._button(row, title, _binder(self._show_figure_slot, slot))
             self._figure_buttons[slot] = button
 
-        self._button(parent, "Import a model into this figure…", self._import_figure_model).pack(
-            fill="x", pady=(4, 1)
-        )
-        self._button(parent, "Edit this figure (resize, add parts)", self._edit_figure_slot).pack(
-            fill="x", pady=1
-        )
-        self._button(parent, "Remove the imported model", self._clear_figure_slot).pack(
-            fill="x", pady=1
-        )
+        self._button(
+            parent, self._t("Import a model into this figure…"), self._import_figure_model
+        ).pack(fill="x", pady=(4, 1))
+        self._button(
+            parent,
+            self._t("Edit this figure (resize, add parts)"),
+            self._edit_figure_slot,
+        ).pack(fill="x", pady=1)
+        self._button(
+            parent, self._t("Remove the imported model"), self._clear_figure_slot
+        ).pack(fill="x", pady=1)
         self._refresh_figure_controls()
 
     def _build_model_section(self, parent: tk.Frame) -> None:
@@ -830,7 +1217,7 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         tk.Label(
             parent,
-            text=(
+            text=self._t(
                 "Open a ready-made model (OBJ, STL, or PLY) to see and edit it here, "
                 "or turn the built body into an editable model. Then pick a part and "
                 "resize, move, or rotate it — or add a missing part."
@@ -855,15 +1242,19 @@ class BodyStudioDialog(ThemedDialog):
         )
         self._model_label.pack(fill="x", pady=(0, 4))
 
-        self._button(parent, "Import a model…", self._import_model).pack(fill="x", pady=1)
-        self._button(parent, "Use the built body as the model", self._use_figure_as_model).pack(
-            fill="x", pady=1
-        )
-        self._button(parent, "Back to the built figure", self._clear_model).pack(fill="x", pady=1)
+        self._button(
+            parent, self._t("Import a model…"), self._import_model
+        ).pack(fill="x", pady=1)
+        self._button(
+            parent, self._t("Use the built body as the model"), self._use_figure_as_model
+        ).pack(fill="x", pady=1)
+        self._button(
+            parent, self._t("Back to the built figure"), self._clear_model
+        ).pack(fill="x", pady=1)
 
         tk.Label(
             parent,
-            text="Part to edit",
+            text=self._t("Part to edit"),
             bg=theme.surface,
             fg=theme.foreground,
             font=self._type.font("2xs", weight="bold"),
@@ -899,7 +1290,7 @@ class BodyStudioDialog(ThemedDialog):
             head = tk.Frame(holder, bg=theme.surface)
             head.pack(fill="x")
             tk.Label(
-                head, text=label, bg=theme.surface, fg=theme.foreground,
+                head, text=self._t(label), bg=theme.surface, fg=theme.foreground,
                 font=self._type.font("2xs", weight="bold"), anchor="w",
             ).pack(side="left")
             value_label = tk.Label(
@@ -922,14 +1313,19 @@ class BodyStudioDialog(ThemedDialog):
             variable.trace_add("write", _camera_trace(self._on_edit_slider, key, variable))
         self._sync_edit_labels()
 
-        self._button(parent, "Apply to the chosen part", self._apply_part_edit, variant="primary").pack(
-            fill="x", pady=(6, 0)
-        )
-        self._button(parent, "Reset the sliders", self._reset_edit_sliders).pack(fill="x", pady=1)
+        self._button(
+            parent,
+            self._t("Apply the part edit"),
+            self._apply_part_edit,
+            variant="primary",
+        ).pack(fill="x", pady=(6, 0))
+        self._button(
+            parent, self._t("Reset the sliders"), self._reset_edit_sliders
+        ).pack(fill="x", pady=1)
 
         tk.Label(
             parent,
-            text="Add a missing part",
+            text=self._t("Shape to add"),
             bg=theme.surface,
             fg=theme.foreground,
             font=self._type.font("2xs", weight="bold"),
@@ -952,7 +1348,7 @@ class BodyStudioDialog(ThemedDialog):
         self._fill_part_menu()
         tk.Label(
             parent,
-            text=(
+            text=self._t(
                 "Place it where the chosen part is and it fuses into the body as one "
                 "skin. Widen 'Add size' for a larger piece."
             ),
@@ -966,7 +1362,7 @@ class BodyStudioDialog(ThemedDialog):
         add_row = tk.Frame(parent, bg=theme.surface)
         add_row.pack(fill="x")
         tk.Label(
-            add_row, text="Add size", bg=theme.surface, fg=theme.foreground,
+            add_row, text=self._t("Add size"), bg=theme.surface, fg=theme.foreground,
             font=self._type.font("2xs"), anchor="w",
         ).pack(side="left")
         self._add_size_var = tk.DoubleVar(value=1.0)
@@ -976,9 +1372,9 @@ class BodyStudioDialog(ThemedDialog):
             troughcolor=theme.surface_raised, bg=theme.surface,
             activebackground=theme.primary, length=240,
         ).pack(side="right", fill="x", expand=True)
-        self._button(parent, "Add the part to the body", self._add_part, variant="primary").pack(
-            fill="x", pady=(4, 0)
-        )
+        self._button(
+            parent, self._t("Add the part"), self._add_part, variant="primary"
+        ).pack(fill="x", pady=(4, 0))
 
     def _fill_region_menu(self) -> None:
         menu = self._region_menu["menu"]
@@ -1250,7 +1646,7 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         tk.Label(
             parent,
-            text="Choose a ready-made position, or describe one in words.",
+            text=self._t("Choose a ready-made position, or describe one in words."),
             bg=theme.surface,
             fg=theme.text_dim,
             font=self._type.font("2xs"),
@@ -1260,7 +1656,7 @@ class BodyStudioDialog(ThemedDialog):
         ).pack(fill="x", pady=(0, 4))
         grid = tk.Frame(parent, bg=theme.surface)
         grid.pack(fill="x")
-        for pose_key, title in self.service.body_poses():
+        for pose_key, title in self.service.body_poses(language=self._language):
             self._button(grid, title, _binder(self._set_pose, pose_key)).pack(
                 side="top", fill="x", pady=1
             )
@@ -1281,9 +1677,10 @@ class BodyStudioDialog(ThemedDialog):
         )
         entry.pack(fill="x", ipady=3)
         entry.bind("<Return>", lambda _event: self._apply_pose_text())
-        self._button(field, "Apply the described pose", self._apply_pose_text, variant="primary").pack(
-            fill="x", pady=(4, 0)
-        )
+        self._button(
+            field, self._t("Apply the described pose"), self._apply_pose_text,
+            variant="primary",
+        ).pack(fill="x", pady=(4, 0))
 
     def _build_dial(self, parent: tk.Frame, dial: Any) -> None:
         theme = self.theme
@@ -1383,8 +1780,10 @@ class BodyStudioDialog(ThemedDialog):
         theme = self.theme
         head = tk.Frame(parent, bg=theme.base)
         head.pack(fill="x", padx=16, pady=(12, 4))
+        titles = tk.Frame(head, bg=theme.base)
+        titles.pack(side="left", fill="x", expand=True)
         self._name_label = tk.Label(
-            head,
+            titles,
             text="",
             bg=theme.base,
             fg=theme.contrast,
@@ -1393,7 +1792,36 @@ class BodyStudioDialog(ThemedDialog):
         )
         self._name_label.pack(anchor="w")
         self._summary_label = tk.Label(
-            head,
+            titles,
+            text="",
+            bg=theme.base,
+            fg=theme.text_dim,
+            font=self._type.font("2xs"),
+            anchor="w",
+            justify="left",
+            wraplength=600,
+        )
+        self._summary_label.pack(anchor="w")
+
+        # The language switch: one window, two languages, no reopening. Every
+        # title the window owns is looked up in the chosen language.
+        switch = tk.Frame(head, bg=theme.base)
+        switch.pack(side="right", anchor="ne")
+        for code, label in (("en", "English"), ("ar", "العربية")):
+            button = self._button(
+                switch, self._t(label), _binder(self._set_language, code)
+            )
+            button.pack(side="left", padx=(4, 0))
+            if code == self._language:
+                try:
+                    button.configure(relief="sunken")
+                except tk.TclError:
+                    pass
+
+        # A compact figure read-out: the age figure, its height, its build and its
+        # pose, so the professional user always knows exactly what is on screen.
+        self._info_label = tk.Label(
+            parent,
             text="",
             bg=theme.base,
             fg=theme.text_dim,
@@ -1402,12 +1830,12 @@ class BodyStudioDialog(ThemedDialog):
             justify="left",
             wraplength=680,
         )
-        self._summary_label.pack(anchor="w")
+        self._info_label.pack(fill="x", padx=16)
 
         views = tk.Frame(parent, bg=theme.base)
         views.pack(fill="x", padx=16, pady=(4, 4))
         for view_key, label in _VIEW_BUTTONS:
-            self._button(views, label, _binder(self._set_view, view_key))
+            self._button(views, self._t(label), _binder(self._set_view, view_key))
 
         # The action row and the honesty note are packed **before** the expanding
         # preview, anchored to the bottom: a widget packed after a ``fill="both",
@@ -1416,14 +1844,14 @@ class BodyStudioDialog(ThemedDialog):
         actions = tk.Frame(parent, bg=theme.base)
         actions.pack(side="bottom", fill="x", padx=16, pady=(0, 8))
         self._action_row = actions
-        self._button(actions, "Render", self._render_now, variant="primary")
-        self._button(actions, "Use as the picture", self._use_as_avatar)
-        self._button(actions, "Reset the shape", self._reset_shape)
-        self._button(actions, "Close", self._close)
+        self._button(actions, self._t("Render"), self._render_now, variant="primary")
+        self._button(actions, self._t("Use as the picture"), self._use_as_avatar)
+        self._button(actions, self._t("Reset the shape"), self._reset_shape)
+        self._button(actions, self._t("Close"), self._close)
 
         note = tk.Label(
             parent,
-            text=(
+            text=self._t(
                 "A parametric figure drawn locally by the project's own CPU rasteriser: "
                 "a subdivided, smooth-shaded mesh with per-part colour — not a licensed "
                 "likeness, a photograph, or a commercial render."
@@ -1621,14 +2049,21 @@ class BodyStudioDialog(ThemedDialog):
         except KeyError as error:
             self._set_status(str(error))
             return
+        # A gallery figure becomes the current figure; a build family leaves the
+        # gallery choice as it was, so the read-out never claims a wrong age.
+        if self.service.body_gallery_figure(key) is not None:
+            self._gallery_key = key
         self._sync_controls()
+        self._refresh_gallery_controls()
         self._set_status(f"Template applied: {key}.")
         self._render_now()
 
     def _reset_shape(self) -> None:
         self._remember()
         self._params = self.service.body_parameters(self.character_id)
+        self._gallery_key = self.service.character_gallery_figure(self.character_id)
         self._sync_controls()
+        self._refresh_gallery_controls()
         self._set_status("Shape reset to the character's starting body.")
         self._render_now()
 
@@ -1830,7 +2265,9 @@ class BodyStudioDialog(ThemedDialog):
         self._name_label.configure(text=self._character_name() or "Body")
         if self._summary_label is not None:
             self._summary_label.configure(text=self.service.body_summary(self._params))
+        self._refresh_summary()
         self._refresh_template_controls()
+        self._refresh_gallery_controls()
         self._set_status(
             f"Rendered {_PREVIEW_WIDTH}x{_PREVIEW_HEIGHT} ({len(self._preview_png)} bytes)."
         )

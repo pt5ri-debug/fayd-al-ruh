@@ -1,4 +1,4 @@
-"""The four ready-made bodies the Body & shape studio shows, and imported models.
+"""The ready-made bodies the Body & shape studio shows, and imported models.
 
 The Body & shape window used to open on a single generic figure that a user had
 reshaped many times, so there was no clear starting point. It now opens on one of
@@ -8,6 +8,15 @@ shows the woman's body, a boy the boy's, and so on. The four are the project's o
 parametric figures (see :mod:`core.scene3d_figures`), each fused into one
 connected skin on real human proportions, so every one of them already reads as a
 person rather than a pile of parts.
+
+Beside those four, :data:`GALLERY` offers a **complete body at every stage of
+life** -- a child, a teen, a young adult, an adult, a mature adult, and a senior,
+for both women and men -- so the studio can start from the age the character
+really is. Each entry is a real preset in :mod:`core.scene3d_figures` (the height,
+the proportions, the head size, the build, the belly and the grey hair change with
+age), and :func:`figure_for_character` selects one from the character's own
+recorded sex and age. A minor's figure is built with the ``minor`` flag, so the
+adult anatomy is never generated for a child or a teen.
 
 A user who has a **ready-made model** -- a DAZ 3D export, a MakeHuman OBJ, or any
 OBJ/STL/PLY mesh -- can *import* it into one of the four slots (see
@@ -151,16 +160,173 @@ def slot_for_character(character: Any) -> str:
 
 
 def slot_parameters_for_character(character: Any) -> tuple[str, FigureParameters]:
-    """The slot a character opens on **and** that slot's body parameters, named.
+    """The slot a character opens on **and** the body parameters for its age.
 
-    The name is kept from the character so the studio's own label is right, and the
-    slot's measurements are the built-in figure's, so opening a woman's body really
-    shows a woman's shape.
+    The slot is one of the four importable figures (so the Figure library keeps
+    working), while the *measurements* come from the age gallery: a 45-year-old
+    woman opens on the mature woman's body, a 70-year-old man on the senior man's,
+    a teenager on the teen figure of its sex. The name is kept from the character
+    so the studio's own label is right.
     """
     slot = slot_for_character(character)
-    base = slot_parameters(slot)
+    base = gallery_parameters(figure_for_character(character))
     name = str(getattr(character, "name", "") or "") or base.name
     return slot, base.with_changes(name=name)
+
+
+# -- the age gallery ------------------------------------------------------
+
+AGE_CHILD = "child"
+AGE_TEEN = "teen"
+AGE_YOUNG = "young"
+AGE_ADULT = "adult"
+AGE_MATURE = "mature"
+AGE_SENIOR = "senior"
+
+#: The age groups the gallery browses, in life order, with bilingual titles.
+AGE_GROUPS: tuple[tuple[str, str, str], ...] = (
+    (AGE_CHILD, "Child", "طفل"),
+    (AGE_TEEN, "Teen", "مراهق"),
+    (AGE_YOUNG, "Young adult", "شاب"),
+    (AGE_ADULT, "Adult", "بالغ"),
+    (AGE_MATURE, "Mature", "ناضج"),
+    (AGE_SENIOR, "Senior", "مسنّ"),
+)
+
+
+def age_group_titles(language: str = "en") -> tuple[tuple[str, str], ...]:
+    """``(age-group key, title)`` for the gallery's browser, in life order."""
+    return tuple(
+        (key, arabic if language == "ar" else english)
+        for key, english, arabic in AGE_GROUPS
+    )
+
+
+def age_group_title(key: str, language: str = "en") -> str:
+    for group_key, english, arabic in AGE_GROUPS:
+        if group_key == key:
+            return arabic if language == "ar" else english
+    return key
+
+
+@dataclass(frozen=True)
+class GalleryFigure:
+    """One age-and-sex figure the gallery offers.
+
+    ``key`` is also the :data:`~core.scene3d_figures.FIGURE_PRESETS` key, so
+    applying it is the same one call the templates use; ``sex`` is ``female`` or
+    ``male``; ``minor`` marks the under-18 figures (whose adult anatomy is never
+    generated, exactly like the child slots).
+    """
+
+    key: str
+    age_group: str
+    sex: str
+    title_en: str
+    title_ar: str
+    age_range: str
+    minor: bool = False
+
+    def title(self, language: str = "en") -> str:
+        return self.title_ar if language == "ar" else self.title_en
+
+    def describe(self, language: str = "en") -> str:
+        return f"{self.title(language)} · {self.age_range}"
+
+
+#: Every figure the gallery shows, in age-then-sex order. The eight new presets
+#: cover the stages of life the four import slots do not, so a man and a woman can
+#: each be built at every age.
+GALLERY: tuple[GalleryFigure, ...] = (
+    GalleryFigure("girl", AGE_CHILD, "female", "Girl", "بنت", "6–12", minor=True),
+    GalleryFigure("boy", AGE_CHILD, "male", "Boy", "ولد", "6–12", minor=True),
+    GalleryFigure("teen_girl", AGE_TEEN, "female", "Teen girl", "فتاة مراهقة", "13–17", minor=True),
+    GalleryFigure("teen_boy", AGE_TEEN, "male", "Teen boy", "فتى مراهق", "13–17", minor=True),
+    GalleryFigure("young_woman", AGE_YOUNG, "female", "Young woman", "شابة", "18–29"),
+    GalleryFigure("young_man", AGE_YOUNG, "male", "Young man", "شاب", "18–29"),
+    GalleryFigure("woman", AGE_ADULT, "female", "Woman", "امرأة", "30–49"),
+    GalleryFigure("man", AGE_ADULT, "male", "Man", "رجل", "30–49"),
+    GalleryFigure("mature_woman", AGE_MATURE, "female", "Mature woman", "امرأة ناضجة", "50–64"),
+    GalleryFigure("mature_man", AGE_MATURE, "male", "Mature man", "رجل ناضج", "50–64"),
+    GalleryFigure("senior_woman", AGE_SENIOR, "female", "Senior woman", "مسنّة", "65+"),
+    GalleryFigure("senior_man", AGE_SENIOR, "male", "Senior man", "مسنّ", "65+"),
+)
+
+_GALLERY_BY_KEY: dict[str, GalleryFigure] = {figure.key: figure for figure in GALLERY}
+
+
+def gallery_figures() -> tuple[GalleryFigure, ...]:
+    """Every figure in the gallery, in age-then-sex order."""
+    return GALLERY
+
+
+def find_gallery_figure(key: str) -> GalleryFigure | None:
+    """The gallery entry named ``key``, or ``None`` for a name it does not hold."""
+    return _GALLERY_BY_KEY.get(key)
+
+
+def figure_gallery(language: str = "en") -> tuple[tuple[str, str, str, str], ...]:
+    """``(key, title, age group, sex)`` for every gallery figure (for a menu)."""
+    return tuple(
+        (figure.key, figure.title(language), figure.age_group, figure.sex)
+        for figure in GALLERY
+    )
+
+
+def gallery_by_age(
+    language: str = "en", *, sex: str = "",
+) -> tuple[tuple[str, str, tuple[GalleryFigure, ...]], ...]:
+    """The gallery grouped by age, optionally narrowed to one sex.
+
+    ``sex`` is ``female``, ``male``, or blank for both. A group with no figure
+    after the filter is left out, so a menu never shows an empty section.
+    """
+    rows: list[tuple[str, str, tuple[GalleryFigure, ...]]] = []
+    for group_key, english, arabic in AGE_GROUPS:
+        figures = tuple(
+            figure
+            for figure in GALLERY
+            if figure.age_group == group_key and (not sex or figure.sex == sex)
+        )
+        if figures:
+            rows.append((group_key, arabic if language == "ar" else english, figures))
+    return tuple(rows)
+
+
+def gallery_parameters(key: str) -> FigureParameters:
+    """The built-in body parameters of a gallery figure (unknown keys are refused)."""
+    if key not in _GALLERY_BY_KEY or key not in FIGURE_PRESETS:
+        raise KeyError(
+            f"Unknown gallery figure {key!r}; choose from {', '.join(_GALLERY_BY_KEY)}."
+        )
+    return FIGURE_PRESETS[key]
+
+
+def figure_for_character(character: Any) -> str:
+    """The gallery figure a character's own sex and age select.
+
+    The bands follow the gallery's own ranges: a child under 13, a teenager under
+    18, a young adult under 30, an adult under 50, a mature adult under 65, and a
+    senior beyond. An unrecorded age is shown as an adult (the program cannot
+    invent one); an unrecorded or non-binary sex follows the documented default --
+    the woman's line -- and a minor of unrecorded sex still gets a minor's body.
+    """
+    kind = _gender_kind(_gender_of(character))
+    age = _age_of(character)
+    female = kind != "male"
+    if age is not None:
+        if age < 13:
+            return "girl" if female else "boy"
+        if age < ADULT_AGE:
+            return "teen_girl" if female else "teen_boy"
+        if age < 30:
+            return "young_woman" if female else "young_man"
+        if age < 50:
+            return "woman" if female else "man"
+        if age < 65:
+            return "mature_woman" if female else "mature_man"
+        return "senior_woman" if female else "senior_man"
+    return "woman" if female else "man"
 
 
 @dataclass(frozen=True)
