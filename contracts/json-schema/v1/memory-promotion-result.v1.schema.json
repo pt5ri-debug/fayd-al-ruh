@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-promotion-result.v1.schema.json",
+  "title": "MemoryPromotionResult.v1",
+  "description": "The outcome of an explicit promotion. PROPOSED: no promotion result type exists in the current source (KnowledgeSharing.learn_from returns learning events), so this shape is a Phase 3-M proposal for owner review. It carries identifiers and reasons only, never memory content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "source_owner", "target_owner", "promoted", "skipped", "refused", "at"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "source_owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "promoted": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/promoted_record"}
+    },
+    "skipped": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/skipped_record"},
+      "description": "Records not promoted because they were already present, untrusted, or otherwise ineligible."
+    },
+    "refused": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/skipped_record"},
+      "description": "Records the policy refused. A private source is refused before any record is read."
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "promoted_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_record_id", "target_record_id"],
+      "properties": {
+        "source_record_id": {"type": "string", "minLength": 1},
+        "target_record_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "skipped_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_id", "reason"],
+      "properties": {
+        "record_id": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 1, "description": "A readable reason. Must not contain memory content."}
+      }
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "source_owner": "vision",
+      "target_owner": "fayd_al_ruh",
+      "promoted": [
+        {"source_record_id": "mem:semantic:1a2b3c4d5e6f", "target_record_id": "mem:semantic:9f8e7d6c5b4a"}
+      ],
+      "skipped": [
+        {"record_id": "mem:semantic:0a0a0a0a0a0a", "reason": "not trusted (verification is unverified)"}
+      ],
+      "refused": [],
+      "at": "2026-12-18T15:42:00+00:00"
+    }
+  ]
+}

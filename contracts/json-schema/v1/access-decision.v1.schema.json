@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/access-decision.v1.schema.json",
+  "title": "AccessDecision.v1",
+  "description": "The outcome of an authorization decision, matching core/learning_isolation.py's AccessDecision (reader, owner, allowed, reason). The optional 'action' field is a proposed Phase 3-M extension: the current AccessDecision has no action field, so consumers must not require it. This contract records a decision; it never grants authority by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "reader", "owner", "allowed", "reason"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "reader": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The actor asking. Known owners: fayd_al_ruh, jarvis, ultron, vision, banner, natasha, hakeem, cloud."
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The target owner. For a private target, the reason must not reveal memory content."
+    },
+    "allowed": {
+      "type": "boolean",
+      "description": "The policy verdict. False means the runtime must refuse the operation."
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A readable reason, matching the policy's own wording. Never include memory content."
+    },
+    "action": {
+      "type": "string",
+      "enum": ["read", "write", "manage", "share", "promote"],
+      "description": "PROPOSED Phase 3-M extension: the operation being decided. Absent from the current AccessDecision; optional in v1."
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "reader": "fayd_al_ruh",
+      "owner": "jarvis",
+      "allowed": true,
+      "reason": "the main model may learn from a shareable character.",
+      "action": "read"
+    },
+    {
+      "contract_version": "1.0",
+      "reader": "fayd_al_ruh",
+      "owner": "natasha",
+      "allowed": false,
+      "reason": "Natasha's records are private by design: the companion's conversations are personal, so the main model never retrieves, indexes, imports, or learns from them."
+    }
+  ]
+}

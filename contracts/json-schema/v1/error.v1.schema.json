@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/error.v1.schema.json",
+  "title": "Error.v1",
+  "description": "The standard error envelope for the proposed local API. It carries an error code and a readable message; it must never carry memory content (content, summary, knowledge, answer). For a private target, omit 'owner' and use MEMORY_DENIED with a generic message, so an error cannot reveal private owner data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "error"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "at"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "VALIDATION_FAILED",
+            "MEMORY_DENIED",
+            "MEMORY_NOT_FOUND",
+            "MEMORY_CONFLICT",
+            "MEMORY_DUPLICATE",
+            "UNSUPPORTED_CONTRACT_VERSION",
+            "OFFLINE_BLOCKED",
+            "INTERNAL_ERROR"
+          ],
+          "description": "A stable, machine-readable code. VALIDATION_FAILED = malformed payload; MEMORY_DENIED = policy refusal; MEMORY_NOT_FOUND = unknown record; MEMORY_CONFLICT = supersession/version conflict; MEMORY_DUPLICATE = duplicate record; UNSUPPORTED_CONTRACT_VERSION = unknown major; OFFLINE_BLOCKED = offline guard refused an external action; INTERNAL_ERROR = unexpected failure."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A readable message. Must not contain memory content or a secret."
+        },
+        "reader": {
+          "type": "string",
+          "description": "The actor, when it is safe to name it."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The target owner, only when the actor is permitted to know it. Omit for a private target."
+        },
+        "record_id": {
+          "type": "string",
+          "description": "The record involved, when it is safe to name it."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional structured details (for example field-level validation errors). Must not contain memory content."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "error": {
+        "code": "MEMORY_DENIED",
+        "message": "This memory is private and cannot be read by this actor.",
+        "reader": "fayd_al_ruh",
+        "at": "2026-12-18T15:42:00+00:00"
+      }
+    },
+    {
+      "contract_version": "1.0",
+      "error": {
+        "code": "VALIDATION_FAILED",
+        "message": "The payload is missing a required field.",
+        "details": {"field": "owner"},
+        "at": "2026-12-18T15:42:00+00:00"
+      }
+    },
+    {
+      "contract_version": "1.0",
+      "error": {
+        "code": "UNSUPPORTED_CONTRACT_VERSION",
+        "message": "Contract version 2.0 is not supported by this build.",
+        "details": {"supported": "1.x"},
+        "at": "2026-12-18T15:42:00+00:00"
+      }
+    }
+  ]
+}

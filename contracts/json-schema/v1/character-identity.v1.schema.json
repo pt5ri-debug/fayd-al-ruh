@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/character-identity.v1.schema.json",
+  "title": "CharacterIdentity.v1",
+  "description": "Who a character is, matching core/character_identity.py's CharacterIdentity (owner, mouth, name, role, private). This is identity metadata only: it carries no memory content. 'private' is the policy flag (Natasha is the only private owner today); it does not grant or deny access by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "owner", "mouth", "name", "role", "private"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "owner": {
+      "type": "string",
+      "enum": ["fayd_al_ruh", "jarvis", "ultron", "vision", "banner", "natasha", "hakeem", "cloud"],
+      "description": "The learning/directory owner name."
+    },
+    "mouth": {
+      "type": "string",
+      "enum": ["sources", "ultron", "vision", "banner", "natasha", "hakeem", "cloud", "model"],
+      "description": "The chat mouth key; 'sources' is Jarvis and 'model' is the project's own model."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The display name, read from the character's configuration when available, else the persona's."
+    },
+    "role": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The persona's free-form role description (for example 'the grounded assistant who answers from the project's own sources and cites them'). Not an enum."
+    },
+    "private": {
+      "type": "boolean",
+      "description": "True when the owner's records are private (Natasha today). The runtime enforces access; this flag is metadata."
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "owner": "jarvis",
+      "mouth": "sources",
+      "name": "Jarvis",
+      "role": "the grounded assistant who answers from the project's own sources and cites them",
+      "private": false
+    },
+    {
+      "contract_version": "1.0",
+      "owner": "natasha",
+      "mouth": "natasha",
+      "name": "Natasha",
+      "role": "the companion: a steady personality with a lasting memory and a changing mood",
+      "private": true
+    }
+  ]
+}

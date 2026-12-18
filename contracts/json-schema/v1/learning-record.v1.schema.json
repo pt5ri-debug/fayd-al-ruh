@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/learning-record.v1.schema.json",
+  "title": "LearningRecord.v1",
+  "description": "One append-only learning record, as serialised by core/learning_records.py's LearningRecord.to_primitive(). A record is never born verified: the verification and learning_status fields start at 'pending' and only an explicit act reaches 'verified'. Phase 1 defines the contract only; it does not change the pipeline.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "record_id",
+    "owner",
+    "source_type",
+    "source_reference",
+    "question",
+    "answer",
+    "knowledge",
+    "created_at",
+    "confidence",
+    "verification",
+    "learning_status",
+    "statements",
+    "evidence",
+    "source_character",
+    "source_record_id",
+    "source_date",
+    "supersedes",
+    "note",
+    "metadata"
+  ],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "record_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable record identifier."
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The owning identity; authorization is enforced by the runtime."
+    },
+    "source_type": {
+      "type": "string",
+      "enum": ["language_model", "internet", "user", "character", "system"],
+      "description": "Provenance kind, matching core/learning_records.py SOURCE_TYPES."
+    },
+    "source_reference": {
+      "type": "string",
+      "description": "A URL, model name, 'the user', or another reference; may be empty."
+    },
+    "question": {
+      "type": "string",
+      "description": "The question the record answers; may be empty."
+    },
+    "answer": {
+      "type": "string",
+      "description": "The answer text; may be empty."
+    },
+    "knowledge": {
+      "type": "string",
+      "description": "The knowledge the record carries."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "verification": {
+      "type": "string",
+      "enum": ["pending", "provisional", "verified", "rejected", "contradicted", "superseded"],
+      "description": "Verification status, matching core/learning_records.py LEARNING_STATUSES."
+    },
+    "learning_status": {
+      "type": "string",
+      "enum": ["pending", "provisional", "verified", "rejected", "contradicted", "superseded"],
+      "description": "The record's lifecycle status."
+    },
+    "statements": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "The factual statements extracted from the response."
+    },
+    "evidence": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Evidence references; evidence is referenced, not copied."
+    },
+    "source_character": {
+      "type": "string",
+      "description": "The source character when the record was shared; may be empty."
+    },
+    "source_record_id": {
+      "type": "string",
+      "description": "The source record id when the record was shared; may be empty."
+    },
+    "source_date": {
+      "type": "string",
+      "description": "The source record's date, as recorded; may be empty."
+    },
+    "supersedes": {
+      "type": "string",
+      "description": "The record id this record supersedes, or empty."
+    },
+    "note": {
+      "type": "string",
+      "description": "A human-readable note (for example the reason a record was rejected); may be empty."
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "record_id": "LR-5f2a9c1b7d3e",
+      "owner": "fayd_al_ruh",
+      "source_type": "user",
+      "source_reference": "the user",
+      "question": "What governs casing collapse pressure?",
+      "answer": "Casing collapse pressure is governed by the casing's geometry and the formation's support.",
+      "knowledge": "Casing collapse pressure is governed by the casing's geometry and the formation's support.",
+      "created_at": "2026-12-18T15:42:00+00:00",
+      "confidence": 0.7,
+      "verification": "provisional",
+      "learning_status": "provisional",
+      "statements": ["Casing collapse pressure is governed by the casing's geometry and the formation's support."],
+      "evidence": [],
+      "source_character": "",
+      "source_record_id": "",
+      "source_date": "",
+      "supersedes": "",
+      "note": "",
+      "metadata": {}
+    }
+  ]
+}

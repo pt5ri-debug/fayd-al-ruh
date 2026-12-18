@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-search-result.v1.schema.json",
+  "title": "MemorySearchResult.v1",
+  "description": "The result of a retrieval, mapping core/memory_retrieval.py RetrievalReport, MemoryHit, and RankingSignals. Retrieval similarity (score/signals) is never the record's factual confidence. The runtime must have already applied the owner policy; this schema does not filter anything.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "query", "hits", "scanned", "skipped", "semantic_used", "terms", "reasons"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "query": {
+      "type": "string"
+    },
+    "hits": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/memory_hit"}
+    },
+    "scanned": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "skipped": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "semantic_used": {
+      "type": "boolean",
+      "description": "True when the learned semantic space backed the ranking."
+    },
+    "terms": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "The query terms the retriever used."
+    },
+    "reasons": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Honest notes about what was skipped or unavailable."
+    }
+  },
+  "$defs": {
+    "ranking_signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relevance", "semantic", "recency", "frequency", "importance", "source_quality"],
+      "properties": {
+        "relevance": {"type": "number", "minimum": 0, "maximum": 1},
+        "semantic": {"type": "number", "minimum": 0, "maximum": 1},
+        "recency": {"type": "number", "minimum": 0, "maximum": 1},
+        "frequency": {"type": "number", "minimum": 0, "maximum": 1},
+        "importance": {"type": "number", "minimum": 0, "maximum": 1},
+        "source_quality": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "memory_hit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "score", "signals", "matched_terms", "via"],
+      "properties": {
+        "record": {"$ref": "memory-record.v1.schema.json"},
+        "score": {"type": "number", "minimum": 0, "maximum": 1},
+        "signals": {"$ref": "#/$defs/ranking_signals"},
+        "matched_terms": {"type": "array", "items": {"type": "string"}},
+        "via": {"type": "string", "enum": ["term", "semantic", "page"]}
+      }
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "query": "casing collapse pressure",
+      "hits": [
+        {
+          "record": {
+            "contract_version": "1.0",
+            "record_id": "mem:semantic:6f1c2a9b7d3e",
+            "kind": "semantic",
+            "content": "Casing collapse pressure is governed by the casing's own geometry and the formation's support.",
+            "summary": "Casing collapse pressure",
+            "owner": "jarvis",
+            "source": "document",
+            "source_reference": "api-tr-5c3",
+            "confidence": 0.72,
+            "importance": 0.8,
+            "verification": "provisional",
+            "created_at": "2026-12-18T15:42:00+00:00",
+            "valid_from": "",
+            "valid_until": "",
+            "access_count": 2,
+            "last_accessed": "2026-12-18T15:50:00+00:00",
+            "superseded_by": "",
+            "supersedes": "",
+            "archived": false,
+            "entities": ["casing", "collapse_pressure"],
+            "relations": [["casing", "measures", "collapse_pressure"]],
+            "evidence_ids": ["ev:123"],
+            "task_refs": [],
+            "tags": ["drilling", "well-design"],
+            "metadata": {}
+          },
+          "score": 0.813,
+          "signals": {
+            "relevance": 0.66,
+            "semantic": 0.71,
+            "recency": 0.42,
+            "frequency": 0.2,
+            "importance": 0.8,
+            "source_quality": 0.9
+          },
+          "matched_terms": ["casing", "collapse", "pressure"],
+          "via": "semantic"
+        }
+      ],
+      "scanned": 42,
+      "skipped": 0,
+      "semantic_used": true,
+      "terms": ["casing", "collapse", "pressure"],
+      "reasons": []
+    }
+  ]
+}

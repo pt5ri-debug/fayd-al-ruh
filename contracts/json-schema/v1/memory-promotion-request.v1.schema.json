@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-promotion-request.v1.schema.json",
+  "title": "MemoryPromotionRequest.v1",
+  "description": "An explicit request to promote trusted records from a shareable source owner into the actor's own store. Reading a memory never promotes it: this contract exists so promotion is a separate, evidence-carrying act. The runtime must check the policy, the source record's trusted status, and the evidence before writing; this schema authorizes nothing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "source_owner", "record_ids", "evidence"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "source_owner": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The shareable owner the records come from. The runtime refuses a private owner (Natasha) and any owner the policy withholds."
+    },
+    "record_ids": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "The source records to promote. The target is the authenticated actor's own store."
+    },
+    "evidence": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "minItems": 1,
+      "description": "Evidence supporting the promotion. Promotion without evidence must be refused by the runtime."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the promotion is requested; may be empty."
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "source_owner": "vision",
+      "record_ids": ["mem:semantic:1a2b3c4d5e6f"],
+      "evidence": ["ev:991", "doc:api-tr-5c3"],
+      "reason": "verified by the user in the review window"
+    }
+  ]
+}

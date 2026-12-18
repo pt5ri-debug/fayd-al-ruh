@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/audit-event.v1.schema.json",
+  "title": "AuditEvent.v1",
+  "description": "One append-only audit event, matching core/learning_audit.py's AuditEvent (kind, actor, owner, detail, record_id, at). 'kind' is a string rather than an enum because Phase 3-M will add memory-access kinds; the current kinds are learned, status, reset, shared, denied. An event must never carry memory content in 'detail'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "kind", "actor", "owner", "detail", "record_id", "at"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Current kinds: learned, status, reset, shared, denied. Phase 3-M may add memory-access and memory-mutation kinds."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who performed the act."
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Whose records were acted on."
+    },
+    "detail": {
+      "type": "string",
+      "description": "A readable detail. Must not contain memory content or a secret."
+    },
+    "record_id": {
+      "type": "string",
+      "description": "The affected record id, or empty."
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "kind": "denied",
+      "actor": "fayd_al_ruh",
+      "owner": "natasha",
+      "detail": "private owner refused before any path was resolved",
+      "record_id": "",
+      "at": "2026-12-18T15:42:00+00:00"
+    }
+  ]
+}
