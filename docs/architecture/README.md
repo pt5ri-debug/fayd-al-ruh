@@ -70,6 +70,19 @@ Each delivered phase has its own implementation report beside these documents:
 - `PHASE_6_IMPLEMENTATION_REPORT.md` — **controlled model-weight training**
   (`ml/training/`, `cli/train.py`; metric `training_accuracy` = 1.0000).
 
+## Decision registers
+
+- `PHASE_3M_OWNER_DECISIONS.md` — the **approved owner decisions (D01–D10)**
+  for **Phase 3-M — Unified Memory**, their verification against the current
+  source, the updated dependency map, the confirmed phase order, and the
+  Phase 1 readiness assessment. Phase 3-M is named distinctly from the existing
+  `PHASE_3_IMPLEMENTATION_REPORT.md` (cognitive and experience-based learning).
+- [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
+  contract foundation**: the authoritative ten-contract inventory, JSON Schema
+  Draft 2020-12 files, the proposed OpenAPI 3.1 document, versioning and error
+  conventions, security/privacy notes, and validation instructions. Contracts
+  only; no server or runtime is implemented.
+
 ## First task for Phase 1
 
 > Implement `core/event_bus.py` and publish the controller's lifecycle events

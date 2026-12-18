@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-query.v1.schema.json",
+  "title": "MemoryQuery.v1",
+  "description": "A retrieval query, mapping the parameters of core/memory_retrieval.py MemoryRetriever.retrieve(). 'owner' is the target memory owner; the actor is implicit in the authenticated session and is never taken from this payload. The runtime must call the isolation policy before executing the query.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "owner"],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The target owner. Known owners: fayd_al_ruh, jarvis, ultron, vision, banner, natasha, hakeem, cloud. Authorization is enforced by the runtime."
+    },
+    "query": {
+      "type": "string",
+      "default": "",
+      "description": "The query text. May be empty when the caller supplies only filters."
+    },
+    "kinds": {
+      "type": "array",
+      "items": {"type": "string", "enum": ["working", "episodic", "semantic", "procedural"]},
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Restrict to these memory categories. Omit for all."
+    },
+    "entities": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Restrict to records linked to these graph entities."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20,
+      "description": "Maximum hits. Matches DEFAULT_LIMIT=20 and MAX_LIMIT=200."
+    },
+    "min_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "description": "Drop hits below this fused score."
+    },
+    "created_between": {
+      "type": "array",
+      "prefixItems": [
+        {"type": ["string", "null"]},
+        {"type": ["string", "null"]}
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "items": false,
+      "description": "An inclusive [start, end] creation window; null means open on that side."
+    },
+    "valid_at": {
+      "type": ["string", "null"],
+      "description": "Keep records valid at this RFC 3339 moment; null means no temporal filter."
+    },
+    "tags": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Restrict to records carrying at least one of these tags."
+    },
+    "include_archived": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include archived records. Default false matches the current retriever."
+    },
+    "touch": {
+      "type": "boolean",
+      "default": true,
+      "description": "Increment access_count for returned hits (the frequency signal). A read-only management search should pass false."
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "owner": "jarvis",
+      "query": "casing collapse pressure",
+      "kinds": ["semantic", "episodic"],
+      "limit": 10,
+      "min_score": 0,
+      "include_archived": false,
+      "touch": false
+    }
+  ]
+}
