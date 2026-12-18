@@ -50,7 +50,8 @@
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "422": {"$ref": "#/components/responses/UnprocessableEntity"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -83,7 +84,8 @@
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "422": {"$ref": "#/components/responses/UnprocessableEntity"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -117,7 +119,8 @@
           "403": {"$ref": "#/components/responses/Forbidden"},
           "409": {"$ref": "#/components/responses/Conflict"},
           "422": {"$ref": "#/components/responses/UnprocessableEntity"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -151,7 +154,8 @@
           "403": {"$ref": "#/components/responses/Forbidden"},
           "409": {"$ref": "#/components/responses/Conflict"},
           "422": {"$ref": "#/components/responses/UnprocessableEntity"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -183,7 +187,8 @@
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "404": {"$ref": "#/components/responses/NotFound"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -208,7 +213,8 @@
             }
           },
           "401": {"$ref": "#/components/responses/Unauthorized"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -242,7 +248,8 @@
           },
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
-          "500": {"$ref": "#/components/responses/InternalError"}
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     }
@@ -269,35 +276,58 @@
     },
     "responses": {
       "BadRequest": {
+        "x-d18-approved": true,
         "description": "The payload is malformed or fails validation.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
       "Unauthorized": {
+        "x-d18-approved": false,
+        "x-d18-note": "General transport response retained for completeness; not one of the six D18-approved mappings.",
         "description": "No valid loopback bearer token.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
       "Forbidden": {
+        "x-d18-approved": true,
         "description": "The owner policy refused the operation. A private target is named only when safe.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
       "NotFound": {
+        "x-d18-approved": true,
         "description": "The record does not exist (or is not visible to this actor).",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
       "Conflict": {
+        "x-d18-approved": true,
         "description": "A duplicate or supersession conflict.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
       "UnprocessableEntity": {
+        "x-d18-approved": true,
         "description": "The contract version is unsupported or a required semantic condition is unmet.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       },
+      "ServiceUnavailable": {
+        "x-d18-approved": true,
+        "description": "The service is unavailable (for example the offline guard refused an external action). No memory content is included.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
       "InternalError": {
+        "x-d18-approved": false,
+        "x-d18-note": "General runtime response retained for completeness; not one of the six D18-approved mappings.",
         "description": "An unexpected failure. No memory content is included.",
         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
       }
     }
   },
+  "x-d18-error-mapping": {
+    "400": "Malformed request",
+    "403": "Forbidden",
+    "404": "Not found",
+    "409": "Conflict",
+    "422": "Contract validation failure",
+    "503": "Service unavailable"
+  },
+  "x-d18-note": "Documentation only: no HTTP endpoint or server is implemented. 401 and 500 are retained as general transport/runtime responses and are not part of the six D18-approved mappings.",
   "x-phase": "3-M",
   "x-status": "proposed",
   "x-implemented": false,

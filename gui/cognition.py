@@ -47,11 +47,14 @@ from cognition.versions import ModelRegistry, ModelVersion
 from gui.character_evaluation import CharacterEvaluator, EvaluationReport
 
 
-def _controller() -> Any:
+def _controller(data_root: Any | None = None) -> Any:
     """Build a fresh controller (the single shared ontology for this service)."""
     from core.cognitive_controller import CognitiveController
+    from core.learning_isolation import MAIN_MODEL_OWNER
+    from core.memory_api import default_session
 
-    return CognitiveController()
+    session = default_session(MAIN_MODEL_OWNER, data_root=data_root)
+    return CognitiveController(memory_session=session)
 
 
 def _fact_id(statement: str) -> str:
@@ -196,7 +199,7 @@ class CognitiveService:
     @property
     def controller(self) -> Any:
         if self._controller is None:
-            self._controller = _controller()
+            self._controller = _controller(self._data_root)
         return self._controller
 
     @property

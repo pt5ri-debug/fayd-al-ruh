@@ -468,9 +468,12 @@ class CharacterLearning:
         # fact a character learns in one window visible in every other window and
         # in the Characters CLI -- before this, "sources" and "jarvis" were two
         # separate files and the two surfaces never met.
-        from core.learning_isolation import mouth_key, owner_for
+        from core.learning_isolation import assert_owner, mouth_key, owner_for
 
         self.owner = owner_for(key)
+        # F-16: an unknown key is rejected here, so no alternate construction
+        # path can create a record outside the approved owner matrix.
+        assert_owner(self.owner)
         self.mouth = mouth_key(self.owner)
         self.key = self.owner
         # A record written before the keys were unified lives under the mouth key;

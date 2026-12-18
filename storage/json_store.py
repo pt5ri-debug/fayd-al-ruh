@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
+from uuid import uuid4
 
 
 class JsonStore:
@@ -34,9 +35,16 @@ class JsonStore:
     def save(self, namespace: str, key: str, value: Any) -> None:
         path = self._path(namespace, key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(value, ensure_ascii=False, sort_keys=True), encoding="utf-8")
-        temporary.replace(path)
+        # A unique temporary name means two writers cannot interleave their bytes
+        # in one shared ``.tmp`` file; ``os.replace`` then publishes a whole file.
+        temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+        try:
+            temporary.write_text(
+                json.dumps(value, ensure_ascii=False, sort_keys=True), encoding="utf-8"
+            )
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def load(self, namespace: str, key: str) -> Any | None:
         path = self._path(namespace, key)

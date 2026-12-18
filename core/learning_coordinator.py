@@ -57,7 +57,7 @@ from core.learning_isolation import (
 from core.learning_store import LearningStore
 from core.long_term_memory import LongTermMemory
 from core.memory_management import PersonalityMemoryRegistry
-from core.memory_record import MemoryKind
+from core.memory_promotion import promote_memory_records
 from core.pattern_learning import PatternLearning, PatternReport
 
 #: The file name the durable learning store uses inside an owner's folder.
@@ -126,7 +126,9 @@ class LearningCoordinator:
         assert_owner(self.owner)
         self._registry = registry or PersonalityMemoryRegistry(data_root=data_root)
         base = self._base_dir(data_root)
-        self.memory = memory or self._registry.owner_memory(self.owner)
+        self.memory = memory or self._registry.owner_memory(
+            self.owner, reader=self.owner
+        )
         self.store = store or LearningStore(self.owner, base / LEARNING_DB_NAME)
         self.knowledge = KnowledgeLearningPipeline(
             graph if graph is not None else KnowledgeGraph(),
@@ -198,40 +200,36 @@ class LearningCoordinator:
             raise LearningAccessError(
                 "Only the main model may learn from another owner through this interface."
             )
-        source_memory = self._registry.owner_memory(target)
-        records, _ = source_memory.page(limit=200)
-        manager = self._registry.manager_for(self.owner)
+        # One controlled promotion gate (F-04): authorization, the private
+        # refusal, and the evidence rule live in core.memory_promotion; this
+        # method only records the learning events the promotion produced.
+        outcome = promote_memory_records(
+            actor,
+            target,
+            registry=self._registry,
+            evidence=("trusted source records",),
+            verify=True,
+        )
         events: list[LearningEvent] = []
-        for record in records:
-            if not record.trusted:
+        for promoted in outcome.promoted:
+            copied = self.memory.get(promoted.target_record_id)
+            if copied is None:
                 continue
-            copied = self.memory.capture(
-                record.content,
-                kind=MemoryKind.SEMANTIC,
-                summary=record.summary,
-                source="character",
-                source_reference=target,
-                confidence=record.confidence,
-                importance=record.importance,
-                metadata={
-                    "shared_from": target,
-                    "source_record": record.record_id,
-                    "shared_knowledge_only": True,
-                },
-            )
-            manager.verify(copied.record_id)
             events.append(
                 LearningEvent(
                     kind="knowledge",
-                    target=record.summary or record.content[:120],
+                    target=copied.summary or copied.content[:120],
                     owner=self.owner,
                     source="character",
                     source_reference=target,
                     summary=f"learned from {target}",
                     after=copied.record_id,
                     applied=True,
-                    confidence=record.confidence,
-                    metadata={"source_owner": target, "source_record": record.record_id},
+                    confidence=copied.confidence,
+                    metadata={
+                        "source_owner": target,
+                        "source_record": promoted.source_record_id,
+                    },
                 )
             )
         if events and self.store is not None:

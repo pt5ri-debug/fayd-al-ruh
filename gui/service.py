@@ -703,8 +703,11 @@ class ChatService:
         controller = getattr(self, "_asking_controller_cache", None)
         if controller is None:
             from core.cognitive_controller import CognitiveController
+            from core.learning_isolation import MAIN_MODEL_OWNER
+            from core.memory_api import default_session
 
-            controller = CognitiveController()
+            session = default_session(MAIN_MODEL_OWNER, data_root=self._data_root)
+            controller = CognitiveController(memory_session=session)
             self._asking_controller_cache = controller
         return controller
 

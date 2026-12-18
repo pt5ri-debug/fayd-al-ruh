@@ -437,6 +437,18 @@ def _answers(
     return tuple(out)
 
 
+def _seed_owner(key: str) -> str:
+    """Resolve a seed key to an approved owner, falling back to the main model.
+
+    A stale saved key must not break a seed pass, and it must not create a record
+    outside the approved matrix, so an unknown key seeds the project's own model.
+    """
+    from core.learning_isolation import MAIN_MODEL_OWNER, is_owner, owner_for
+
+    owner = owner_for(key)
+    return owner if is_owner(owner) else MAIN_MODEL_OWNER
+
+
 def seed_conversations(
     key: str,
     *,
@@ -450,9 +462,9 @@ def seed_conversations(
     exchanges, because those describe the world it runs in rather than the wider
     world.
     """
-    from core.learning_isolation import mouth_key, owner_for
+    from core.learning_isolation import mouth_key
 
-    owner = owner_for(key)
+    owner = _seed_owner(key)
     mouth = mouth_key(owner)
     learning = CharacterLearning(owner, root=root)
     questions = PROJECT_QUESTIONS
@@ -499,9 +511,9 @@ def seed_records(
     Idempotent: a statement already held (by any status) is skipped, so a second
     pass adds nothing. Returns how many records were written.
     """
-    from core.learning_isolation import mouth_key, owner_for
+    from core.learning_isolation import mouth_key
 
-    owner = owner_for(key)
+    owner = _seed_owner(key)
     mouth = mouth_key(owner)
     domain = CHARACTER_SEED_DOMAIN.get(owner, DOMAIN_GENERAL)
     facts = _facts_for(mouth, domain, max(1, min(limit, MAX_FACTS)))
@@ -550,9 +562,9 @@ def seed_character(
     ``records=True`` the same authored knowledge is also written as provenance-
     carrying learning records through the real pipeline (see :func:`seed_records`).
     """
-    from core.learning_isolation import mouth_key, owner_for
+    from core.learning_isolation import mouth_key
 
-    owner = owner_for(key)
+    owner = _seed_owner(key)
     mouth = mouth_key(owner)
     learning = CharacterLearning(owner, root=root)
     domain = CHARACTER_SEED_DOMAIN.get(owner, DOMAIN_GENERAL)

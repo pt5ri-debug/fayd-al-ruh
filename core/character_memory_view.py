@@ -46,7 +46,10 @@ from core.character_learning import (
     CharacterLearning,
 )
 from core.learning_isolation import (
+    MAIN_MODEL_OWNER,
+    assert_owner,
     assert_read,
+    decide,
     is_private,
     owner_for,
 )
@@ -101,6 +104,8 @@ class MemoryStats:
     exchanges: int
     records: int
     private: bool
+    allowed: bool = True
+    reason: str = ""
 
     @property
     def total(self) -> int:
@@ -108,6 +113,8 @@ class MemoryStats:
 
     def describe(self) -> str:
         flag = " (private)" if self.private else ""
+        if not self.allowed:
+            return f"{self.owner}{flag}: access denied ({self.reason})"
         return (
             f"{self.owner}{flag}: {self.facts}/{MAX_FACTS} facts, "
             f"{self.exchanges}/{MAX_EXCHANGES} exchanges, {self.records} records"
@@ -126,11 +133,21 @@ class CharacterMemoryView:
 
     key: str
     root: str | Path | None = None
+    reader: str = MAIN_MODEL_OWNER
     _entries: tuple[MemoryEntry, ...] = field(default=(), repr=False)
     _stats: MemoryStats | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         self.owner = owner_for(self.key)
+        self.reader = owner_for(self.reader)
+        assert_owner(self.owner)
+        assert_owner(self.reader)
+        # The view never grants itself the read: the caller's identity is checked
+        # against the same owner matrix every other path uses. A denied view
+        # returns no entries, no counts, and no search hits (F-02).
+        self.decision = decide(self.reader, self.owner)
+        self.allowed = self.decision.allowed
+        self.denied_reason = "" if self.allowed else self.decision.reason
 
     # -- reading ------------------------------------------------------------
 
@@ -141,6 +158,8 @@ class CharacterMemoryView:
         character's records are omitted rather than exposed), so the view is
         isolation-safe by construction.
         """
+        if not self.allowed:
+            return ()
         collected: list[MemoryEntry] = []
         learning = self._learning()
         for fact in learning.facts():
@@ -158,7 +177,17 @@ class CharacterMemoryView:
         return tuple(collected[:limit])
 
     def stats(self) -> MemoryStats:
-        """The counts of the three stores, read honestly."""
+        """The counts of the three stores, read honestly (zero when denied)."""
+        if not self.allowed:
+            return MemoryStats(
+                owner=self.owner,
+                facts=0,
+                exchanges=0,
+                records=0,
+                private=is_private(self.owner),
+                allowed=False,
+                reason=self.denied_reason,
+            )
         learning = self._learning()
         return MemoryStats(
             owner=self.owner,
@@ -184,6 +213,8 @@ class CharacterMemoryView:
         """
         if not query.strip():
             raise ValueError("A memory search needs a non-empty query.")
+        if not self.allowed:
+            return ()
         entries = self.entries()
         if not entries:
             return ()
@@ -219,6 +250,8 @@ class CharacterMemoryView:
         ageless, so its retention is 1.0 rather than an invented low figure). The
         result is a *ranking*, never a deletion: this method never drops a fact.
         """
+        if not self.allowed:
+            return ()
         return apply_fact_decay(self._learning().fact_records(), rate=rate, now=now)
 
     def recall(self, question: str, *, limit: int = 5) -> tuple[MemorySearchHit, ...]:
@@ -253,7 +286,7 @@ class CharacterMemoryView:
         nothing are omitted, and an empty question returns nothing, so a caller
         can fall back to recency.
         """
-        if not question.strip() or limit <= 0:
+        if not question.strip() or limit <= 0 or not self.allowed:
             return ()
         excluded = {
             item.strip().casefold()
@@ -304,6 +337,8 @@ class CharacterMemoryView:
         no recorded age is never pruned -- the module refuses to forget something
         it cannot date.
         """
+        if not self.allowed:
+            return ()
         aged = [(fact, age) for fact, age in self._learning().fact_records() if age]
         if not aged:
             return ()
@@ -362,7 +397,7 @@ class CharacterMemoryView:
         character's store and never lets the main model reach Natasha's).
         """
         try:
-            assert_read(self.owner, self.owner)
+            assert_read(self.reader, self.owner)
         except Exception:
             return None
         try:

@@ -1,6 +1,6 @@
 # Phase 3-M — Unified Memory Contracts v1
 
-**Status:** Phase 1 implemented (contracts and documentation only); Phase 1A decisions recorded (D11–D18).
+**Status:** Phase 1 implemented (contracts and documentation only); Phase 1A decisions recorded and the three documentation differences closed (D11, D13, D18).
 **Recorded:** 2026-12-18
 **Baseline:** `main` @ `746ae0b` (Phase 0 and Phase 1 merged; Phase 0 reference `56d168b`)
 **Owner decisions:** `docs/architecture/PHASE_3M_OWNER_DECISIONS.md` (D01–D10)
@@ -103,8 +103,10 @@ Enums are used only where the source already defines a closed set:
 `MemoryKind` (4), `SOURCES` (8), `VERIFICATIONS` (5), `LEARNING_STATUSES` (6),
 `SOURCE_TYPES` (5), the owner set (8), the mouth set (8), and the five proposed
 actions in `AccessDecision.action`. `AuditEvent.kind` is deliberately a
-**string**, because Phase 3-M will add memory-access kinds; the current kinds
-are listed in the description. `CharacterIdentity.role` is a free-form persona
+**string**, because Phase 3-M added memory-access kinds; the current kinds
+(`learned`, `status`, `reset`, `shared`, `denied`, `memory_access`,
+`memory_mutation`, `memory_search`, `memory_promotion`) are listed in the
+description. `CharacterIdentity.role` is a free-form persona
 description, not an enum.
 
 ### 4.5 Ownership and privacy metadata
@@ -199,10 +201,11 @@ target, omit `owner` and use `MEMORY_DENIED` with a generic message. The
 future HTTP mapping: **400** malformed request, **403** forbidden access,
 **404** resource not found, **409** conflict, **422** contract validation
 failure, **503** service unavailable. No endpoint or server is implemented, and
-none of these mappings is operational. The OpenAPI document currently proposes
-400/401/403/404/409/422/500; it does not yet include 503, and 401/500 are not
-part of D18. Reconciling the OpenAPI response set with D18 is deferred to Phase
-2B/3-M. `OFFLINE_BLOCKED` maps naturally to 503.
+none of these mappings is operational. The OpenAPI document now records all six
+in `x-d18-error-mapping` and references `ServiceUnavailable` (503) from every
+operation. `Unauthorized` (401) and `InternalError` (500) are retained as
+general transport/runtime responses, marked `x-d18-approved: false`, and are not
+part of the six D18 mappings. `OFFLINE_BLOCKED` maps naturally to 503.
 
 ---
 
@@ -312,7 +315,7 @@ loopback, reference resolution, and the registry.
 | Encryption at rest (D06) | Deferred; accepted risk documented |
 | Companion/Hakeem/Romance contracts | Not included; adapters are Phase 3-M/5 (D04) |
 | Legacy storage paths | Not changed (D01 registry-over-legacy) |
-| OpenAPI `503` response | Approved mapping (D18) but not yet added to `openapi.json`; reconcile in Phase 2B/3-M |
+| OpenAPI `503` response | **Added (D18)**; 401/500 retained as general responses marked `x-d18-approved: false` |
 
 ---
 

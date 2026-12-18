@@ -56,7 +56,8 @@ Schema or OpenAPI validator; see the guide's "Known limitations".
 - The stdlib structural validator is retained; no `jsonschema` dependency
   (D17).
 - The HTTP error mapping (400/403/404/409/422/503) is future documentation
-  only; no endpoint is operational (D18).
+  only; no endpoint is operational (D18). `401` and `500` are retained as
+  general transport/runtime responses outside the six D18 mappings.
 - Schema validation is **not** authorization. The Phase 3-M Python runtime
   enforces `core/learning_isolation.py` (unchanged; Natasha remains private).
 - No mandatory dependency is introduced.

@@ -382,7 +382,7 @@ class CharacterMouth:
                 from core.character_memory_view import CharacterMemoryView
 
                 recalled_exchanges = CharacterMemoryView(
-                    self.key, root=self._store_root()
+                    self.key, root=self._store_root(), reader=self.key
                 ).rank_exchanges(
                     question, limit=RECALL_LIMIT, exclude_questions=exclude_questions
                 )

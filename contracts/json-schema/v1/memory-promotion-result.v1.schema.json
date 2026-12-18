@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-promotion-result.v1.schema.json",
   "title": "MemoryPromotionResult.v1",
-  "description": "The outcome of an explicit promotion. PROPOSED: no promotion result type exists in the current source (KnowledgeSharing.learn_from returns learning events), so this shape is a Phase 3-M proposal for owner review. It carries identifiers and reasons only, never memory content.",
+  "description": "The outcome of an explicit promotion. Approved structure (D13): no promotion result type exists in the current source (KnowledgeSharing.learn_from returns learning events). It reports proposed memory identifiers and reasons only, never memory content. A result object does not itself imply that promotion was authorized or executed; authorization and execution remain the runtime's responsibility, and promotion must remain explicit and evidence-bearing.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract_version", "source_owner", "target_owner", "promoted", "skipped", "refused", "at"],

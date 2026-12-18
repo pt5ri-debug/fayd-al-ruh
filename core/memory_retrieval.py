@@ -33,7 +33,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from math import exp
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.long_term_memory import LongTermMemory
 from core.memory_record import (
@@ -50,6 +50,9 @@ from core.memory_record import (
     now_utc,
 )
 from core.tokenize import tokenize
+
+if TYPE_CHECKING:
+    from core.memory_management import ReadOnlyMemory
 
 #: The weight of each ranking signal in the final score. The three "how well does
 #: this match the question" terms dominate; the "how good is this memory" terms
@@ -188,7 +191,7 @@ class MemoryRetriever:
 
     def __init__(
         self,
-        memory: LongTermMemory,
+        memory: LongTermMemory | ReadOnlyMemory,
         *,
         semantic_space: Any | None = None,
         graph: Any | None = None,
@@ -249,7 +252,9 @@ class MemoryRetriever:
         for record in page:
             candidates.setdefault(record.record_id, record)
 
-        semantic_scores = self._semantic_scores(cleaned) if cleaned else {}
+        semantic_scores = (
+            self._semantic_scores(cleaned, candidates.values()) if cleaned else {}
+        )
         report.semantic_used = bool(semantic_scores)
 
         hits: list[MemoryHit] = []
@@ -369,27 +374,33 @@ class MemoryRetriever:
         return tuple(related)
 
     # -- helpers ------------------------------------------------------------
-    def _semantic_scores(self, query: str) -> dict[str, float]:
-        """Cosine similarity per record in the learned space, when one exists.
+    def _semantic_scores(
+        self, query: str, records: Iterable[MemoryRecord]
+    ) -> dict[str, float]:
+        """Cosine similarity per candidate record, when a learned space exists.
 
-        The whole store is **not** loaded: only the records a term match already
-        surfaced are scored, plus a bounded page. With no space this returns
-        ``{}`` -- the honest "semantic retrieval is unavailable here".
+        The query is embedded **once**, not once per record, and only the
+        candidates already surfaced by the term leg (plus the bounded page) are
+        scored -- the whole store is never loaded (F-12). With no space this
+        returns ``{}`` -- the honest "semantic retrieval is unavailable here".
         """
         if self.semantic_space is None or not query.strip():
             return {}
+        try:
+            query_vector = self.semantic_space.embed(query)
+        except (AttributeError, TypeError, ValueError):
+            return {}
+        query_norm = sum(value * value for value in query_vector) ** 0.5
+        if query_norm == 0:
+            return {}
         scores: dict[str, float] = {}
-        for record in self.memory.all_records():
+        for record in records:
             try:
                 vector = self.semantic_space.embed(f"{record.summary} {record.content}")
             except (AttributeError, TypeError, ValueError):
                 return {}
             norm = sum(value * value for value in vector) ** 0.5
             if norm == 0:
-                continue
-            query_vector = self.semantic_space.embed(query)
-            query_norm = sum(value * value for value in query_vector) ** 0.5
-            if query_norm == 0:
                 continue
             dot = sum(a * b for a, b in zip(vector, query_vector, strict=False))
             scores[record.record_id] = max(0.0, dot / (norm * query_norm))

@@ -42,6 +42,12 @@ EVENT_STATUS = "status"
 EVENT_RESET = "reset"
 EVENT_SHARED = "shared"
 EVENT_DENIED = "denied"
+# Phase 3-M memory operations (D12's additive vocabulary). The contract keeps
+# `kind` a string; these are the kinds this build recognizes and writes.
+EVENT_MEMORY_ACCESS = "memory_access"
+EVENT_MEMORY_SEARCH = "memory_search"
+EVENT_MEMORY_MUTATION = "memory_mutation"
+EVENT_MEMORY_PROMOTION = "memory_promotion"
 
 EVENT_KINDS: tuple[str, ...] = (
     EVENT_LEARNED,
@@ -49,6 +55,10 @@ EVENT_KINDS: tuple[str, ...] = (
     EVENT_RESET,
     EVENT_SHARED,
     EVENT_DENIED,
+    EVENT_MEMORY_ACCESS,
+    EVENT_MEMORY_SEARCH,
+    EVENT_MEMORY_MUTATION,
+    EVENT_MEMORY_PROMOTION,
 )
 
 
@@ -222,6 +232,10 @@ __all__ = [
     "EVENT_DENIED",
     "EVENT_KINDS",
     "EVENT_LEARNED",
+    "EVENT_MEMORY_ACCESS",
+    "EVENT_MEMORY_MUTATION",
+    "EVENT_MEMORY_PROMOTION",
+    "EVENT_MEMORY_SEARCH",
     "EVENT_RESET",
     "EVENT_SHARED",
     "EVENT_STATUS",
