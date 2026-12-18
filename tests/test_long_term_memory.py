@@ -425,13 +425,13 @@ def test_manager_search_does_not_touch_by_default(memory):
 # -- isolation --------------------------------------------------------------
 def test_registry_reads_own_memory(tmp_path):
     registry = PersonalityMemoryRegistry(data_root=tmp_path)
-    registry.owner_memory("jarvis").capture("jarvis memory", importance=0.5)
+    registry.owner_memory("jarvis", reader="jarvis").capture("jarvis memory", importance=0.5)
     assert registry.read_memory("jarvis", "jarvis").count(include_archived=True) == 1
 
 
 def test_registry_refuses_natasha_to_the_main_model(tmp_path):
     registry = PersonalityMemoryRegistry(data_root=tmp_path)
-    registry.owner_memory("natasha").capture("private", importance=0.5)
+    registry.owner_memory("natasha", reader="natasha").capture("private", importance=0.5)
     with pytest.raises(LearningAccessError):
         registry.read_memory("fayd_al_ruh", "natasha")
     assert not registry.can_read("fayd_al_ruh", "natasha")
@@ -439,14 +439,14 @@ def test_registry_refuses_natasha_to_the_main_model(tmp_path):
 
 def test_registry_refuses_a_cross_character_read(tmp_path):
     registry = PersonalityMemoryRegistry(data_root=tmp_path)
-    registry.owner_memory("ultron").capture("ultron memory", importance=0.5)
+    registry.owner_memory("ultron", reader="ultron").capture("ultron memory", importance=0.5)
     with pytest.raises(LearningAccessError):
         registry.read_memory("jarvis", "ultron")
 
 
 def test_registry_permits_a_shareable_character_to_the_main_model(tmp_path):
     registry = PersonalityMemoryRegistry(data_root=tmp_path)
-    registry.owner_memory("vision").capture("vision memory", importance=0.5)
+    registry.owner_memory("vision", reader="vision").capture("vision memory", importance=0.5)
     memory = registry.read_memory("fayd_al_ruh", "vision")
     assert memory.count(include_archived=True) == 1
 
@@ -454,13 +454,13 @@ def test_registry_permits_a_shareable_character_to_the_main_model(tmp_path):
 def test_registry_unknown_owner_refused(tmp_path):
     registry = PersonalityMemoryRegistry(data_root=tmp_path)
     with pytest.raises(LearningAccessError):
-        registry.owner_memory("nobody")
+        registry.owner_memory("nobody", reader="nobody")
 
 
 def test_registry_stores_live_in_separate_folders(tmp_path):
     registry = PersonalityMemoryRegistry(data_root=tmp_path)
-    registry.owner_memory("jarvis").capture("j", importance=0.5)
-    registry.owner_memory("hakeem").capture("h", importance=0.5)
+    registry.owner_memory("jarvis", reader="jarvis").capture("j", importance=0.5)
+    registry.owner_memory("hakeem", reader="hakeem").capture("h", importance=0.5)
     databases = sorted(path.name for path in (tmp_path / "memory").iterdir())
     assert databases == ["hakeem", "jarvis"]
 

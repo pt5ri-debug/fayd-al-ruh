@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/access-decision.v1.schema.json",
   "title": "AccessDecision.v1",
-  "description": "The outcome of an authorization decision, matching core/learning_isolation.py's AccessDecision (reader, owner, allowed, reason). The optional 'action' field is a proposed Phase 3-M extension: the current AccessDecision has no action field, so consumers must not require it. This contract records a decision; it never grants authority by itself.",
+  "description": "The outcome of an authorization decision, matching core/learning_isolation.py's AccessDecision (reader, owner, allowed, reason). The optional 'action' field is approved (D11): it is optional, its absence remains valid, and its presence does not grant or establish authorization. Runtime authorization remains the responsibility of the isolation policy. This contract records a decision; it never grants authority by itself.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract_version", "reader", "owner", "allowed", "reason"],
@@ -33,7 +33,7 @@
     "action": {
       "type": "string",
       "enum": ["read", "write", "manage", "share", "promote"],
-      "description": "PROPOSED Phase 3-M extension: the operation being decided. Absent from the current AccessDecision; optional in v1."
+      "description": "Approved optional field (D11): the operation being decided. It never grants or establishes authorization; the runtime isolation policy remains authoritative. Absent from the current AccessDecision; optional in v1."
     }
   },
   "examples": [

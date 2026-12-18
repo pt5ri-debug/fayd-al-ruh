@@ -24,14 +24,19 @@ from pathlib import Path
 
 from core.character_learning import persona_for
 from core.character_learning_store import CharacterLearningStore, main_model_store
-from core.learning_audit import EVENT_SHARED, LearningAudit, default_audit
+from core.learning_audit import (
+    EVENT_MEMORY_PROMOTION,
+    EVENT_SHARED,
+    LearningAudit,
+    default_audit,
+)
 from core.learning_isolation import (
     MAIN_MODEL_OWNER,
     PRIVATE_OWNERS,
-    PRIVATE_REASON,
     SHAREABLE_OWNERS,
     LearningAccessError,
-    assert_read,
+    decide,
+    owner_for,
 )
 from core.learning_records import (
     SOURCE_CHARACTER,
@@ -39,6 +44,7 @@ from core.learning_records import (
     LearningRecord,
     new_record,
 )
+from core.memory_promotion import authorize_promotion
 
 #: How many records one share reads by default, so a large store is bounded.
 DEFAULT_SHARE_LIMIT = 100
@@ -133,9 +139,10 @@ class KnowledgeSharing:
         action -- but the *enforcement* is in :meth:`learn_from`, which refuses and
         logs regardless of what a caller believes.
         """
-        if character in PRIVATE_OWNERS:
+        resolved = owner_for(character)
+        if resolved in PRIVATE_OWNERS:
             return False
-        return character in SHAREABLE_OWNERS
+        return decide(MAIN_MODEL_OWNER, resolved).allowed
 
     # -------------------------------------------------------------- learning
 
@@ -183,14 +190,17 @@ class KnowledgeSharing:
         permits it (``share_conversation_history``), so private conversation
         history is never exposed by a plain share.
         """
-        if character in PRIVATE_OWNERS:
-            self._audit.log_denied(MAIN_MODEL_OWNER, character, PRIVATE_REASON)
-            return ShareResult(
-                source_character=character, skipped_private=True, reason=PRIVATE_REASON
-            )
+        character = owner_for(character)
+        # One controlled promotion gate (F-04): the same authorization/evidence
+        # rule the long-term-memory promotion uses. A private owner is refused
+        # before any store is opened.
         try:
-            assert_read(MAIN_MODEL_OWNER, character)
-        except LearningAccessError as error:
+            authorize_promotion(
+                MAIN_MODEL_OWNER,
+                character,
+                evidence=("trusted learning records",),
+            )
+        except (LearningAccessError, ValueError) as error:
             self._audit.log_denied(MAIN_MODEL_OWNER, character, str(error))
             return ShareResult(source_character=character, skipped_private=True, reason=str(error))
 
@@ -220,6 +230,12 @@ class KnowledgeSharing:
                 actor=MAIN_MODEL_OWNER,
                 owner=character,
                 detail=f"learned {len(imported)} record(s) into the main model's own store.",
+            )
+            self._audit.log(
+                EVENT_MEMORY_PROMOTION,
+                actor=MAIN_MODEL_OWNER,
+                owner=character,
+                detail=f"promoted {len(imported)} record(s) into the main model's own store.",
             )
         return ShareResult(
             source_character=character,

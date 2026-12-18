@@ -59,7 +59,11 @@ _CONTROLLER: CognitiveController | None = None
 def _controller() -> CognitiveController:
     global _CONTROLLER
     if _CONTROLLER is None:
-        _CONTROLLER = CognitiveController()
+        from core.learning_isolation import MAIN_MODEL_OWNER
+        from core.memory_api import default_session
+
+        session = default_session(MAIN_MODEL_OWNER)
+        _CONTROLLER = CognitiveController(memory_session=session)
     return _CONTROLLER
 
 

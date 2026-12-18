@@ -31,6 +31,7 @@ from typing import Any
 
 from core.learning_isolation import (
     LearningAccessError,
+    assert_owner,
     decide,
     is_owner,
     owner_for,
@@ -331,6 +332,67 @@ class MemoryManager:
         return ManagementReport("reset", before, (), f"cleared {before} record(s)")
 
 
+class ReadOnlyMemory:
+    """A read-only facade over one owner's :class:`LongTermMemory`.
+
+    A cross-owner read (the main model reading a shareable character) must never
+    become a write, so this exposes the read surface and makes the retriever's
+    access-count bump a no-op. It deliberately has no ``capture``, ``correct``,
+    ``archive``, ``verify``, or writable ``database``.
+    """
+
+    def __init__(self, memory: LongTermMemory) -> None:
+        self._memory = memory
+
+    @property
+    def owner(self) -> str:
+        return self._memory.owner
+
+    @property
+    def database(self) -> _ReadOnlyDatabase:
+        return _ReadOnlyDatabase(self._memory.database)
+
+    def get(self, record_id: str):
+        return self._memory.get(record_id)
+
+    def page(self, **kwargs: Any):
+        return self._memory.page(**kwargs)
+
+    def all_records(self, **kwargs: Any):
+        return self._memory.all_records(**kwargs)
+
+    def count(self, **kwargs: Any) -> int:
+        return self._memory.count(**kwargs)
+
+    def counts_by_kind(self, **kwargs: Any) -> dict[str, int]:
+        return self._memory.counts_by_kind(**kwargs)
+
+    def duplicates(self, **kwargs: Any):
+        return self._memory.duplicates(**kwargs)
+
+    def status(self):
+        return self._memory.status()
+
+    def touch(self, record_ids: Sequence[str], **kwargs: Any) -> int:
+        return 0
+
+
+class _ReadOnlyDatabase:
+    """The read-only database methods the retriever needs; ``touch`` does nothing."""
+
+    def __init__(self, database: Any) -> None:
+        self._database = database
+
+    def search_terms(self, terms: Sequence[str], *, limit: int = 50) -> list[str]:
+        return self._database.search_terms(terms, limit=limit)
+
+    def get(self, record_id: str):
+        return self._database.get(record_id)
+
+    def touch(self, record_ids: Sequence[str], **kwargs: Any) -> int:
+        return 0
+
+
 class PersonalityMemoryRegistry:
     """One long-term memory per personality, isolated by the project's own policy.
 
@@ -359,11 +421,16 @@ class PersonalityMemoryRegistry:
         name determines the folder; a caller never supplies a path.
         """
         resolved = owner_for(owner)
+        assert_owner(resolved)
         base = memory_root_dir() if self._data_root is None else (self._data_root / "memory")
         return base / resolved / MEMORY_DB_NAME
 
-    def owner_memory(self, owner: str) -> LongTermMemory:
-        """The memory of ``owner`` (no access check -- this is the *own* store)."""
+    def db_path(self, owner: str) -> Path:
+        """Public path resolution for the unified registry (F-07)."""
+        return self._db_path(owner)
+
+    def _owner_memory(self, owner: str) -> LongTermMemory:
+        """Open (or reuse) one owner's store -- the internal, already-checked path."""
         resolved = owner_for(owner)
         if not is_owner(resolved):
             raise LearningAccessError(f"{owner!r} is not a known memory owner.")
@@ -371,16 +438,34 @@ class PersonalityMemoryRegistry:
             self._stores[resolved] = LongTermMemory(resolved, self._db_path(resolved))
         return self._stores[resolved]
 
-    def read_memory(self, reader: str, owner: str) -> LongTermMemory:
+    def owner_memory(self, owner: str, *, reader: str) -> LongTermMemory:
+        """``owner``'s memory **as read by** ``reader`` -- refused by the policy.
+
+        The reader is explicit and required, so no caller can reach another
+        owner's store by simply naming it (F-03). An owner's own read passes;
+        the main model may read a shareable character; Natasha's memory is
+        refused to everyone but Natasha.
+        """
+        resolved = owner_for(owner)
+        reader_owner = owner_for(reader)
+        assert_owner(resolved)
+        assert_owner(reader_owner)
+        decision = decide(reader_owner, resolved)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+        return self._owner_memory(resolved)
+
+    def read_memory(self, reader: str, owner: str) -> LongTermMemory | ReadOnlyMemory:
         """``owner``'s memory **as read by** ``reader`` -- refused if not permitted.
 
         The policy is consulted *first*, so a refused read never even resolves a
-        path. Natasha's memory cannot be read by anyone but Natasha.
+        path. Natasha's memory cannot be read by anyone but Natasha. A
+        cross-owner read returns a :class:`ReadOnlyMemory`, so a permitted reader
+        cannot use the read path to write another owner's store (F-03).
         """
-        decision = decide(reader, owner)
-        if not decision.allowed:
-            raise LearningAccessError(decision.reason)
-        return self.owner_memory(owner)
+        memory = self.owner_memory(owner, reader=reader)
+        reader_owner = owner_for(reader)
+        return memory if reader_owner == owner_for(owner) else ReadOnlyMemory(memory)
 
     def can_read(self, reader: str, owner: str) -> bool:
         """Whether ``reader`` may read ``owner``'s memory (a pure policy check)."""
@@ -393,10 +478,26 @@ class PersonalityMemoryRegistry:
         resolved = owner_for(reader)
         return tuple(owner for owner in OWNERS if self.can_read(resolved, owner))
 
-    def manager_for(self, owner: str) -> MemoryManager:
-        """A management surface over ``owner``'s own memory."""
-        memory = self.owner_memory(owner)
-        return MemoryManager(memory)
+    def manager_for(self, owner: str, *, reader: str) -> MemoryManager:
+        """A **self-only** management surface over ``owner``'s own memory.
+
+        Management includes writes (correct, verify, archive, reset), so it is
+        never granted to a cross-owner reader: the main model may *read* a
+        shareable character's memory, but only that character may manage it.
+        ``reader`` is required and checked before any path is resolved (F-03).
+        """
+        resolved = owner_for(owner)
+        reader_owner = owner_for(reader)
+        assert_owner(resolved)
+        assert_owner(reader_owner)
+        if reader_owner != resolved:
+            raise LearningAccessError(
+                "memory management is self-only; use read_memory for a permitted read."
+            )
+        decision = decide(reader_owner, resolved)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+        return MemoryManager(self._owner_memory(resolved))
 
     def close(self) -> None:
         """Drop the cached stores (the databases hold no open connection)."""
@@ -413,6 +514,7 @@ __all__ = [
     "ManagementReport",
     "MemoryManager",
     "PersonalityMemoryRegistry",
+    "ReadOnlyMemory",
 ]
 
 

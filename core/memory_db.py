@@ -352,13 +352,8 @@ class MemoryDatabase:
                 "WHERE record_id=?",
                 [(stamp, record_id) for record_id in record_ids],
             )
-        # The payload holds the authoritative record; keep it in step with the
-        # indexed columns so a read-back agrees with the counters.
-        for record_id in record_ids:
-            record = self.get(record_id)
-            if record is not None:
-                record = _with_access(record, stamp)
-                self.save(record)
+        # The indexed columns are authoritative for the counters; a read overlays
+        # them onto the payload, so no per-record read/write is needed here (F-12).
         return len(record_ids)
 
     def archive(self, record_id: str) -> bool:
@@ -377,13 +372,18 @@ class MemoryDatabase:
         connection = self._connect()
         try:
             row = connection.execute(
-                "SELECT payload FROM memories WHERE record_id=?", (record_id,)
+                "SELECT payload, access_count, last_accessed FROM memories "
+                "WHERE record_id=?",
+                (record_id,),
             ).fetchone()
         finally:
             connection.close()
         if row is None:
             return None
-        return _record_from_payload(row["payload"])
+        record = _record_from_payload(row["payload"])
+        if record is None:
+            return None
+        return _with_counters(record, row["access_count"], row["last_accessed"])
 
     def exists(self, record_id: str) -> bool:
         """Whether a record id is present (cheap, no payload parse)."""
@@ -453,7 +453,7 @@ class MemoryDatabase:
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         order = "DESC" if newest_first else "ASC"
         query = (
-            f"SELECT payload FROM memories{where} "
+            f"SELECT payload, access_count, last_accessed FROM memories{where} "
             f"ORDER BY created_at {order}, record_id ASC LIMIT ? OFFSET ?"
         )
         params.extend([limit, offset])
@@ -471,7 +471,9 @@ class MemoryDatabase:
                 if len(report.reasons) < 10:
                     report.reasons.append("a row payload could not be parsed")
                 continue
-            records.append(record)
+            records.append(
+                _with_counters(record, row["access_count"], row["last_accessed"])
+            )
         report.loaded = len(records)
         return records, report
 
@@ -678,15 +680,20 @@ def _record_from_payload(payload: Any) -> MemoryRecord | None:
         return None
 
 
-def _with_access(record: MemoryRecord, stamp: str) -> MemoryRecord:
-    """A copy of ``record`` with one more access and a fresh access time."""
+def _with_counters(
+    record: MemoryRecord, access_count: Any, last_accessed: Any
+) -> MemoryRecord:
+    """Overlay the authoritative indexed counters onto a parsed payload."""
     from dataclasses import replace
 
     try:
-        moment = datetime.fromisoformat(stamp)
+        moment = datetime.fromisoformat(str(last_accessed)) if last_accessed else None
     except ValueError:
-        moment = datetime.now(UTC)
-    return replace(record, access_count=record.access_count + 1, last_accessed=moment)
+        moment = None
+    count = int(access_count or 0)
+    if count == record.access_count and moment == record.last_accessed:
+        return record
+    return replace(record, access_count=count, last_accessed=moment)
 
 
 __all__ = [

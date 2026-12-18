@@ -56,6 +56,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _controller() -> CognitiveController:
+    # A read-only analogy command performs no memory operation, so it does not
+    # open a memory session (and therefore creates no database).
     return CognitiveController()
 
 

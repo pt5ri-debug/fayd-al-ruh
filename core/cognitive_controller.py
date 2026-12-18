@@ -140,6 +140,7 @@ class CognitiveController:
         history: StateHistory | None = None,
         *,
         long_term_memory: LongTermMemory | None = None,
+        memory_session: Any | None = None,
     ) -> None:
 
         self.graph = (
@@ -254,9 +255,16 @@ class CognitiveController:
         # is *linked* to the Phase-1 core, never a competing graph: a semantic
         # memory references the core's entities/relations/evidence.
         self.long_term_memory = long_term_memory
+        # Phase 3-M: when a unified memory session is attached, `remember` and
+        # `recall` go through it (authorization + audit), while the controller's
+        # own graph and the rest of its reasoning are unchanged. A controller
+        # built without a session keeps the Phase-2 behaviour exactly.
+        self.memory_session = memory_session
+        if self.memory_session is not None and self.long_term_memory is None:
+            self.long_term_memory = self.memory_session.memory
         self.memory_retriever = (
-            MemoryRetriever(long_term_memory, graph=self.graph)
-            if long_term_memory is not None
+            MemoryRetriever(self.long_term_memory, graph=self.graph)
+            if self.long_term_memory is not None
             else None
         )
 
@@ -1210,23 +1218,40 @@ class CognitiveController:
         unconditionally. The capture is published on the event bus, so an
         observer sees every memory without being called.
         """
-        if self.long_term_memory is None:
+        if self.memory_session is not None:
+            record = self.memory_session.remember(
+                content,
+                kind=kind,
+                summary=summary,
+                source=source,
+                source_reference=source_reference,
+                confidence=confidence,
+                importance=importance,
+                entities=entities,
+                relations=relations,
+                evidence_ids=evidence_ids,
+                task_refs=task_refs,
+                tags=tags,
+                metadata=metadata,
+            )
+        elif self.long_term_memory is None:
             return None
-        record = self.long_term_memory.capture(
-            content,
-            kind=kind,
-            summary=summary,
-            source=source,
-            source_reference=source_reference,
-            confidence=confidence,
-            importance=importance,
-            entities=entities,
-            relations=relations,
-            evidence_ids=evidence_ids,
-            task_refs=task_refs,
-            tags=tags,
-            metadata=metadata,
-        )
+        else:
+            record = self.long_term_memory.capture(
+                content,
+                kind=kind,
+                summary=summary,
+                source=source,
+                source_reference=source_reference,
+                confidence=confidence,
+                importance=importance,
+                entities=entities,
+                relations=relations,
+                evidence_ids=evidence_ids,
+                task_refs=task_refs,
+                tags=tags,
+                metadata=metadata,
+            )
         self._publish_memory(
             EVENT_MEMORY_STORED,
             {"record_id": record.record_id, "kind": record.kind.value, "source": record.source},
@@ -1246,6 +1271,10 @@ class CognitiveController:
         Returns an empty report when no long-term memory is attached, so the
         method is safe to call on any controller.
         """
+        if self.memory_session is not None:
+            return self.memory_session.recall(
+                query, kinds=kinds, limit=limit, include_archived=include_archived
+            )
         if self.memory_retriever is None:
             from core.memory_retrieval import RetrievalReport
 

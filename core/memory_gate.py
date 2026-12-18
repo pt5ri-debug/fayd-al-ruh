@@ -250,8 +250,8 @@ def _consolidation(root: Path) -> bool:
 
 def _isolation(root: Path) -> bool:
     registry = PersonalityMemoryRegistry(data_root=root)
-    registry.owner_memory("jarvis").capture("Jarvis's own memory.", importance=0.6)
-    registry.owner_memory("natasha").capture("Natasha's private memory.", importance=0.6)
+    registry.owner_memory("jarvis", reader="jarvis").capture("Jarvis's own memory.", importance=0.6)
+    registry.owner_memory("natasha", reader="natasha").capture("Natasha's private memory.", importance=0.6)
     # The negative control: the main model must not read Natasha.
     try:
         registry.read_memory("fayd_al_ruh", "natasha")

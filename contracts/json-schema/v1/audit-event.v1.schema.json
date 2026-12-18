@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/audit-event.v1.schema.json",
   "title": "AuditEvent.v1",
-  "description": "One append-only audit event, matching core/learning_audit.py's AuditEvent (kind, actor, owner, detail, record_id, at). 'kind' is a string rather than an enum because Phase 3-M will add memory-access kinds; the current kinds are learned, status, reset, shared, denied. An event must never carry memory content in 'detail'.",
+  "description": "One append-only audit event, matching core/learning_audit.py's AuditEvent (kind, actor, owner, detail, record_id, at). 'kind' is a string rather than an enum because Phase 3-M added memory-access kinds; the current kinds are learned, status, reset, shared, denied, memory_access, memory_mutation, memory_search, and memory_promotion. An event must never carry memory content in 'detail'.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract_version", "kind", "actor", "owner", "detail", "record_id", "at"],
@@ -14,7 +14,7 @@
     "kind": {
       "type": "string",
       "minLength": 1,
-      "description": "Current kinds: learned, status, reset, shared, denied. Phase 3-M may add memory-access and memory-mutation kinds."
+      "description": "Current kinds: learned, status, reset, shared, denied, memory_access, memory_mutation, memory_search, memory_promotion."
     },
     "actor": {
       "type": "string",

@@ -270,42 +270,50 @@ service.
 
 ---
 
-## 8. Schema changes
+## 8. Schema and OpenAPI closure (applied)
 
-**None applied.** The published v1 schemas already satisfy D11–D15 structurally:
+The three Phase 1A differences are now closed. **No structural validation
+behavior changed** — no `required`, `type`, `enum`, `additionalProperties`, or
+example was altered.
 
-| Decision | Schema evidence |
-|---|---|
-| D11 | `AccessDecision.v1`: `action` is a property, not in `required` |
-| D12 | `AuditEvent.v1`: `kind` is `type: string` |
-| D13 | `MemoryPromotionResult.v1`: identifiers and reasons only |
-| D14 | `MemoryQuery.v1`: `owner` is in `required` |
-| D15 | Every contract requires `contract_version`; storage serializers are unchanged |
+| Decision | Schema evidence | Phase 1A closure |
+|---|---|---|
+| D11 | `AccessDecision.v1`: `action` is a property, not in `required` | Top-level and `action` descriptions now state that `action` is approved, optional, and never grants authorization |
+| D12 | `AuditEvent.v1`: `kind` is `type: string` | Recognized kinds documented in §3 and `CONTRACTS_V1.md` |
+| D13 | `MemoryPromotionResult.v1`: identifiers and reasons only | Top-level description now states the structure is approved and that a result does not imply authorization or execution |
+| D14 | `MemoryQuery.v1`: `owner` is in `required` | Documented as a target, not a credential |
+| D15 | Every contract requires `contract_version`; storage serializers are unchanged | Documented; no storage change |
 
-**Proposed description-only diffs (not applied; for owner approval).** These
-change no validation rule; they only remove the Phase 1 "PROPOSED" wording now
-that D11/D13 approve the fields.
+**Applied description-only edits.**
 
-```diff
---- a/contracts/json-schema/v1/access-decision.v1.schema.json
-+++ b/contracts/json-schema/v1/access-decision.v1.schema.json
-@@
--      "description": "PROPOSED Phase 3-M extension: the operation being decided. Absent from the current AccessDecision; optional in v1."
-+      "description": "Approved optional field (D11): the operation being decided. It never grants permission; the runtime enforces the isolation policy. Absent from the current AccessDecision; optional in v1."
-```
+- `contracts/json-schema/v1/access-decision.v1.schema.json` — the top-level
+  description and the `action` description now reflect D11 (optional; absence
+  valid; presence does not grant or establish authorization; the isolation
+  policy remains authoritative).
+- `contracts/json-schema/v1/memory-promotion-result.v1.schema.json` — the
+  top-level description now reflects D13 (approved structure; identifiers and
+  reasons only; a result object does not itself imply that promotion was
+  authorized or executed; promotion remains explicit and evidence-bearing).
 
-```diff
---- a/contracts/json-schema/v1/memory-promotion-result.v1.schema.json
-+++ b/contracts/json-schema/v1/memory-promotion-result.v1.schema.json
-@@
--  "description": "The outcome of an explicit promotion. PROPOSED: no promotion result type exists in the current source (KnowledgeSharing.learn_from returns learning events), so this shape is a Phase 3-M proposal for owner review. It carries identifiers and reasons only, never memory content.",
-+  "description": "The outcome of an explicit promotion. Approved structure (D13); no promotion result type exists in the current source (KnowledgeSharing.learn_from returns learning events). It carries identifiers and reasons only, never memory content.",
-```
+**Applied OpenAPI reconciliation (D18).**
 
-A third documentation-only change would add a `ServiceUnavailable` response to
-`contracts/openapi/v1/openapi.json` and reference it from the operations, to
-match D18's 503. It is **not applied** in Phase 1A because the deliverable is
-documentation recording and the OpenAPI change is a separate, reviewable edit.
+- Added `ServiceUnavailable` (503) and referenced it from all seven operations.
+- Added `x-d18-error-mapping` with the six approved mappings:
+  400 malformed request, 403 forbidden, 404 not found, 409 conflict,
+  422 contract validation failure, 503 service unavailable.
+- Marked `BadRequest` (400), `Forbidden` (403), `NotFound` (404), `Conflict`
+  (409), `UnprocessableEntity` (422), and `ServiceUnavailable` (503) with
+  `x-d18-approved: true`.
+- Retained `Unauthorized` (401) and `InternalError` (500) as general
+  transport/runtime responses, marked `x-d18-approved: false` with a note that
+  they are not part of D18. Rationale: 401 is the transport-level
+  unauthenticated response, and 500 is the general unexpected-failure response;
+  neither is one of the six owner-approved semantic mappings.
+- No endpoint or server was added; every operation remains
+  `x-implemented: false` and `x-status: proposed`.
+
+**Verification.** `python tools/validate_contracts.py` → **4/4 PASS**;
+**18/18** contract test functions pass.
 
 ---
 
@@ -401,10 +409,11 @@ These are documented requirements only; Phase 1A implements none of them.
 | Ten contracts still registered | Yes |
 | Schema references resolve | Yes (validator) |
 | OpenAPI remains 3.1 | Yes |
-| Structural validator | Run; see Phase 1A report |
-| Contract tests | Run with the available method; see report |
+| Three documentation differences closed | Yes (D11, D13, D18) |
+| Structural validator | **4/4 PASS** |
+| Contract tests | **18/18 passed** |
 | Mandatory dependencies added | None |
-| Runtime memory implementation modified | No |
+| Runtime memory implementation modified | No (Phase 1A closure) |
 | Database or user data touched | No |
 | Natasha privacy policy changed | No |
 

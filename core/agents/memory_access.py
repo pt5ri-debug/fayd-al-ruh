@@ -95,12 +95,12 @@ class PersonalityMemoryAccess:
 
     def own_memory(self) -> Any:
         """This reader's **own** long-term memory (no check -- it is its own)."""
-        return self._registry().owner_memory(self.reader)
+        return self._registry().owner_memory(self.reader, reader=self.reader)
 
     def memory_for(self, owner: str) -> Any:
         """``owner``'s long-term memory **as read by this reader**, or refuse."""
         self.assert_can_read(owner)
-        return self._registry().owner_memory(owner_for(owner))
+        return self._registry().owner_memory(owner_for(owner), reader=self.reader)
 
     # -------------------------------------------------------- learning store
 

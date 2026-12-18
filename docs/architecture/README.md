@@ -82,6 +82,11 @@ Each delivered phase has its own implementation report beside these documents:
   Draft 2020-12 files, the proposed OpenAPI 3.1 document, versioning and error
   conventions, security/privacy notes, and validation instructions. Contracts
   only; no server or runtime is implemented.
+- [`../memory/PHASE_3M_IMPLEMENTATION.md`](../memory/PHASE_3M_IMPLEMENTATION.md)
+  — the **Phase 3-M unified memory API implementation report**: the one
+  `MemorySession`/`MemoryStoreRegistry` entry point, the self-only management
+  rule, the one promotion gate, the audit kinds, the F-01…F-16 status, and the
+  residual Phase 5 items.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
