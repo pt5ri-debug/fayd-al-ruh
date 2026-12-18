@@ -79,18 +79,24 @@ Each delivered phase has its own implementation report beside these documents:
   `PHASE_3_IMPLEMENTATION_REPORT.md` (cognitive and experience-based learning).
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
-  Draft 2020-12 files, the proposed OpenAPI 3.1 document, versioning and error
+  Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
   conventions, security/privacy notes, and validation instructions. Contracts
-  only; no server or runtime is implemented.
+  only; the Phase 4A local API lives in `api/`.
 - [`../memory/PHASE_3M_IMPLEMENTATION.md`](../memory/PHASE_3M_IMPLEMENTATION.md)
   — the **Phase 3-M unified memory API implementation report**: the one
   `MemorySession`/`MemoryStoreRegistry` entry point, the self-only management
   rule, the one promotion gate, the audit kinds, the F-01…F-16 status, and the
   residual Phase 5 items.
+- [`PHASE_4A_LOCAL_API.md`](PHASE_4A_LOCAL_API.md) — the **Phase 4A local API**:
+  loopback-only `http.server`, bearer authentication, strict request validation,
+  the implemented memory endpoints, authorization through `MemorySession`, audit,
+  error mappings, and future TypeScript/Rust/Kotlin integration points.
+- [`PHASE_4A_IMPLEMENTATION_REPORT.md`](PHASE_4A_IMPLEMENTATION_REPORT.md) — the
+  Phase 4A implementation report and acceptance checklist.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
-  stdlib validator, and the future HTTP error mapping. It also records the
+  stdlib validator, and the HTTP error mapping implemented in Phase 4A. It also records the
   binding contract compatibility rules and the mandatory Phase 3-M security
   requirements. Documentation only; no schema or runtime change.
 
