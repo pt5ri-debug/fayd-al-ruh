@@ -90,7 +90,9 @@ are the builders; `validate_record`, `validate_query`, `validate_access`,
 The audit `kind` is a string, not an enum, so the new memory kinds are additive:
 
 `learned`, `status`, `reset`, `shared`, `denied`, `memory_access`,
-`memory_mutation`, `memory_search`, `memory_promotion`.
+`memory_mutation`, `memory_search`, `memory_promotion`. Phase 4A adds the
+operational `api_auth`, `api_lifecycle`, and `api_error` kinds; they carry no
+memory content or bearer token.
 
 ## 6. Promotion rules
 

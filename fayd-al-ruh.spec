@@ -43,6 +43,7 @@ hiddenimports = (
         "cli.deps",
         "cli.image",
     ]
+    + collect_submodules("api")
     + collect_submodules("ml")
     + collect_submodules("evaluation")
     + collect_submodules("ai")

@@ -680,6 +680,16 @@ def model_manager_dir() -> Path:
     return data_dir() / "model_manager"
 
 
+def local_api_dir() -> Path:
+    """Where the local HTTP API keeps its private runtime state (``data/local_api``).
+
+    The bearer token is written here with owner-only permissions. The folder is
+    git-ignored and ``FAYD_DATA_DIR``-aware, like every other writable folder, so
+    a token never dirties the working tree or travels with a source update.
+    """
+    return data_dir() / "local_api"
+
+
 def training_dir() -> Path:
     """The root of everything Phase 6 writes (``data/training``).
 

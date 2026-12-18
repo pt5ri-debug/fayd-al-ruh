@@ -105,7 +105,7 @@ Enums are used only where the source already defines a closed set:
 actions in `AccessDecision.action`. `AuditEvent.kind` is deliberately a
 **string**, because Phase 3-M added memory-access kinds; the current kinds
 (`learned`, `status`, `reset`, `shared`, `denied`, `memory_access`,
-`memory_mutation`, `memory_search`, `memory_promotion`) are listed in the
+`memory_mutation`, `memory_search`, `memory_promotion`, `api_auth`, `api_lifecycle`, `api_error`) are listed in the
 description. `CharacterIdentity.role` is a free-form persona
 description, not an enum.
 
@@ -151,8 +151,8 @@ as "must not carry another owner's private content".
 ### 5.2 OpenAPI
 - OpenAPI `3.1.0`, JSON format (no YAML parser needed).
 - API version `1.0.0` in `info.version`.
-- The document is **proposed**: every operation carries
-  `x-status: "proposed"` and `x-implemented: false`.
+- The document is **implemented in Phase 4A**: every operation carries
+  `x-status: "implemented"` and `x-implemented: true`.
 - A breaking API change requires a new major path prefix (`/v2/...`) and a new
   document.
 
@@ -181,7 +181,7 @@ versioned file, not by weakening v1.
 
 ## 6. Error conventions
 
-| Code | HTTP (proposed) | Meaning |
+| Code | HTTP (Phase 4A) | Meaning |
 |---|---|---|
 | `VALIDATION_FAILED` | 400 / 422 | Malformed payload, missing field, wrong type |
 | `MEMORY_DENIED` | 403 | The owner policy refused the operation |
@@ -197,15 +197,16 @@ target, omit `owner` and use `MEMORY_DENIED` with a generic message. The
 `Error.v1` schema enforces `additionalProperties: false` on the error object, so
 `content`/`knowledge`/`answer` cannot be added.
 
-**D18 approved mapping (documentation only).** The owner approved the following
-future HTTP mapping: **400** malformed request, **403** forbidden access,
+**D18 approved mapping (implemented in Phase 4A).** The owner approved the
+following HTTP mapping: **400** malformed request, **403** forbidden access,
 **404** resource not found, **409** conflict, **422** contract validation
-failure, **503** service unavailable. No endpoint or server is implemented, and
-none of these mappings is operational. The OpenAPI document now records all six
-in `x-d18-error-mapping` and references `ServiceUnavailable` (503) from every
-operation. `Unauthorized` (401) and `InternalError` (500) are retained as
-general transport/runtime responses, marked `x-d18-approved: false`, and are not
-part of the six D18 mappings. `OFFLINE_BLOCKED` maps naturally to 503.
+failure, **503** service unavailable. The Phase 4A local API implements these
+six; the OpenAPI document records them in `x-d18-error-mapping` and references
+`ServiceUnavailable` (503) from every operation. `Unauthorized` (401) is the
+authentication-specific transport response and `405` is method validation; both
+use the same `Error.v1` envelope but are not part of the six D18 mappings.
+`InternalError` (500) remains a general runtime response.
+`OFFLINE_BLOCKED` maps naturally to 503.
 
 ---
 
@@ -222,13 +223,14 @@ part of the six D18 mappings. `OFFLINE_BLOCKED` maps naturally to 503.
 - **D06 accepted risk.** Encryption at rest is deferred. Memory databases,
   exports, and backups are protected by OS file permissions only. This is
   recorded here and must be carried into the Phase 6 security assessment.
-- **Loopback only.** The proposed OpenAPI server is `127.0.0.1`; the future
-  service must also check `Host`/`Origin` and use a per-process bearer token.
-  `http.server` is not hardened by itself.
+- **Loopback only.** The Phase 4A server binds `127.0.0.1` by default, refuses a
+  non-loopback bind, checks `Host`/`Origin`, and uses a per-process bearer token.
+  `http.server` is not hardened by itself; the service is local-only.
 
 ### 7.1 Phase 1A security requirements (D11–D18)
 
-These are documented requirements only; Phase 1A implements none of them.
+These were documented requirements in Phase 1A; Phase 4A implements the local
+HTTP service and its authentication/authorization boundary.
 
 - **Owner authorization.** The actor is identified independently from the
   requested owner. `MemoryQuery.owner` is a routing/target field, not a
@@ -304,8 +306,8 @@ loopback, reference resolution, and the registry.
 
 | Item | Status |
 |---|---|
-| No HTTP server | By design (Phase 1/1A); no endpoint is operational (D18) |
-| No authentication implementation | By design; documented expectations only (D14) |
+| Local HTTP server | **Implemented in Phase 4A** (`api/`), loopback only |
+| Authentication implementation | **Implemented in Phase 4A** (bearer token, actor binding, private token file) |
 | No standards-complete validator | Documented limitation; stdlib structural checker retained (D17) |
 | `AccessDecision.action` | **Approved optional (D11)**; the runtime must not treat it as a grant |
 | `AuditEvent.kind` additions | **Approved flexible string (D12)**; new kinds documented under the compatibility policy |
@@ -325,6 +327,6 @@ loopback, reference resolution, and the registry.
 |---|---|
 | Implemented and verified | Ten JSON Schemas, OpenAPI document, validator, 18 focused tests, this documentation |
 | Implemented but not fully verified | Standards-complete JSON Schema/OpenAPI conformance (only the documented structural subset was checked) |
-| Documented only | Local API endpoints, authentication/authorization expectations, future error HTTP mapping, D11–D18 clarifications |
-| Deferred | Phase 2A Rust, Phase 2B TypeScript, Phase 3-M API, Phase 5 migration, contract packaging (D16), optional standards validator (D17) |
-| Awaiting owner approval | None for D11–D18 (all approved); D06 encryption remains deferred; description-only schema wording is proposed in Phase 1A §8 |
+| Implemented in Phase 4A | Local API endpoints, bearer authentication, loopback enforcement, the D18 error mapping, audit kinds |
+| Deferred | Phase 2A Rust, Phase 2B TypeScript, Phase 5 migration, contract packaging (D16), optional standards validator (D17), TLS/CORS |
+| Awaiting owner approval | None for D11–D18 (all approved); D06 encryption remains deferred; Phase 4A implementation is ready for review |

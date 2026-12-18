@@ -166,8 +166,8 @@ def test_access_decision_has_no_memory_content() -> None:
 def test_openapi_is_31_and_loopback_only() -> None:
     document = json.loads(OPENAPI_PATH.read_text(encoding="utf-8"))
     assert document["openapi"].startswith("3.1.")
-    assert document["x-implemented"] is False
-    assert document["x-phase"] == "3-M"
+    assert document["x-implemented"] is True
+    assert document["x-phase"] == "4A"
     for server in document["servers"]:
         assert "127.0.0.1" in server["url"] or "localhost" in server["url"]
 

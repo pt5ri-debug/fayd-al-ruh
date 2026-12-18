@@ -48,6 +48,11 @@ EVENT_MEMORY_ACCESS = "memory_access"
 EVENT_MEMORY_SEARCH = "memory_search"
 EVENT_MEMORY_MUTATION = "memory_mutation"
 EVENT_MEMORY_PROMOTION = "memory_promotion"
+# Phase 4A local API operational events. They carry no request payload, bearer
+# token, or memory content -- only who acted and what kind of act it was.
+EVENT_API_AUTH = "api_auth"
+EVENT_API_LIFECYCLE = "api_lifecycle"
+EVENT_API_ERROR = "api_error"
 
 EVENT_KINDS: tuple[str, ...] = (
     EVENT_LEARNED,
@@ -59,6 +64,9 @@ EVENT_KINDS: tuple[str, ...] = (
     EVENT_MEMORY_SEARCH,
     EVENT_MEMORY_MUTATION,
     EVENT_MEMORY_PROMOTION,
+    EVENT_API_AUTH,
+    EVENT_API_LIFECYCLE,
+    EVENT_API_ERROR,
 )
 
 
@@ -229,6 +237,9 @@ def log_access(reader: str, owner: str) -> bool:
 __all__ = [
     "AUDIT_FILENAME",
     "DEFAULT_LIMIT",
+    "EVENT_API_AUTH",
+    "EVENT_API_ERROR",
+    "EVENT_API_LIFECYCLE",
     "EVENT_DENIED",
     "EVENT_KINDS",
     "EVENT_LEARNED",

@@ -314,10 +314,10 @@ def check_openapi(document: Any, path: Path) -> list[str]:
         errors.append("openapi: a security requirement is required")
     if "bearerAuth" not in document.get("components", {}).get("securitySchemes", {}):
         errors.append("openapi: bearerAuth security scheme is required")
-    if document.get("x-implemented") is not False:
-        errors.append("openapi: x-implemented must be false in Phase 1")
-    if document.get("x-phase") != "3-M":
-        errors.append("openapi: x-phase must be '3-M'")
+    if document.get("x-implemented") is not True:
+        errors.append("openapi: x-implemented must be true in Phase 4A")
+    if document.get("x-phase") != "4A":
+        errors.append("openapi: x-phase must be '4A'")
     schemas = document.get("components", {}).get("schemas", {})
     # OpenAPI component keys are the contract stem (``MemoryRecord`` for
     # ``MemoryRecord.v1``); the version lives in the referenced schema file.
@@ -332,10 +332,10 @@ def check_openapi(document: Any, path: Path) -> list[str]:
         for method, operation in operations.items():
             if not isinstance(operation, dict):
                 continue
-            if operation.get("x-implemented") is not False:
-                errors.append(f"openapi: {method.upper()} {path_name} must be x-implemented=false")
-            if operation.get("x-status") != "proposed":
-                errors.append(f"openapi: {method.upper()} {path_name} must be x-status=proposed")
+            if operation.get("x-implemented") is not True:
+                errors.append(f"openapi: {method.upper()} {path_name} must be x-implemented=true")
+            if operation.get("x-status") != "implemented":
+                errors.append(f"openapi: {method.upper()} {path_name} must be x-status=implemented")
     errors.extend(check_refs(document, path))
     return errors
 
