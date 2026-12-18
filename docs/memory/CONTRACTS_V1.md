@@ -1,9 +1,10 @@
 # Phase 3-M — Unified Memory Contracts v1
 
-**Status:** Phase 1 implemented (contracts and documentation only).
+**Status:** Phase 1 implemented (contracts and documentation only); Phase 1A decisions recorded (D11–D18).
 **Recorded:** 2026-12-18
-**Baseline:** `main` @ `56d168b`
+**Baseline:** `main` @ `746ae0b` (Phase 0 and Phase 1 merged; Phase 0 reference `56d168b`)
 **Owner decisions:** `docs/architecture/PHASE_3M_OWNER_DECISIONS.md` (D01–D10)
+**Phase 1A decisions:** `docs/architecture/PHASE_1A_OWNER_DECISIONS.md` (D11–D18)
 
 > **Phase 1 defines contracts only.** It does not implement the Unified Memory
 > API, does not start a server, does not change `MemoryDatabase`,
@@ -122,11 +123,11 @@ as "must not carry another owner's private content".
 | Field / shape | Status |
 |---|---|
 | All `MemoryRecord`, `LearningRecord`, `AuditEvent`, `CharacterIdentity` fields | Existing (serialisers/source) |
-| `contract_version` | New, required by Phase 1 |
-| `AccessDecision.action` | **Proposed**, optional; absent from current `AccessDecision` |
-| `MemoryQuery` / `MemorySearchResult` | Existing retriever concepts, packaged as API contracts |
-| `MemoryPromotionRequest` / `MemoryPromotionResult` | **Proposed**; no current request/result type |
-| `Error.v1` codes | New, mapping the Phase 1 error categories |
+| `contract_version` | New, required by Phase 1; kept at the API boundary (D15) |
+| `AccessDecision.action` | **Approved optional (D11)**; absent from current `AccessDecision`; never grants permission |
+| `MemoryQuery` / `MemorySearchResult` | Existing retriever concepts, packaged as API contracts; `owner` is required and is a target, not a credential (D14) |
+| `MemoryPromotionRequest` / `MemoryPromotionResult` | Request is proposed; result structure **approved (D13)**; identifiers/reasons only |
+| `Error.v1` codes | New, mapping the Phase 1 error categories; HTTP mapping approved as documentation (D18) |
 
 ---
 
@@ -153,6 +154,27 @@ as "must not carry another owner's private content".
 - A breaking API change requires a new major path prefix (`/v2/...`) and a new
   document.
 
+### 5.3 Contract compatibility rules (Phase 1A, D11–D18)
+
+1. **v1 validation remains strict.** `additionalProperties: false` stays on the
+   published v1 contracts.
+2. **Unknown fields are rejected** by strict v1 validation. A payload cannot
+   smuggle an unknown field past a v1 consumer.
+3. **Optional fields may be absent** when the schema permits absence.
+4. **Adding an optional field to an existing published v1 schema requires
+   explicit compatibility review and documentation.** It is not a silent edit.
+5. **Breaking changes require a new major contract version.**
+6. **A consumer must not silently reinterpret an unsupported contract version.**
+   It must reject it (for example with `UNSUPPORTED_CONTRACT_VERSION`).
+7. **Do not claim that strict v1 schemas automatically accept future fields.**
+   A future minor version is a new file with a new `contract_version`; a v1.0
+   consumer rejects it unless it was built for it.
+
+`additionalProperties: false` is preserved on purpose: it is what makes rule 2
+true. Loosening it to claim "forward compatibility" would let unknown fields
+(including private content) through. Forward compatibility is achieved by a new
+versioned file, not by weakening v1.
+
 ---
 
 ## 6. Error conventions
@@ -173,6 +195,15 @@ target, omit `owner` and use `MEMORY_DENIED` with a generic message. The
 `Error.v1` schema enforces `additionalProperties: false` on the error object, so
 `content`/`knowledge`/`answer` cannot be added.
 
+**D18 approved mapping (documentation only).** The owner approved the following
+future HTTP mapping: **400** malformed request, **403** forbidden access,
+**404** resource not found, **409** conflict, **422** contract validation
+failure, **503** service unavailable. No endpoint or server is implemented, and
+none of these mappings is operational. The OpenAPI document currently proposes
+400/401/403/404/409/422/500; it does not yet include 503, and 401/500 are not
+part of D18. Reconciling the OpenAPI response set with D18 is deferred to Phase
+2B/3-M. `OFFLINE_BLOCKED` maps naturally to 503.
+
 ---
 
 ## 7. Security and privacy
@@ -192,6 +223,26 @@ target, omit `owner` and use `MEMORY_DENIED` with a generic message. The
   service must also check `Host`/`Origin` and use a per-process bearer token.
   `http.server` is not hardened by itself.
 
+### 7.1 Phase 1A security requirements (D11–D18)
+
+These are documented requirements only; Phase 1A implements none of them.
+
+- **Owner authorization.** The actor is identified independently from the
+  requested owner. `MemoryQuery.owner` is a routing/target field, not a
+  credential. Every read, search, mutation, promotion, and adapter access passes
+  the applicable `core/learning_isolation.decide()` decision. The Natasha-private
+  matrix is unchanged.
+- **Free-form metadata.** `metadata`, `details`, and similar fields must not
+  become a channel for private memory disclosure. The producer must not place
+  private content there; the runtime must validate, bound, and sanitise it.
+  JSON Schema cannot detect sensitive values inside an allowed field.
+- **Audit.** Audit records contain operational metadata, not private memory
+  content. The runtime records allow, deny, and mutation outcomes. Error
+  messages never expose private content.
+- **Promotion.** Promotion is explicit, evidence-bearing, and authorized.
+  Results contain identifiers and reasons only, never memory content. No
+  implicit cross-owner sharing is allowed.
+
 ---
 
 ## 8. How Phase 3-M will consume these contracts
@@ -207,6 +258,10 @@ target, omit `owner` and use `MEMORY_DENIED` with a generic message. The
    computes authorization itself.
 6. Phase 2A's Rust engine receives already-authorized, already-validated data
    and returns scores/ids; it never reads a contract it was not handed.
+
+The §7.1 requirements are binding: the actor is never taken from the payload;
+`owner` is a target, not a credential; every access passes `decide()`; audit
+records outcomes without content; promotion is explicit and evidence-bearing.
 
 ---
 
@@ -232,9 +287,10 @@ The utility (standard library only) checks:
 **What it does not verify:** full JSON Schema semantics (for example `pattern`,
 conditional schemas, `format` beyond a date-time sanity check, annotation
 behaviour) and full OpenAPI conformance. A standards validator may be added as
-an optional development dependency later; Phase 1 adds none (D10).
+an optional development dependency later, only with owner approval; Phase 1 and
+Phase 1A add none (D10, D17).
 
-Tests: `tests/test_memory_contracts.py` (16 tests) exercise valid/invalid
+Tests: `tests/test_memory_contracts.py` (18 tests) exercise valid/invalid
 payloads, missing fields, unknown fields, wrong types, bounds, unknown major
 versions, error serialization, private-field protection, OpenAPI version and
 loopback, reference resolution, and the registry.
@@ -245,15 +301,18 @@ loopback, reference resolution, and the registry.
 
 | Item | Status |
 |---|---|
-| No HTTP server | By design (Phase 1) |
-| No authentication implementation | By design; documented expectations only |
-| No standards-complete validator | Documented limitation |
-| `AccessDecision.action` | Proposed optional field; owner review needed before Phase 3-M requires it |
-| `AuditEvent.kind` additions | Phase 3-M will add memory kinds; v1.1 or v2 decision needed |
-| `MemoryPromotionResult` shape | Proposed; owner review needed |
+| No HTTP server | By design (Phase 1/1A); no endpoint is operational (D18) |
+| No authentication implementation | By design; documented expectations only (D14) |
+| No standards-complete validator | Documented limitation; stdlib structural checker retained (D17) |
+| `AccessDecision.action` | **Approved optional (D11)**; the runtime must not treat it as a grant |
+| `AuditEvent.kind` additions | **Approved flexible string (D12)**; new kinds documented under the compatibility policy |
+| `MemoryPromotionResult` shape | **Approved (D13)**; identifiers/reasons only |
+| `contract_version` placement | **Approved at the API boundary (D15)**; no storage migration |
+| Contract packaging | **Deferred to Phase 3-M (D16)**; no packaging change now |
 | Encryption at rest (D06) | Deferred; accepted risk documented |
 | Companion/Hakeem/Romance contracts | Not included; adapters are Phase 3-M/5 (D04) |
 | Legacy storage paths | Not changed (D01 registry-over-legacy) |
+| OpenAPI `503` response | Approved mapping (D18) but not yet added to `openapi.json`; reconcile in Phase 2B/3-M |
 
 ---
 
@@ -261,8 +320,8 @@ loopback, reference resolution, and the registry.
 
 | Category | Status |
 |---|---|
-| Implemented and verified | Ten JSON Schemas, OpenAPI document, validator, 16 focused tests, this documentation |
+| Implemented and verified | Ten JSON Schemas, OpenAPI document, validator, 18 focused tests, this documentation |
 | Implemented but not fully verified | Standards-complete JSON Schema/OpenAPI conformance (only the documented structural subset was checked) |
-| Documented only | Local API endpoints, authentication expectations, future error HTTP mapping |
-| Deferred | Phase 2A Rust, Phase 2B TypeScript, Phase 3-M API, Phase 5 migration |
-| Awaiting owner approval | The proposed fields and shapes marked "Proposed" above |
+| Documented only | Local API endpoints, authentication/authorization expectations, future error HTTP mapping, D11–D18 clarifications |
+| Deferred | Phase 2A Rust, Phase 2B TypeScript, Phase 3-M API, Phase 5 migration, contract packaging (D16), optional standards validator (D17) |
+| Awaiting owner approval | None for D11–D18 (all approved); D06 encryption remains deferred; description-only schema wording is proposed in Phase 1A §8 |

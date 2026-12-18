@@ -82,6 +82,12 @@ Each delivered phase has its own implementation report beside these documents:
   Draft 2020-12 files, the proposed OpenAPI 3.1 document, versioning and error
   conventions, security/privacy notes, and validation instructions. Contracts
   only; no server or runtime is implemented.
+- `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
+  `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
+  `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
+  stdlib validator, and the future HTTP error mapping. It also records the
+  binding contract compatibility rules and the mandatory Phase 3-M security
+  requirements. Documentation only; no schema or runtime change.
 
 ## First task for Phase 1
 

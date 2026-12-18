@@ -5,6 +5,7 @@ Unified Memory. It is documentation and schema only: no server, no runtime, and
 no authorization logic live here.
 
 **Authoritative guide:** [`docs/memory/CONTRACTS_V1.md`](../docs/memory/CONTRACTS_V1.md)
+**Phase 1A decisions:** [`docs/architecture/PHASE_1A_OWNER_DECISIONS.md`](../docs/architecture/PHASE_1A_OWNER_DECISIONS.md) (D11–D18)
 
 ## Contents
 
@@ -40,9 +41,22 @@ Schema or OpenAPI validator; see the guide's "Known limitations".
 ## Rules
 
 - Every payload carries `contract_version: "1.0"`.
-- An unknown **major** version must be rejected.
+- An unknown **major** version must be rejected; a consumer must not silently
+  reinterpret an unsupported contract version.
+- v1 validation is **strict**: `additionalProperties: false` stays, and unknown
+  fields are rejected. A future minor version is a new file, not a loosened v1
+  (D11–D18 compatibility rules).
 - Additive changes get a new minor file; breaking changes get a new major
   directory. Existing v1 files are never silently edited.
+- `contract_version` stays at the API boundary; storage serializers and
+  databases are unchanged (D15).
+- `MemoryQuery.owner` is a target, not a credential; the runtime uses the
+  authenticated actor and `decide()` (D14).
+- Contract packaging is deferred to Phase 3-M (D16).
+- The stdlib structural validator is retained; no `jsonschema` dependency
+  (D17).
+- The HTTP error mapping (400/403/404/409/422/503) is future documentation
+  only; no endpoint is operational (D18).
 - Schema validation is **not** authorization. The Phase 3-M Python runtime
   enforces `core/learning_isolation.py` (unchanged; Natasha remains private).
 - No mandatory dependency is introduced.
