@@ -168,7 +168,7 @@ def test_corrupt_record_reads_as_empty(data_root) -> None:
     path.mkdir(parents=True)
     (path / "character_learning.json").write_text("{ not json", encoding="utf-8")
     # A broken store must never stop a chat: it reads as an empty record.
-    learning = cl.CharacterLearning("natasha", root=data_root)
+    learning = cl.CharacterLearning("natasha", root=data_root, reader="natasha")
     assert learning.facts() == ()
 
 

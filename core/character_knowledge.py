@@ -151,6 +151,7 @@ class CharacterKnowledge:
         *,
         root: Path | str | None = None,
         retriever: Any | None = None,
+        storage_registry: Any | None = None,
         limit: int | None = None,
         max_chars: int | None = None,
         passage_chars: int | None = None,
@@ -159,7 +160,10 @@ class CharacterKnowledge:
         self.owner = owner_for(key)
         if not is_owner(self.owner):
             raise LearningAccessError(f"{key!r} is not a known character.")
-        self.dir = character_knowledge_dir(self.owner, root=root)
+        if root is None and storage_registry is not None:
+            self.dir = storage_registry.character_knowledge_dir(self.owner)
+        else:
+            self.dir = character_knowledge_dir(self.owner, root=root)
         # The limits are resolved once, from the explicit arguments, the
         # ``FAYD_KNOWLEDGE_*`` env, then the shipped defaults, each clamped, so a
         # character's knowledge presence is tunable per reader without a code change

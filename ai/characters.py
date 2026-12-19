@@ -160,7 +160,7 @@ class CharacterMouth:
     ) -> None:
         self.key = key
         self.assistant = assistant
-        self.learning = CharacterLearning(key, root=root, in_memory=in_memory)
+        self.learning = CharacterLearning(key, root=root, in_memory=in_memory, reader=key)
         self._persona = persona_for(key)
         # The editable configuration drives the standing instruction. It is loaded
         # through the one registry (so an edit in the Characters window is in force
@@ -232,7 +232,7 @@ class CharacterMouth:
 
             store = self._learning_store
             if store is None:
-                store = CharacterLearningStore(self.key, root=self._store_root())
+                store = CharacterLearningStore(self.key, root=self._store_root(), reader=self.key)
             self._pipeline = LearningPipeline(self.key, store=store, config=self._config)
         except (ValueError, OSError):
             self._pipeline = None

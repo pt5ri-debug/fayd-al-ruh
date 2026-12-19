@@ -152,7 +152,7 @@ class LearningPipeline:
         from core.learning_isolation import owner_for
 
         self.owner = owner_for(owner)
-        self._store = store if store is not None else CharacterLearningStore(self.owner)
+        self._store = store if store is not None else CharacterLearningStore(self.owner, reader=self.owner)
         self._config = config
         self._audit = audit if audit is not None else default_audit()
         # An optional ontology + learner, so a caller that *wants* the extracted

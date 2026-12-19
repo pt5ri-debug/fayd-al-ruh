@@ -375,7 +375,7 @@ class CharacterManagerService:
 
     def store(self, key: str) -> CharacterLearningStore:
         """The owner's own learning store (never another's)."""
-        return CharacterLearningStore(key, root=self._data_root, audit=self._audit)
+        return CharacterLearningStore(key, root=self._data_root, audit=self._audit, reader=key)
 
     def stats(self, key: str) -> LearningStats:
         """The owner's learning statistics."""
@@ -409,13 +409,13 @@ class CharacterManagerService:
         fact = (text or "").strip()
         if not fact:
             return False
-        return CharacterLearning(owner_for(key), root=self._data_root).add_fact(fact)
+        return CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key)).add_fact(fact)
 
     def facts(self, key: str) -> tuple[str, ...]:
         """The durable facts a character has been told, oldest first."""
         from core.character_learning import CharacterLearning
 
-        return CharacterLearning(owner_for(key), root=self._data_root).facts()
+        return CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key)).facts()
 
     def memory_fill(self, key: str) -> tuple[int, int, float]:
         """How full a character's memory is: ``(facts, exchanges, ratio)``.
@@ -425,7 +425,7 @@ class CharacterManagerService:
         """
         from core.character_learning import MAX_EXCHANGES, MAX_FACTS, CharacterLearning
 
-        learning = CharacterLearning(owner_for(key), root=self._data_root)
+        learning = CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key))
         facts = len(learning.facts())
         exchanges = len(learning.exchanges())
         used = 0.5 * (facts / MAX_FACTS) + 0.5 * (exchanges / MAX_EXCHANGES)
@@ -500,7 +500,7 @@ class CharacterManagerService:
             return False
         from core.character_learning import CharacterLearning
 
-        CharacterLearning(owner_for(key), root=self._data_root).clear()
+        CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key)).clear()
         return True
 
     def verify(self, key: str, record_id: str, *, note: str = "") -> LearningRecord | None:

@@ -115,14 +115,14 @@ class KnowledgeSharing:
     # ---------------------------------------------------------------- helpers
 
     def _store(self, owner: str) -> CharacterLearningStore:
-        return CharacterLearningStore(owner, root=self._root, audit=self._audit)
+        return CharacterLearningStore(owner, root=self._root, audit=self._audit, reader=MAIN_MODEL_OWNER)
 
     @property
     def main_store(self) -> CharacterLearningStore:
         """The main model's own store (built for it, under the same root)."""
         if self._root is None:
             return main_model_store(audit=self._audit)
-        return CharacterLearningStore(MAIN_MODEL_OWNER, root=self._root, audit=self._audit)
+        return CharacterLearningStore(MAIN_MODEL_OWNER, root=self._root, audit=self._audit, reader=MAIN_MODEL_OWNER)
 
     def shareable_characters(self) -> tuple[str, ...]:
         """The characters the main model may learn from, in the project's order."""

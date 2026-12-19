@@ -143,17 +143,31 @@ class CharacterLearningStore:
         *,
         root: Path | None = None,
         audit: LearningAudit | None = None,
+        storage_registry: Any | None = None,
+        reader: str | None = None,
     ) -> None:
+        from core.learning_isolation import MAIN_MODEL_OWNER, LearningAccessError, decide, is_private
+
         assert_owner(owner)
         # The store's identity is the *owner* name (``jarvis``), whatever vocabulary
         # the caller used (``sources`` or ``jarvis``): the directory and every record
         # written here then agree, and an isolation check never has to guess which
         # vocabulary it was handed.
         self.owner = owner_for(owner)
+        self.reader = owner_for(
+            reader or (MAIN_MODEL_OWNER if is_private(self.owner) else self.owner)
+        )
+        decision = decide(self.reader, self.owner)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+        self._writable = self.reader == self.owner
         # ``root`` overrides the *base* the isolation policy resolves from, which a
         # test uses to keep everything under a temp folder. The final path is still
         # the policy's own layout, so the isolation property is preserved.
-        self.root = Path(store_dir_for(self.owner, root))
+        if storage_registry is not None:
+            self.root = storage_registry.learning_dir(self.owner)
+        else:
+            self.root = Path(store_dir_for(self.owner, root))
         self._audit = audit
 
     # ------------------------------------------------------------- locations
@@ -176,6 +190,14 @@ class CharacterLearningStore:
         """True when this store belongs to the project's own model."""
         return is_main_model(self.owner)
 
+    def _require_writable(self) -> None:
+        if not self._writable:
+            from core.learning_isolation import LearningAccessError
+
+            raise LearningAccessError(
+                f"{self.reader} may read {self.owner}'s records but may not write them."
+            )
+
     # --------------------------------------------------------------- writing
 
     def append(self, record: LearningRecord) -> LearningRecord:
@@ -186,6 +208,7 @@ class CharacterLearningStore:
         exactly the cross-character write the task forbids, and it is logged as a
         refusal.
         """
+        self._require_writable()
         if record.owner != self.owner:
             from core.learning_isolation import LearningAccessError
 
@@ -207,6 +230,7 @@ class CharacterLearningStore:
 
     def append_many(self, records: tuple[LearningRecord, ...]) -> int:
         """Append several records in one write. Returns how many were stored."""
+        self._require_writable()
         stored = 0
         payload = []
         for record in records:
@@ -249,6 +273,7 @@ class CharacterLearningStore:
         history of a conclusion survives. Returns the new record, or ``None`` when
         the id is unknown (an honest "nothing to revise" rather than a guess).
         """
+        self._require_writable()
         original = self.find(record_id)
         if original is None:
             return None
@@ -274,6 +299,7 @@ class CharacterLearningStore:
         itself only performs the reset. The reset is logged, and the stats file is
         rewritten so a statistics view is immediately honest.
         """
+        self._require_writable()
         with best_effort("reset a learning store"):
             if self.records_path.exists():
                 self.records_path.unlink()
@@ -377,9 +403,16 @@ class CharacterLearningStore:
                     except json.JSONDecodeError:
                         continue
                     if isinstance(data, dict):
-                        yield LearningRecord.from_primitive(data)
+                        try:
+                            record = LearningRecord.from_primitive(data)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if record.owner != self.owner:
+                            continue
+                        yield record
 
     def _append_line(self, payload: dict[str, Any]) -> None:
+        self._require_writable()
         line = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         with best_effort(f"append to {self.owner}'s learning store"):
             self.root.mkdir(parents=True, exist_ok=True)
@@ -409,6 +442,7 @@ class CharacterLearningStore:
         self._write_stats(self._compute_stats())
 
     def _write_stats(self, stats: LearningStats) -> None:
+        self._require_writable()
         with best_effort(f"write {self.owner}'s learning stats"):
             self.root.mkdir(parents=True, exist_ok=True)
             temporary = self.stats_path.with_suffix(".tmp")
@@ -426,17 +460,24 @@ def _new_id() -> str:
 
 
 def main_model_store(
-    *, root: Path | None = None, audit: LearningAudit | None = None
+    *,
+    root: Path | None = None,
+    audit: LearningAudit | None = None,
+    reader: str | None = MAIN_MODEL_OWNER,
 ) -> CharacterLearningStore:
     """The project model's own store (the one that learns from the characters)."""
-    return CharacterLearningStore(MAIN_MODEL_OWNER, root=root, audit=audit)
+    return CharacterLearningStore(MAIN_MODEL_OWNER, root=root, audit=audit, reader=reader)
 
 
 def character_store(
-    key: str, *, root: Path | None = None, audit: LearningAudit | None = None
+    key: str,
+    *,
+    root: Path | None = None,
+    audit: LearningAudit | None = None,
+    reader: str | None = None,
 ) -> CharacterLearningStore:
     """One character's own store. Refuses an unknown key."""
-    return CharacterLearningStore(key, root=root, audit=audit)
+    return CharacterLearningStore(key, root=root, audit=audit, reader=reader)
 
 
 __all__ = [

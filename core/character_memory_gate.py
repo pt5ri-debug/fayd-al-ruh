@@ -116,7 +116,8 @@ def _isolated() -> Iterator[Path]:
 def _facts(character: str, root: Path) -> tuple[str, ...]:
     from core.learning_isolation import owner_for
 
-    return CharacterLearning(owner_for(character), root=root).facts()
+    owner = owner_for(character)
+    return CharacterLearning(owner, root=root, reader=owner).facts()
 
 
 def _judgement_holds(judgement: SeedJudgement) -> bool:
@@ -150,13 +151,13 @@ def _judgement_holds(judgement: SeedJudgement) -> bool:
             return bool(facts) and persona_for(character).name in facts[0]
         if kind == "conversations-cited":
             seed_conversations(character, root=root)
-            exchanges = CharacterLearning(character, root=root).exchanges()
+            exchanges = CharacterLearning(character, root=root, reader=character).exchanges()
             return bool(exchanges) and any(e.citations for e in exchanges)
         if kind == "conversations-scoped":
             seed_conversations("vision", root=root)
             seed_conversations("ultron", root=root)
-            petroleum = len(CharacterLearning("vision", root=root).exchanges())
-            general = len(CharacterLearning("ultron", root=root).exchanges())
+            petroleum = len(CharacterLearning("vision", root=root, reader="vision").exchanges())
+            general = len(CharacterLearning("ultron", root=root, reader="ultron").exchanges())
             return petroleum > general
         if kind == "unknown-resolves":
             outcome = seed_character("nobody-at-all", limit=5, root=root)

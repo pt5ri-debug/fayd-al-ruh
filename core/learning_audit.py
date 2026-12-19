@@ -30,6 +30,7 @@ from typing import Any
 from core.best_effort import best_effort
 from core.learning_isolation import LearningAccessError, assert_read
 from core.paths import learning_audit_dir
+from core.storage_registry import StorageRegistry
 
 #: The audit file's name, and how many recent events a bounded read returns by
 #: default.
@@ -121,8 +122,18 @@ class LearningAudit:
     so writing it does not breach the isolation the stores enforce on records.
     """
 
-    def __init__(self, root: Path | None = None) -> None:
-        self.root = Path(root) if root is not None else learning_audit_dir()
+    def __init__(
+        self,
+        root: Path | None = None,
+        *,
+        storage_registry: StorageRegistry | None = None,
+    ) -> None:
+        if root is not None:
+            self.root = Path(root)
+        elif storage_registry is not None:
+            self.root = storage_registry.learning_audit_dir()
+        else:
+            self.root = learning_audit_dir()
         self.path = self.root / AUDIT_FILENAME
 
     # ---------------------------------------------------------------- writing

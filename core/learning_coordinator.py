@@ -52,7 +52,6 @@ from core.learning_isolation import (
     is_main_model,
     is_private,
     owner_for,
-    store_dir_for,
 )
 from core.learning_store import LearningStore
 from core.long_term_memory import LongTermMemory
@@ -129,7 +128,11 @@ class LearningCoordinator:
         self.memory = memory or self._registry.owner_memory(
             self.owner, reader=self.owner
         )
-        self.store = store or LearningStore(self.owner, base / LEARNING_DB_NAME)
+        self.store = store or LearningStore(
+            self.owner,
+            base / LEARNING_DB_NAME,
+            storage_registry=self._registry.storage_registry,
+        )
         self.knowledge = KnowledgeLearningPipeline(
             graph if graph is not None else KnowledgeGraph(),
             ontology=ontology,
@@ -142,8 +145,8 @@ class LearningCoordinator:
         self.patterns = PatternLearning(self.memory, store=self.store, owner=self.owner)
 
     def _base_dir(self, data_root: str | Path | None) -> Path:
-        """The owner's own folder, resolved through the isolation policy."""
-        return store_dir_for(self.owner, data_root)
+        """The owner's own folder, resolved through the storage registry."""
+        return self._registry.storage_registry.learning_dir(self.owner)
 
     # -- the four pipelines, through one API ------------------------------
     def learn_knowledge(

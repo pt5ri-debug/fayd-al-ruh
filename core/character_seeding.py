@@ -466,7 +466,7 @@ def seed_conversations(
 
     owner = _seed_owner(key)
     mouth = mouth_key(owner)
-    learning = CharacterLearning(owner, root=root)
+    learning = CharacterLearning(owner, root=root, reader=owner)
     questions = PROJECT_QUESTIONS
     if CHARACTER_QUESTION_DOMAIN.get(owner) == DOMAIN_PETROLEUM:
         questions = (*PETROLEUM_QUESTIONS, *PROJECT_QUESTIONS)
@@ -524,7 +524,7 @@ def seed_records(
         from core.character_learning_store import CharacterLearningStore
         from core.learning_pipeline import LearningPipeline
 
-        store = CharacterLearningStore(owner, root=Path(root) if root is not None else None)
+        store = CharacterLearningStore(owner, root=Path(root) if root is not None else None, reader=owner)
         pipeline = LearningPipeline(owner, store=store)
     except Exception:
         return 0
@@ -566,7 +566,7 @@ def seed_character(
 
     owner = _seed_owner(key)
     mouth = mouth_key(owner)
-    learning = CharacterLearning(owner, root=root)
+    learning = CharacterLearning(owner, root=root, reader=owner)
     domain = CHARACTER_SEED_DOMAIN.get(owner, DOMAIN_GENERAL)
     facts = _facts_for(mouth, domain, max(1, min(limit, MAX_FACTS)))
     facts_added = 0

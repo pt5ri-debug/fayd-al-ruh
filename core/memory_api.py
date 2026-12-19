@@ -60,38 +60,23 @@ from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import PromotionOutcome, promote_memory_records
 from core.memory_record import MemoryKind, MemoryRecord
 from core.memory_retrieval import MemoryRetriever, RetrievalReport
+from core.storage_registry import (
+    LEGACY_OWNERS as REGISTRY_LEGACY_OWNERS,
+)
+from core.storage_registry import (
+    LEGACY_TITLES as REGISTRY_LEGACY_TITLES,
+)
+from core.storage_registry import (
+    StoragePathError,
+    StorageRegistry,
+)
 
-#: The three legacy SQLite databases, and the owner each belongs to. Natasha's
-#: companion database and Hakeem's database are private to their character; the
-#: Romance Studio database is the main model's own application store.
-LEGACY_OWNERS: dict[str, str] = {
-    "companion": "natasha",
-    "hakeem": "hakeem",
-    "romance": MAIN_MODEL_OWNER,
-}
-
-LEGACY_TITLES: dict[str, str] = {
-    "companion": "Natasha's companion database",
-    "hakeem": "Hakeem's scholar database",
-    "romance": "Romance & Companion Studio database",
-}
-
-
-def _legacy_default_path(name: str) -> Path:
-    """Resolve a legacy database path through the project's own config."""
-    if name == "companion":
-        from companion.config import default_db_path
-
-        return default_db_path()
-    if name == "hakeem":
-        from hakeem.config import default_db_path
-
-        return default_db_path()
-    if name == "romance":
-        from core.paths import romance_db_path
-
-        return romance_db_path()
-    raise KeyError(f"Unknown legacy memory store {name!r}.")
+#: The three legacy SQLite databases, and the owner each belongs to. The mapping
+#: lives in the storage registry so there is one source of truth for the path and
+#: the owner; Natasha's companion database and Hakeem's database are private to
+#: their character, and the Romance Studio database belongs to the main model.
+LEGACY_OWNERS: dict[str, str] = dict(REGISTRY_LEGACY_OWNERS)
+LEGACY_TITLES: dict[str, str] = dict(REGISTRY_LEGACY_TITLES)
 
 
 @dataclass
@@ -110,6 +95,11 @@ class LegacyStoreAdapter:
     owner: str
     path: Path
     title: str = ""
+    storage_registry: StorageRegistry | None = None
+
+    def __post_init__(self) -> None:
+        if self.storage_registry is not None:
+            self.path = self.storage_registry.validate_legacy_path(self.name, self.path)
 
     @property
     def available(self) -> bool:
@@ -198,19 +188,32 @@ class MemoryStoreRegistry:
         *,
         data_root: str | Path | None = None,
         memory_registry: PersonalityMemoryRegistry | None = None,
+        storage_registry: StorageRegistry | None = None,
     ) -> None:
-        self._data_root = Path(data_root) if data_root is not None else None
+        if storage_registry is not None:
+            self._storage = storage_registry
+        elif memory_registry is not None:
+            self._storage = memory_registry.storage_registry
+        else:
+            self._storage = StorageRegistry(data_root=data_root)
+        self._data_root = self._storage.data_root if data_root is not None else None
         self._memory_registry = memory_registry or PersonalityMemoryRegistry(
-            data_root=self._data_root
+            data_root=self._data_root,
+            storage_registry=self._storage,
         )
 
     @property
     def memory_registry(self) -> PersonalityMemoryRegistry:
         return self._memory_registry
 
+    @property
+    def storage_registry(self) -> StorageRegistry:
+        """The one path policy every store in this registry delegates to."""
+        return self._storage
+
     def memory_path(self, owner: str) -> Path:
         """The durable memory database path for ``owner``."""
-        return self._memory_registry.db_path(owner)
+        return self._storage.memory_path(owner)
 
     def owner_memory(self, owner: str, *, reader: str) -> Any:
         """``owner``'s memory as read by ``reader`` (the policy decides)."""
@@ -232,27 +235,41 @@ class MemoryStoreRegistry:
         """The owners ``reader`` may read, resolved by the one policy."""
         return self._memory_registry.readable_owners(reader)
 
-    def learning_store(self, owner: str) -> Any:
-        """The owner's isolated learning-record store."""
+    def learning_store(self, owner: str, *, reader: str = MAIN_MODEL_OWNER) -> Any:
+        """The owner's isolated learning-record store, as read by ``reader``."""
         from core.character_learning_store import CharacterLearningStore
 
-        return CharacterLearningStore(owner, root=self._data_root)
+        return CharacterLearningStore(owner, storage_registry=self._storage, reader=reader)
 
     def learning_path(self, owner: str) -> Path:
         """The owner's isolated learning directory."""
-        from core.learning_isolation import store_dir_for
-
-        return store_dir_for(owner, self._data_root)
+        return self._storage.learning_dir(owner)
 
     def legacy(self, name: str, *, path: str | Path | None = None) -> LegacyStoreAdapter:
-        """A read-only adapter for ``companion``, ``hakeem``, or ``romance``."""
+        """A read-only adapter for ``companion``, ``hakeem``, or ``romance``.
+
+        The path is the registry's registered legacy location. A caller may pass
+        the same path explicitly (a compatibility convenience), but a different
+        path is refused rather than silently opening an unregistered database.
+        A test that needs a synthetic database builds :class:`LegacyStoreAdapter`
+        directly, where the path is the test's own temporary file.
+        """
         if name not in LEGACY_OWNERS:
             raise KeyError(f"Unknown legacy memory store {name!r}.")
+        registered = self._storage.legacy_path(name)
+        if path is not None:
+            try:
+                registered = self._storage.validate_legacy_path(name, path)
+            except StoragePathError as error:
+                raise StoragePathError(
+                    "The legacy adapter path is not the registered legacy location."
+                ) from error
         return LegacyStoreAdapter(
             name=name,
             owner=LEGACY_OWNERS[name],
-            path=Path(path) if path is not None else _legacy_default_path(name),
+            path=registered,
             title=LEGACY_TITLES[name],
+            storage_registry=self._storage,
         )
 
     def legacy_names(self) -> tuple[str, ...]:
@@ -260,7 +277,7 @@ class MemoryStoreRegistry:
 
     def describe(self) -> str:
         lines = [
-            f"{name}: owner={owner} path={_legacy_default_path(name)}"
+            f"{name}: owner={owner} path={self._storage.legacy_path(name)}"
             for name, owner in LEGACY_OWNERS.items()
         ]
         return "\n".join(lines)
@@ -599,7 +616,7 @@ def open_session(
         if data_root is None:
             audit = default_audit()
         else:
-            audit = LearningAudit(Path(data_root) / "learning" / MAIN_MODEL_OWNER / "audit")
+            audit = LearningAudit(storage_registry=registry.storage_registry)
     return MemorySession(actor=actor, registry=registry, audit=audit)
 
 

@@ -132,7 +132,7 @@ def _temp_root() -> Iterator[Path]:
 
 def _seed(owner: str, root: Path, text: str) -> CharacterLearningStore:
     """Put one trusted record into ``owner``'s own store."""
-    store = CharacterLearningStore(owner, root=root)
+    store = CharacterLearningStore(owner, root=root, reader=owner)
     pipeline = LearningPipeline(owner, store=store)
     pipeline.learn(
         source_type=SOURCE_LANGUAGE_MODEL,

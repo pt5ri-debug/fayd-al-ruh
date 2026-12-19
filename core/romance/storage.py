@@ -17,10 +17,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from core.paths import romance_backups_dir, romance_db_path, romance_dir
+from core.paths import romance_backups_dir, romance_dir
 from core.romance.database import BackupReport, RomanceDatabase
 from core.romance.domain import RomanceDomain
 from core.romance.repository import RomanceRepository
+from core.storage_registry import StorageRegistry
 
 #: The choices a caller may make about a deleted character's data.
 RETENTION_KEEP = "keep"          # keep conversations and memories (soft delete only)
@@ -72,8 +73,15 @@ class ExportBundle:
 class CompanionStorageService:
     """Paths, retention, export, and backup for the Studio."""
 
-    def __init__(self, *, root: str | Path | None = None, actor: str = "system") -> None:
+    def __init__(
+        self,
+        *,
+        root: str | Path | None = None,
+        actor: str = "system",
+        storage_registry: StorageRegistry | None = None,
+    ) -> None:
         self._root = Path(root) if root is not None else None
+        self._storage = storage_registry or StorageRegistry()
         self.db_path = self._resolve_db_path()
         self.database = RomanceDatabase(self.db_path)
         self.repository = RomanceRepository(self.database)
@@ -84,7 +92,7 @@ class CompanionStorageService:
     def _resolve_db_path(self) -> Path:
         if self._root is not None:
             return Path(self._root) / "romance.db"
-        return romance_db_path()
+        return self._storage.legacy_path("romance")
 
     def _resolve_backups_dir(self) -> Path:
         if self._root is not None:

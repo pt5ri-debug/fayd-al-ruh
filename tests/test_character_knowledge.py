@@ -76,7 +76,7 @@ def test_knowledge_root_matches_the_learning_root_convention(tmp_path):
     """
     from core.character_learning import CharacterLearning
 
-    learning = CharacterLearning("natasha", root=tmp_path, in_memory=False)
+    learning = CharacterLearning("natasha", root=tmp_path, in_memory=False, reader="natasha")
     assert learning.root == tmp_path / "characters" / "learning"
     corpus = character_knowledge_dir("natasha", root=tmp_path)
     assert corpus == tmp_path / "characters" / "natasha" / "knowledge_base"

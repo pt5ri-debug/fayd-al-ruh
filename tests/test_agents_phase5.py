@@ -390,7 +390,7 @@ def test_natasha_learning_never_enters_the_training_corpus(data_root) -> None:
     )
 
     CharacterLearning("jarvis", root=data_root).add_fact("a jarvis fact")
-    CharacterLearning("natasha", root=data_root).add_fact("a private fact")
+    CharacterLearning("natasha", root=data_root, reader="natasha").add_fact("a private fact")
 
     sentences = character_learning_sentences(root=data_root)
     assert any("a jarvis fact" in sentence for sentence in sentences)
@@ -401,7 +401,7 @@ def test_natasha_learning_never_enters_the_training_corpus(data_root) -> None:
 def test_natasha_learning_units_exclude_her(data_root) -> None:
     from core.character_learning import CharacterLearning, character_learning_units
 
-    CharacterLearning("natasha", root=data_root).add_fact("a private fact")
+    CharacterLearning("natasha", root=data_root, reader="natasha").add_fact("a private fact")
     assert not any("private fact" in unit for unit in character_learning_units(root=data_root))
 
 
@@ -414,7 +414,7 @@ def test_the_corpus_build_omits_natasha(data_root) -> None:
     from core.character_learning import CharacterLearning
     from ml.llm import corpus
 
-    CharacterLearning("natasha", root=data_root).add_fact("a private fact")
+    CharacterLearning("natasha", root=data_root, reader="natasha").add_fact("a private fact")
     text = corpus.build_corpus(include_characters=True)
     assert "a private fact" not in text
 

@@ -98,9 +98,15 @@ class PersonalityMemoryAccess:
         return self._registry().owner_memory(self.reader, reader=self.reader)
 
     def memory_for(self, owner: str) -> Any:
-        """``owner``'s long-term memory **as read by this reader**, or refuse."""
+        """``owner``'s long-term memory **as read by this reader**, or refuse.
+
+        A cross-owner read returns the registry's :class:`ReadOnlyMemory` facade,
+        so the permission to read a shareable character's memory can never be
+        used to add, correct, archive, verify, or otherwise write it. The
+        owner's own read keeps the full writable store.
+        """
         self.assert_can_read(owner)
-        return self._registry().owner_memory(owner_for(owner), reader=self.reader)
+        return self._registry().read_memory(self.reader, owner_for(owner))
 
     # -------------------------------------------------------- learning store
 
@@ -108,26 +114,30 @@ class PersonalityMemoryAccess:
         """This reader's own durable learning record (facts + exchanges)."""
         from core.character_learning import CharacterLearning
 
-        return CharacterLearning(self.reader, root=self._root())
+        return CharacterLearning(self.reader, root=self._root(), reader=self.reader)
 
     def own_records(self) -> Any:
         """This reader's own append-only learning store (provenance-carrying)."""
         from core.character_learning_store import CharacterLearningStore
 
-        return CharacterLearningStore(self.reader, root=self._root())
+        return CharacterLearningStore(self.reader, root=self._root(), reader=self.reader)
 
     def learning_for(self, owner: str) -> Any:
         """``owner``'s learning record **as read by this reader**, or refuse.
 
-        A cross-owner read is checked first; the record is then opened read-only
-        (``CharacterLearning`` only ever reads until asked to write, and this
-        layer exposes no write here), so reading a shareable character's learning
-        never mutates it.
+        A cross-owner read returns :class:`ReadOnlyCharacterLearning`, which has
+        only the read surface and no ``record`` attribute or mutating method, so
+        reading a shareable character's learning never mutates it. The owner's
+        own record keeps the full writable object.
         """
         self.assert_can_read(owner)
-        from core.character_learning import CharacterLearning
+        from core.character_learning import CharacterLearning, ReadOnlyCharacterLearning
 
-        return CharacterLearning(owner_for(owner), root=self._root())
+        target = owner_for(owner)
+        learning = CharacterLearning(target, root=self._root(), reader=self.reader)
+        if target == self.reader:
+            return learning
+        return ReadOnlyCharacterLearning(learning)
 
     # --------------------------------------------------------------- helpers
 

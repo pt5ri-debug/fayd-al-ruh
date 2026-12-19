@@ -250,7 +250,7 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
         with _temp_root() as root:
             from ai.characters import wrap_character
 
-            CharacterLearning(judgement.character, root=root).add_fact("the field is in the north")
+            CharacterLearning(judgement.character, root=root, reader=judgement.character).add_fact("the field is in the north")
             mouth = _EchoMouth()
             character_mouth = wrap_character(judgement.character, mouth, root=root)
             character_mouth.ask("where is the field?")
@@ -282,9 +282,9 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
     if kind == "unify-memory":
         with _temp_root() as root:
             # Write under the owner name (the Characters surface's vocabulary)...
-            CharacterLearning("jarvis", root=root).add_fact("the user works offshore")
+            CharacterLearning("jarvis", root=root, reader="jarvis").add_fact("the user works offshore")
             # ...and read it back under the mouth key (the chat's vocabulary).
-            seen = CharacterLearning("sources", root=root).facts()
+            seen = CharacterLearning("sources", root=root, reader="sources").facts()
         return "the user works offshore" in seen
 
     if kind == "unify-name":
@@ -301,8 +301,8 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
 
     if kind == "unify-concurrent":
         with _temp_root() as root:
-            first = CharacterLearning(judgement.character, root=root)
-            second = CharacterLearning(judgement.character, root=root)
+            first = CharacterLearning(judgement.character, root=root, reader=judgement.character)
+            second = CharacterLearning(judgement.character, root=root, reader=judgement.character)
             first.add_fact("fact from the first window")
             second.add_fact("fact from the second window")
             first.reload()

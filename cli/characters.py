@@ -312,7 +312,8 @@ def _cmd_memory(args: argparse.Namespace) -> int:
     """The unified, read-only view of one character's whole memory."""
     from core.character_memory_view import CharacterMemoryView
 
-    view = CharacterMemoryView(args.character)
+    reader = args.reader or args.character
+    view = CharacterMemoryView(args.character, reader=reader)
     if args.search:
         hits = view.search(args.search, limit=args.limit)
         if args.json:
@@ -370,7 +371,10 @@ def _cmd_decay(args: argparse.Namespace) -> int:
     keys = (args.character,) if args.character else _service().character_keys()
     rows = []
     for key in keys:
-        view = CharacterMemoryView(key)
+        reader = args.reader or key
+        view = CharacterMemoryView(key, reader=reader)
+        if args.apply and not view.allowed:
+            raise LearningAccessError(view.denied_reason)
         faded = view.prune_faded(floor=args.floor, rate=args.rate, apply=args.apply)
         rows.append((key, faded))
     if args.json:
@@ -949,6 +953,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_memory.add_argument("--rate", type=float, default=0.01, help="decay rate for --decay")
     p_memory.add_argument("--floor", type=float, default=0.05, help="faded-below floor")
     p_memory.add_argument("--limit", type=int, default=5)
+    p_memory.add_argument(
+        "--reader", default="", help="the acting owner (defaults to the named character)"
+    )
     p_memory.add_argument("--json", action="store_true")
     p_memory.set_defaults(func=_cmd_memory)
 
@@ -960,6 +967,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_decay.add_argument("--rate", type=float, default=0.01)
     p_decay.add_argument("--floor", type=float, default=0.05)
     p_decay.add_argument("--limit", type=int, default=10)
+    p_decay.add_argument(
+        "--reader", default="", help="the acting owner (defaults to the named character)"
+    )
     p_decay.add_argument("--json", action="store_true")
     p_decay.set_defaults(func=_cmd_decay)
 

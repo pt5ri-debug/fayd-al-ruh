@@ -177,10 +177,12 @@ class LongTermMemory:
         *,
         database: MemoryDatabase | None = None,
         working_capacity: int = DEFAULT_WORKING_CAPACITY,
+        storage_registry: Any | None = None,
     ) -> None:
         self.owner = owner
         self._database = database
         self._path = path
+        self._storage = storage_registry
         self.working = WorkingMemoryStore(capacity=working_capacity)
 
     # -- lazy database ------------------------------------------------------
@@ -188,7 +190,11 @@ class LongTermMemory:
     def database(self) -> MemoryDatabase:
         """The durable database, opened on first use."""
         if self._database is None:
-            self._database = MemoryDatabase(self._path)
+            self._database = MemoryDatabase(
+                self._path,
+                owner=self.owner if self._storage is not None else "",
+                storage_registry=self._storage,
+            )
         return self._database
 
     @property
