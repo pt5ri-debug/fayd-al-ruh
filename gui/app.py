@@ -35,6 +35,7 @@ from tkinter import font as tkfont
 from typing import Any, Literal
 
 from ai import chat as chat_module
+from api.lifecycle import ApiLifecycleManager
 from companion.companion_agent import CompanionError
 from core import optional_deps, pdf_ocr, speech
 from core.banner import BannerUnavailable
@@ -508,6 +509,9 @@ class FaydGUI:
             session=session,
             operating_mode=operating_mode,
         )
+        self._api_manager = ApiLifecycleManager(
+            data_root=getattr(self.service, "data_root", None)
+        )
         self._results: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._lines: queue.Queue[str] = queue.Queue()
         self._busy = False
@@ -655,6 +659,8 @@ class FaydGUI:
         self._stop_asking()
         self._stop_speaking()
         self._cancel_recording()
+        with best_effort("stop the local API"):
+            self._api_manager.stop()
         self.root.destroy()
 
     # ------------------------------------------------------------------ layout
@@ -1089,6 +1095,7 @@ class FaydGUI:
             "_characters_dialog",
             "_agents_dialog",
             "_maintenance_dialog",
+            "_api_dialog",
             "_cognition_dialog",
             "_model_manager_dialog",
             "_training_center_dialog",
@@ -3759,6 +3766,34 @@ class FaydGUI:
     def _forget_maintenance(self) -> None:
         self._maintenance_dialog = None
 
+    def _open_local_api(self) -> None:
+        """Open (or focus) the local API lifecycle window."""
+        existing = getattr(self, "_api_dialog", None)
+        if existing is not None:
+            try:
+                existing.window.deiconify()
+                existing.window.lift()
+                return
+            except tk.TclError:
+                self._api_dialog = None
+
+        from gui.api import LocalApiService
+        from gui.api_dialog import LocalApiDialog
+
+        self._api_dialog = LocalApiDialog(
+            self.root,
+            LocalApiService(self._api_manager),
+            theme=self._theme,
+            font=self._font,
+            mono=self._mono,
+            overrides=self._profiles[SCOPE_WINDOWS],
+            list_overrides=self._profiles[SCOPE_LISTS],
+            on_close=self._forget_local_api,
+        )
+
+    def _forget_local_api(self) -> None:
+        self._api_dialog = None
+
     def _agents_service(self):
         """The service the agents window drives.
 
@@ -4476,6 +4511,9 @@ class FaydGUI:
         # The Maintenance entry opens the backup/diagnostics window.
         if action.key == "maintenance":
             self._open_maintenance()
+            return
+        if action.key == "local-api":
+            self._open_local_api()
             return
         # The Autonomous mind entry opens the cognition window.
         if action.key in {"cognition", "cognition-characters"}:

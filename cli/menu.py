@@ -141,6 +141,11 @@ def run_selfcheck(argv: Sequence[str] = ()) -> int:
     return 0
 
 
+def run_api(argv: Sequence[str] = ()) -> int:
+    """Manage the loopback-only local API lifecycle (status, start, token)."""
+    return _run_module("cli.api", argv)
+
+
 def run_gui(argv: Sequence[str] = ()) -> int:
     """Open the ChatGPT-style graphical interface (an alternative to the CLI)."""
     from gui.app import main as gui_main
@@ -624,6 +629,7 @@ def run_curriculum(argv: Sequence[str] = ()) -> int:
 
 MENU: tuple[tuple[str, Action, Sequence[str]], ...] = (
     ("Open the graphical interface (ChatGPT-style)", run_gui, ()),
+    ("Local API: status, start/stop, configuration, and token lifecycle", run_api, ("status",)),
     ("One voice turn", run_voice, ("--write-wav", "voice-turn.wav", "water")),
     ("Read text aloud: choose a voice (men, women, boys, girls)", run_speak, ("list",)),
     ("Qwen3 speech: status of the local ASR + TTS models", run_qwen_speech, ("qwen-asr", "status")),
@@ -1104,6 +1110,7 @@ __all__ = [
     "run_agent",
     "run_agents",
     "run_analogy",
+    "run_api",
     "run_ask_teacher",
     "run_autonomy",
     "run_banner",

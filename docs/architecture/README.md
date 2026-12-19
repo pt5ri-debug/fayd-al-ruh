@@ -93,6 +93,13 @@ Each delivered phase has its own implementation report beside these documents:
   error mappings, and future TypeScript/Rust/Kotlin integration points.
 - [`PHASE_4A_IMPLEMENTATION_REPORT.md`](PHASE_4A_IMPLEMENTATION_REPORT.md) — the
   Phase 4A implementation report and acceptance checklist.
+- [`PHASE_4B_APPLICATION_INTEGRATION.md`](PHASE_4B_APPLICATION_INTEGRATION.md) —
+  the **Phase 4B application integration**: the explicit API lifecycle manager,
+  validated non-secret configuration, GUI and CLI operational surfaces, token
+  provisioning/rotation, POSIX/Windows behavior, recovery, and troubleshooting.
+- [`PHASE_4B_IMPLEMENTATION_REPORT.md`](PHASE_4B_IMPLEMENTATION_REPORT.md) — the
+  Phase 4B implementation report, measured test results, and acceptance
+  checklist.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
