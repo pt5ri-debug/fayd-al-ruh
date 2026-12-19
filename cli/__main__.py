@@ -112,6 +112,7 @@ from cli.menu import (
     run_agent,
     run_agents,
     run_analogy,
+    run_api,
     run_ask_teacher,
     run_audio_speech,
     run_autonomy,
@@ -182,6 +183,8 @@ from cli.menu import (
 
 _COMMANDS = {
     "voice": run_voice,
+    "api": run_api,
+    "local-api": run_api,
     "speak": run_speak,
     "voices": run_speak,
     "qwen-asr": lambda argv: run_qwen_speech(("qwen-asr", *argv)),

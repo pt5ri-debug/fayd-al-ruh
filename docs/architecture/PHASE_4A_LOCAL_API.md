@@ -100,7 +100,8 @@ deletes.
   file inherits the user's profile ACL; this is documented as a limitation.
 - The token file contains the raw token because a local UI must be able to
   reconnect after a restart. It is never committed, never logged, and never
-  returned by an endpoint.
+  returned by an endpoint. The Phase 4B application client obtains the token by
+  reading this owner-only file directly; no HTTP token endpoint exists.
 - The token is bound to one actor. A token file that names a different actor is
   refused rather than reused.
 - `hmac.compare_digest` performs the comparison.
@@ -317,3 +318,14 @@ the bearer token. It must not open SQLite or reimplement memory rules. A future
 narrow CORS policy, if approved, belongs in `api/server.py` and must still
 require the bearer token. Kotlin/Android can consume the same versioned JSON
 contracts and local API; no Android implementation is part of this phase.
+
+---
+
+## Application operations (Phase 4B)
+
+Phase 4B adds the application-facing lifecycle over this server:
+`api/lifecycle.py` (explicit start/stop/restart/recovery, validated settings,
+token provisioning/rotation, sanitized status), `gui/api.py` + `gui/api_dialog.py`
+(the GUI window), and `cli/api.py` (`python -m cli api …`). The HTTP contract in
+this document is unchanged; the application manager never starts automatically
+and never exposes the token. See `PHASE_4B_APPLICATION_INTEGRATION.md`.

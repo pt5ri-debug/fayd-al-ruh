@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 from cli.menu import (
     run_agents,
+    run_api,
     run_ask_teacher,
     run_audio_speech,
     run_banner_chat,
@@ -114,6 +115,7 @@ SIDEBAR_LABELS: dict[str, str] = {
     "evaluation": "Run the evaluation",
     "selfcheck": "Self-check",
     "update": "Search for updates",
+    "local-api": "Local API (loopback service)",
 }
 
 
@@ -288,6 +290,7 @@ _GROUP_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
             "improve-security",
             "selfcheck",
             "maintenance",
+            "local-api",
             "update",
         ),
     ),
@@ -460,6 +463,12 @@ ACTIONS: tuple[GuiAction, ...] = (
         "maintenance",
         "Maintenance: back up and restore data, diagnostics, and shortcuts",
         run_maintenance,
+        ("status",),
+    ),
+    GuiAction(
+        "local-api",
+        "Local API: start, stop, inspect, and rotate the loopback service",
+        run_api,
         ("status",),
     ),
     GuiAction(

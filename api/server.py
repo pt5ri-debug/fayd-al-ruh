@@ -136,43 +136,74 @@ class LocalApiServer:
 
     @property
     def running(self) -> bool:
-        return self._httpd is not None
+        """Whether the HTTP thread is alive, not merely whether a socket exists."""
+        return self.thread_alive
+
+    @property
+    def thread_alive(self) -> bool:
+        thread = self._thread
+        return self._httpd is not None and thread is not None and thread.is_alive()
 
     def start(self) -> LocalApiServer:
-        """Bind the loopback socket and serve on a daemon thread."""
+        """Bind the loopback socket and serve on a daemon thread.
+
+        A failure after the session or socket was created is cleaned up here, so
+        a caller never sees a half-started server whose status says ``running``
+        while nothing is listening.
+        """
         with self._lock:
             if self._httpd is not None:
-                return self
-            token = self._token_store.load_or_create()
-            self._token = token
-            if self._session is None:
-                audit = self._audit
-                if audit is None:
-                    if self.config.data_root is None:
-                        audit = default_audit()
-                    else:
-                        audit = LearningAudit(
-                            Path(self.config.data_root)
-                            / "learning"
-                            / MAIN_MODEL_OWNER
-                            / "audit"
-                        )
-                self._session = open_session(
-                    self.config.actor,
-                    data_root=self.config.data_root,
-                    audit=audit,
+                if self.thread_alive:
+                    return self
+                try:
+                    self._httpd.server_close()
+                except OSError:
+                    pass
+                self._close_owned_session()
+                self._httpd = None
+                self._thread = None
+            httpd: _ApiHTTPServer | None = None
+            try:
+                token = self._token_store.load_or_create()
+                self._token = token
+                if self._session is None:
+                    audit = self._audit
+                    if audit is None:
+                        if self.config.data_root is None:
+                            audit = default_audit()
+                        else:
+                            audit = LearningAudit(
+                                Path(self.config.data_root)
+                                / "learning"
+                                / MAIN_MODEL_OWNER
+                                / "audit"
+                            )
+                    self._session = open_session(
+                        self.config.actor,
+                        data_root=self.config.data_root,
+                        audit=audit,
+                    )
+                    self._owns_session = True
+                    _ = self._session.memory
+                server_class = _ApiHTTPServerV6 if ":" in self.config.host else _ApiHTTPServer
+                httpd = server_class(self.config.bind_address, _LocalApiHandler, api=self)
+                self._httpd = httpd
+                self._thread = threading.Thread(
+                    target=httpd.serve_forever,
+                    name="fayd-local-api",
+                    daemon=True,
                 )
-                self._owns_session = True
-                _ = self._session.memory
-            server_class = _ApiHTTPServerV6 if ":" in self.config.host else _ApiHTTPServer
-            httpd = server_class(self.config.bind_address, _LocalApiHandler, api=self)
-            self._httpd = httpd
-            self._thread = threading.Thread(
-                target=httpd.serve_forever,
-                name="fayd-local-api",
-                daemon=True,
-            )
-            self._thread.start()
+                self._thread.start()
+            except Exception:
+                if httpd is not None:
+                    try:
+                        httpd.server_close()
+                    except OSError:
+                        pass
+                self._httpd = None
+                self._thread = None
+                self._close_owned_session()
+                raise
             self._log(EVENT_API_LIFECYCLE, "local api started")
             return self
 
@@ -184,22 +215,25 @@ class LocalApiServer:
             thread.join()
 
     def stop(self) -> None:
-        """Stop serving and close the socket."""
+        """Stop serving, close the socket, and release an owned session."""
         with self._lock:
             httpd = self._httpd
             thread = self._thread
-            if httpd is None:
-                return
-            httpd.shutdown()
-            httpd.server_close()
-            if thread is not None and thread is not threading.current_thread():
-                thread.join(timeout=5)
-            self._httpd = None
-            self._thread = None
-            self._log(EVENT_API_LIFECYCLE, "local api stopped")
-            if self._owns_session and self._session is not None:
-                self._session.registry.close()
-                self._session = None
+            if httpd is not None:
+                if thread is not None and thread.is_alive():
+                    httpd.shutdown()
+                httpd.server_close()
+                if thread is not None and thread is not threading.current_thread():
+                    thread.join(timeout=5)
+                self._httpd = None
+                self._thread = None
+                self._log(EVENT_API_LIFECYCLE, "local api stopped")
+            self._close_owned_session()
+
+    def _close_owned_session(self) -> None:
+        if self._owns_session and self._session is not None:
+            self._session.registry.close()
+            self._session = None
 
     def _log(self, kind: str, detail: str, *, actor: str | None = None) -> None:
         session = self._session
