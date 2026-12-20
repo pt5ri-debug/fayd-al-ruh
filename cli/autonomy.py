@@ -123,6 +123,24 @@ def run_plan(args: argparse.Namespace) -> int:
 
 
 def run_run(args: argparse.Namespace) -> int:
+    if args.owner:
+        from core.learning_isolation import (
+            MAIN_MODEL_OWNER,
+            LearningAccessError,
+            owner_for,
+        )
+
+        try:
+            resolved = owner_for(args.owner)
+        except LearningAccessError as error:
+            print(f"refused: {error}")
+            return EXIT_GATE
+        if resolved != MAIN_MODEL_OWNER:
+            print(
+                "refused: a --owner flag cannot authenticate a personality; "
+                "run character-attributed work through the authenticated local API."
+            )
+            return EXIT_GATE
     coordinator = _coordinator(args.root, owner=args.owner, approve=args.approve)
     goal = _goal_for(coordinator, args.goal)
     result = coordinator.run_goal(goal)

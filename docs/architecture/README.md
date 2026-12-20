@@ -69,6 +69,13 @@ Each delivered phase has its own implementation report beside these documents:
 - `PHASE_3_IMPLEMENTATION_REPORT.md` — cognitive and experience-based learning.
 - `PHASE_6_IMPLEMENTATION_REPORT.md` — **controlled model-weight training**
   (`ml/training/`, `cli/train.py`; metric `training_accuracy` = 1.0000).
+- [`PHASE_5A_STORAGE_REGISTRY.md`](PHASE_5A_STORAGE_REGISTRY.md) — **Phase 5A:
+  Storage Registry & Path Security** (`core/storage_registry.py`; canonical
+  owner paths, fail-closed path validation, legacy adapters; no data move).
+- [`PHASE_5A_R1_OWNER_ISOLATION.md`](PHASE_5A_R1_OWNER_ISOLATION.md) — **Phase
+  5A-R1: Owner Isolation Remediation** (read-only memory/learning facades,
+  owner-validated learning backups, owner-only pruning; R1 only, not Phase 5A
+  acceptance).
 
 ## Decision registers
 

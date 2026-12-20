@@ -46,7 +46,7 @@ def _session() -> Any:
     """The shared pooled HTTP session (built on first use)."""
     global _HTTP_SESSION
     if _HTTP_SESSION is None:
-        import requests
+        import requests  # type: ignore[import-untyped]
 
         session = requests.Session()
         # A modest pool: enough for a batch learner, bounded so it cannot grow

@@ -51,6 +51,9 @@ from core.learning_records import (
     LEARNING_STATUSES,
     LearningRecord,
 )
+from core.paths import data_dir
+from core.storage_registry import _reject_symlink_components
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: The store's files.
 RECORDS_FILENAME = "records.jsonl"
@@ -143,18 +146,116 @@ class CharacterLearningStore:
         *,
         root: Path | None = None,
         audit: LearningAudit | None = None,
+        storage_registry: Any | None = None,
+        reader: str | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
+        from core.learning_isolation import LearningAccessError, decide
+
         assert_owner(owner)
+        require_private_authority(owner, authority, operation="opening character learning")
         # The store's identity is the *owner* name (``jarvis``), whatever vocabulary
         # the caller used (``sources`` or ``jarvis``): the directory and every record
         # written here then agree, and an isolation check never has to guess which
         # vocabulary it was handed.
         self.owner = owner_for(owner)
+        self._authority = authority
+        # Constructing the store is the owner's own action; a cross-owner read must
+        # go through ``read_for`` (which applies the sharing policy first and
+        # requires an explicit authenticated reader). Omitting the reader means
+        # "the owner", never "the main model": a private store is not opened by
+        # another identity merely because no reader was supplied.
+        self.reader = owner_for(reader or self.owner)
+        decision = decide(self.reader, self.owner)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+        if self.reader != self.owner:
+            raise LearningAccessError(
+                "A cross-owner CharacterLearningStore is read-only; use "
+                "CharacterLearningStore.read_for(...) to receive a snapshot."
+            )
+        self._writable = True
         # ``root`` overrides the *base* the isolation policy resolves from, which a
         # test uses to keep everything under a temp folder. The final path is still
         # the policy's own layout, so the isolation property is preserved.
-        self.root = Path(store_dir_for(self.owner, root))
+        if storage_registry is not None:
+            self.root = storage_registry.learning_dir(self.owner)
+        else:
+            self.root = Path(store_dir_for(self.owner, root))
+        if self.root.is_symlink():
+            raise OSError(f"Refusing a symlinked learning store folder: {self.root}")
+        if storage_registry is not None:
+            store_root = storage_registry.data_root
+        else:
+            store_root = Path(root) if root is not None else data_dir()
+        if store_root.is_symlink():
+            raise OSError(f"Refusing a symlinked character learning data root: {store_root}")
+        try:
+            relative = self.root.relative_to(store_root)
+        except ValueError as error:
+            raise OSError("The learning store folder escapes the data root.") from error
+        current = store_root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise OSError("The learning store path contains a symlink.")
+        try:
+            self.root.resolve(strict=False).relative_to(store_root.resolve(strict=False))
+        except ValueError as error:
+            raise OSError("The learning store folder escapes the data root.") from error
         self._audit = audit
+
+    @classmethod
+    def read_for(
+        cls,
+        owner: str,
+        *,
+        root: Path | None = None,
+        audit: LearningAudit | None = None,
+        storage_registry: Any | None = None,
+        reader: str = "",
+        authority: TrustedActor | None = None,
+    ) -> ReadOnlyCharacterLearningStore | CharacterLearningStore:
+        """Open ``owner``'s store as read by ``reader``.
+
+        The owner receives the writable store. A permitted cross-owner read
+        receives an immutable snapshot with no root, no record path, and no write
+        method. A denied read raises before any path is resolved.
+        """
+        from core.learning_isolation import (
+            LearningAccessError,
+            decide,
+            owner_for,
+        )
+
+        target = owner_for(owner)
+        assert_owner(target)
+        if not reader:
+            raise LearningAccessError(
+                "A cross-owner read requires an authenticated actor; "
+                "read_for() does not infer one from the requested owner."
+            )
+        actor = owner_for(reader)
+        decision = decide(actor, target)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+        if actor == target:
+            return cls(
+                target,
+                root=root,
+                audit=audit,
+                storage_registry=storage_registry,
+                reader=target,
+                authority=authority,
+            )
+        # A cross-owner read must not create a store or refresh its stats: that
+        # would be a write performed by a reader. Read the owner's files directly
+        # and return an immutable snapshot.
+        if storage_registry is not None:
+            store_root = Path(storage_registry.learning_dir(target))
+        else:
+            store_root = Path(store_dir_for(target, root))
+        return _read_only_snapshot(target, store_root)
 
     # ------------------------------------------------------------- locations
 
@@ -176,6 +277,22 @@ class CharacterLearningStore:
         """True when this store belongs to the project's own model."""
         return is_main_model(self.owner)
 
+    def _require_writable(self) -> None:
+        if not self._writable:
+            from core.learning_isolation import LearningAccessError
+
+            raise LearningAccessError(
+                f"{self.reader} may read {self.owner}'s records but may not write them."
+            )
+
+    @staticmethod
+    def _assert_managed_file(path: Path) -> None:
+        """Refuse a store file reachable through a symlink or hard link."""
+        if path.is_symlink():
+            raise OSError(f"Refusing a symlinked learning store file: {path}")
+        if path.is_file() and path.stat().st_nlink > 1:
+            raise OSError(f"Refusing a hard-linked learning store file: {path}")
+
     # --------------------------------------------------------------- writing
 
     def append(self, record: LearningRecord) -> LearningRecord:
@@ -186,6 +303,7 @@ class CharacterLearningStore:
         exactly the cross-character write the task forbids, and it is logged as a
         refusal.
         """
+        self._require_writable()
         if record.owner != self.owner:
             from core.learning_isolation import LearningAccessError
 
@@ -207,6 +325,7 @@ class CharacterLearningStore:
 
     def append_many(self, records: tuple[LearningRecord, ...]) -> int:
         """Append several records in one write. Returns how many were stored."""
+        self._require_writable()
         stored = 0
         payload = []
         for record in records:
@@ -249,6 +368,7 @@ class CharacterLearningStore:
         history of a conclusion survives. Returns the new record, or ``None`` when
         the id is unknown (an honest "nothing to revise" rather than a guess).
         """
+        self._require_writable()
         original = self.find(record_id)
         if original is None:
             return None
@@ -274,6 +394,8 @@ class CharacterLearningStore:
         itself only performs the reset. The reset is logged, and the stats file is
         rewritten so a statistics view is immediately honest.
         """
+        self._require_writable()
+        self._assert_managed_file(self.records_path)
         with best_effort("reset a learning store"):
             if self.records_path.exists():
                 self.records_path.unlink()
@@ -354,6 +476,7 @@ class CharacterLearningStore:
         stats write failed), the counts are recomputed by streaming the records --
         the slow path is the fallback, never the default.
         """
+        self._assert_managed_file(self.stats_path)
         if self.stats_path.is_file():
             with best_effort("read learning stats"):
                 data = json.loads(self.stats_path.read_text(encoding="utf-8"))
@@ -364,6 +487,7 @@ class CharacterLearningStore:
 
     def _iter(self) -> Iterator[LearningRecord]:
         """Stream the records, skipping and counting a corrupt line."""
+        self._assert_managed_file(self.records_path)
         if not self.records_path.is_file():
             return
         with best_effort("read a learning store"):
@@ -377,9 +501,17 @@ class CharacterLearningStore:
                     except json.JSONDecodeError:
                         continue
                     if isinstance(data, dict):
-                        yield LearningRecord.from_primitive(data)
+                        try:
+                            record = LearningRecord.from_primitive(data)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if record.owner != self.owner:
+                            continue
+                        yield record
 
     def _append_line(self, payload: dict[str, Any]) -> None:
+        self._require_writable()
+        self._assert_managed_file(self.records_path)
         line = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         with best_effort(f"append to {self.owner}'s learning store"):
             self.root.mkdir(parents=True, exist_ok=True)
@@ -409,14 +541,130 @@ class CharacterLearningStore:
         self._write_stats(self._compute_stats())
 
     def _write_stats(self, stats: LearningStats) -> None:
+        self._require_writable()
+        self._assert_managed_file(self.stats_path)
         with best_effort(f"write {self.owner}'s learning stats"):
+            from uuid import uuid4
+
             self.root.mkdir(parents=True, exist_ok=True)
-            temporary = self.stats_path.with_suffix(".tmp")
+            temporary = self.stats_path.with_name(
+                f".{self.stats_path.name}.{uuid4().hex}.tmp"
+            )
             temporary.write_text(
                 json.dumps(stats.to_primitive(), ensure_ascii=False, sort_keys=True),
                 encoding="utf-8",
             )
             temporary.replace(self.stats_path)
+
+
+def _read_only_snapshot(owner: str, root: Path) -> ReadOnlyCharacterLearningStore:
+    """Read an owner's files without creating or refreshing anything."""
+    try:
+        _reject_symlink_components(root, root=root.parent)
+    except ValueError as error:
+        raise OSError(f"Refusing a symlinked learning store folder: {root}") from error
+    records: list[LearningRecord] = []
+    records_path = root / RECORDS_FILENAME
+    if records_path.is_symlink() or (
+        records_path.is_file() and records_path.stat().st_nlink > 1
+    ):
+        raise OSError("Refusing a linked learning store records file.")
+    if records_path.is_file():
+        try:
+            for line in records_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    record = LearningRecord.from_primitive(json.loads(line))
+                except (ValueError, TypeError, KeyError):
+                    continue
+                if record.owner == owner:
+                    records.append(record)
+        except OSError:
+            records = []
+    stats = LearningStats(owner=owner, total=len(records))
+    stats_path = root / STATS_FILENAME
+    if stats_path.is_symlink() or (
+        stats_path.is_file() and stats_path.stat().st_nlink > 1
+    ):
+        raise OSError("Refusing a linked learning store stats file.")
+    if stats_path.is_file():
+        try:
+            stored = LearningStats.from_primitive(
+                owner, json.loads(stats_path.read_text(encoding="utf-8"))
+            )
+            if stored.total == len(records):
+                stats = stored
+        except (OSError, ValueError, TypeError):
+            pass
+    return ReadOnlyCharacterLearningStore(
+        owner, stats=stats, records=tuple(records)
+    )
+
+
+class ReadOnlyCharacterLearningStore:
+    """An immutable snapshot of a permitted cross-owner learning store.
+
+    It deliberately holds no ``root``, no ``records_path``, no audit object, and no
+    writable method. A caller that needs a later write must use the owner's own
+    authorized store, never this facade.
+    """
+
+    def __init__(
+        self,
+        owner: str,
+        *,
+        stats: LearningStats,
+        records: tuple[LearningRecord, ...],
+    ) -> None:
+        self.owner = owner
+        self._stats = stats
+        self._records = tuple(records)
+
+    def stats(self) -> LearningStats:
+        return self._stats
+
+    def recent(self, *, limit: int = DEFAULT_LIMIT) -> tuple[LearningRecord, ...]:
+        if limit <= 0:
+            return ()
+        return self._records[-limit:]
+
+    def all(self) -> tuple[LearningRecord, ...]:
+        return self._records
+
+    def find(self, record_id: str) -> LearningRecord | None:
+        wanted = record_id.strip()
+        if not wanted:
+            return None
+        found: LearningRecord | None = None
+        for record in self._records:
+            if record.record_id == wanted:
+                found = record
+        return found
+
+    def search(self, query: str, *, limit: int = 50) -> tuple[LearningRecord, ...]:
+        needle = query.strip().casefold()
+        if not needle or limit <= 0:
+            return ()
+        hits = [
+            record
+            for record in self._records
+            if needle
+            in " ".join(
+                (record.knowledge, record.answer, record.question, record.source_reference)
+            ).casefold()
+        ]
+        return tuple(hits[-limit:])
+
+    def trusted(self, *, limit: int = DEFAULT_LIMIT) -> tuple[LearningRecord, ...]:
+        return tuple(record for record in self.recent(limit=limit) if record.trusted)
+
+    def export(self) -> dict[str, Any]:
+        return {
+            "owner": self.owner,
+            "format": 1,
+            "records": [record.to_primitive() for record in self._records],
+        }
 
 
 def _new_id() -> str:
@@ -426,17 +674,30 @@ def _new_id() -> str:
 
 
 def main_model_store(
-    *, root: Path | None = None, audit: LearningAudit | None = None
+    *,
+    root: Path | None = None,
+    audit: LearningAudit | None = None,
+    reader: str | None = MAIN_MODEL_OWNER,
+    authority: TrustedActor | None = None,
 ) -> CharacterLearningStore:
     """The project model's own store (the one that learns from the characters)."""
-    return CharacterLearningStore(MAIN_MODEL_OWNER, root=root, audit=audit)
+    return CharacterLearningStore(
+        MAIN_MODEL_OWNER, root=root, audit=audit, reader=reader, authority=authority
+    )
 
 
 def character_store(
-    key: str, *, root: Path | None = None, audit: LearningAudit | None = None
+    key: str,
+    *,
+    root: Path | None = None,
+    audit: LearningAudit | None = None,
+    reader: str | None = None,
+    authority: TrustedActor | None = None,
 ) -> CharacterLearningStore:
     """One character's own store. Refuses an unknown key."""
-    return CharacterLearningStore(key, root=root, audit=audit)
+    return CharacterLearningStore(
+        key, root=root, audit=audit, reader=reader, authority=authority
+    )
 
 
 __all__ = [
@@ -445,6 +706,7 @@ __all__ = [
     "STATS_FILENAME",
     "CharacterLearningStore",
     "LearningStats",
+    "ReadOnlyCharacterLearningStore",
     "character_store",
     "main_model_store",
 ]

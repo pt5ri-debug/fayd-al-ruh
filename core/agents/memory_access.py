@@ -30,6 +30,7 @@ from core.learning_isolation import (
     is_owner,
     owner_for,
 )
+from core.trusted_identity import TrustedActor, require_private_authority
 
 
 @dataclass(frozen=True)
@@ -56,11 +57,19 @@ class PersonalityMemoryAccess:
     a temp folder; the layout beneath it is the isolation policy's own.
     """
 
-    def __init__(self, reader: str, *, data_root: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        reader: str,
+        *,
+        data_root: str | Path | None = None,
+        authority: TrustedActor | None = None,
+    ) -> None:
         resolved = owner_for(reader)
         if not is_owner(resolved):
             raise LearningAccessError(f"{reader!r} is not a known memory reader.")
+        require_private_authority(resolved, authority, operation="opening memory access")
         self.reader = resolved
+        self._authority = authority
         self._data_root = Path(data_root) if data_root is not None else None
         self._memory_registry: Any | None = None
 
@@ -98,9 +107,15 @@ class PersonalityMemoryAccess:
         return self._registry().owner_memory(self.reader, reader=self.reader)
 
     def memory_for(self, owner: str) -> Any:
-        """``owner``'s long-term memory **as read by this reader**, or refuse."""
+        """``owner``'s long-term memory **as read by this reader**, or refuse.
+
+        A cross-owner read returns the registry's :class:`ReadOnlyMemory` facade,
+        so the permission to read a shareable character's memory can never be
+        used to add, correct, archive, verify, or otherwise write it. The
+        owner's own read keeps the full writable store.
+        """
         self.assert_can_read(owner)
-        return self._registry().owner_memory(owner_for(owner), reader=self.reader)
+        return self._registry().read_memory(self.reader, owner_for(owner))
 
     # -------------------------------------------------------- learning store
 
@@ -108,26 +123,41 @@ class PersonalityMemoryAccess:
         """This reader's own durable learning record (facts + exchanges)."""
         from core.character_learning import CharacterLearning
 
-        return CharacterLearning(self.reader, root=self._root())
+        return CharacterLearning(
+            self.reader,
+            root=self._root(),
+            reader=self.reader,
+            authority=self._authority,
+        )
 
     def own_records(self) -> Any:
         """This reader's own append-only learning store (provenance-carrying)."""
         from core.character_learning_store import CharacterLearningStore
 
-        return CharacterLearningStore(self.reader, root=self._root())
+        return CharacterLearningStore(
+            self.reader,
+            root=self._root(),
+            reader=self.reader,
+            authority=self._authority,
+        )
 
     def learning_for(self, owner: str) -> Any:
         """``owner``'s learning record **as read by this reader**, or refuse.
 
-        A cross-owner read is checked first; the record is then opened read-only
-        (``CharacterLearning`` only ever reads until asked to write, and this
-        layer exposes no write here), so reading a shareable character's learning
-        never mutates it.
+        A cross-owner read returns :class:`ReadOnlyCharacterLearning`, which has
+        only the read surface and no ``record`` attribute or mutating method, so
+        reading a shareable character's learning never mutates it. The owner's
+        own record keeps the full writable object.
         """
         self.assert_can_read(owner)
         from core.character_learning import CharacterLearning
 
-        return CharacterLearning(owner_for(owner), root=self._root())
+        return CharacterLearning.read_for(
+            owner_for(owner),
+            root=self._root(),
+            reader=self.reader,
+            authority=self._authority,
+        )
 
     # --------------------------------------------------------------- helpers
 
@@ -138,7 +168,9 @@ class PersonalityMemoryAccess:
         if self._memory_registry is None:
             from core.memory_management import PersonalityMemoryRegistry
 
-            self._memory_registry = PersonalityMemoryRegistry(data_root=self._data_root)
+            self._memory_registry = PersonalityMemoryRegistry(
+                data_root=self._data_root, authority=self._authority
+            )
         return self._memory_registry
 
     def describe(self) -> str:
@@ -146,9 +178,14 @@ class PersonalityMemoryAccess:
         return f"{self.reader} may read memory of: {readable}"
 
 
-def memory_access(reader: str, *, data_root: str | Path | None = None) -> PersonalityMemoryAccess:
+def memory_access(
+    reader: str,
+    *,
+    data_root: str | Path | None = None,
+    authority: TrustedActor | None = None,
+) -> PersonalityMemoryAccess:
     """The memory access layer for ``reader`` (a convenience constructor)."""
-    return PersonalityMemoryAccess(reader, data_root=data_root)
+    return PersonalityMemoryAccess(reader, data_root=data_root, authority=authority)
 
 
 __all__ = [

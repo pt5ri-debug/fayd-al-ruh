@@ -23,10 +23,11 @@ is the only thing that clears, and it is named as a destructive act.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from core.learning_isolation import (
@@ -36,15 +37,17 @@ from core.learning_isolation import (
     is_owner,
     owner_for,
 )
-from core.long_term_memory import LongTermMemory
+from core.long_term_memory import LongTermMemory, MemoryStatus
 from core.memory_db import BackupReport, MemoryLoadReport
 from core.memory_record import (
+    DURABLE_KINDS,
     MemoryKind,
     MemoryRecord,
     now_utc,
 )
 from core.memory_retrieval import DEFAULT_LIMIT, MemoryRetriever, RetrievalReport
-from core.paths import memory_root_dir
+from core.storage_registry import StorageRegistry
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: The file name the durable memory database uses inside an owner's folder.
 MEMORY_DB_NAME = "memory.sqlite3"
@@ -333,61 +336,147 @@ class MemoryManager:
 
 
 class ReadOnlyMemory:
-    """A read-only facade over one owner's :class:`LongTermMemory`.
+    """An immutable snapshot of one owner's :class:`LongTermMemory`.
 
     A cross-owner read (the main model reading a shareable character) must never
-    become a write, so this exposes the read surface and makes the retriever's
-    access-count bump a no-op. It deliberately has no ``capture``, ``correct``,
-    ``archive``, ``verify``, or writable ``database``.
+    become a write. This facade deliberately holds **no** writable memory or
+    database object: it snapshots the records and the lexical term index at
+    construction and serves every read from that snapshot. There is therefore no
+    ``_memory`` or ``database._database`` to reach, even by ordinary attribute
+    access. ``touch`` remains a no-op.
+
+    The trade-off is that a snapshot is not live: a caller that needs to see a
+    later write must ask the registry for a fresh read facade. That is the
+    correct direction for a cross-owner reader and is documented here rather than
+    hidden.
     """
 
     def __init__(self, memory: LongTermMemory) -> None:
-        self._memory = memory
+        self._owner = memory.owner
+        records = tuple(memory.all_records(include_archived=True))
+        self._records = MappingProxyType({record.record_id: record for record in records})
+        terms: dict[str, set[str]] = {}
+        for record in records:
+            for term in record.terms:
+                terms.setdefault(term, set()).add(record.record_id)
+        self._terms = MappingProxyType(
+            {term: tuple(sorted(ids)) for term, ids in terms.items()}
+        )
+        self._status = memory.status()
 
     @property
     def owner(self) -> str:
-        return self._memory.owner
+        return self._owner
 
     @property
     def database(self) -> _ReadOnlyDatabase:
-        return _ReadOnlyDatabase(self._memory.database)
+        return _ReadOnlyDatabase(self._records, self._terms)
 
-    def get(self, record_id: str):
-        return self._memory.get(record_id)
+    def get(self, record_id: str) -> MemoryRecord | None:
+        return self._records.get(record_id)
 
-    def page(self, **kwargs: Any):
-        return self._memory.page(**kwargs)
+    def _selected(
+        self,
+        *,
+        kind: MemoryKind | str | None = None,
+        include_archived: bool = False,
+        verification: str | None = None,
+        source: str | None = None,
+        created_between: tuple[datetime | None, datetime | None] | None = None,
+        valid_at: datetime | None = None,
+        newest_first: bool = True,
+    ) -> list[MemoryRecord]:
+        kind_value = kind.value if isinstance(kind, MemoryKind) else (
+            str(kind) if kind is not None else None
+        )
+        start, end = created_between if created_between is not None else (None, None)
+        selected = []
+        for record in self._records.values():
+            if kind_value is not None and record.kind.value != kind_value:
+                continue
+            if not include_archived and record.archived:
+                continue
+            if verification is not None and record.verification != verification:
+                continue
+            if source is not None and record.source != source:
+                continue
+            if start is not None and record.created_at < start:
+                continue
+            if end is not None and record.created_at > end:
+                continue
+            if valid_at is not None and not record.is_valid_at(valid_at):
+                continue
+            selected.append(record)
+        selected.sort(key=lambda record: (record.created_at, record.record_id), reverse=newest_first)
+        return selected
 
-    def all_records(self, **kwargs: Any):
-        return self._memory.all_records(**kwargs)
+    def page(self, **kwargs: Any) -> tuple[list[MemoryRecord], MemoryLoadReport]:
+        limit = int(kwargs.pop("limit", 50))
+        offset = int(kwargs.pop("offset", 0))
+        if limit < 1:
+            raise ValueError("A memory page must have a positive limit.")
+        if offset < 0:
+            raise ValueError("A memory page offset cannot be negative.")
+        selected = self._selected(**kwargs)
+        page = selected[offset : offset + limit]
+        return page, MemoryLoadReport(loaded=len(page))
+
+    def all_records(self, **kwargs: Any) -> tuple[MemoryRecord, ...]:
+        return tuple(self._selected(**kwargs))
 
     def count(self, **kwargs: Any) -> int:
-        return self._memory.count(**kwargs)
+        kwargs.setdefault("include_archived", True)
+        return len(self._selected(**kwargs))
 
-    def counts_by_kind(self, **kwargs: Any) -> dict[str, int]:
-        return self._memory.counts_by_kind(**kwargs)
+    def counts_by_kind(self, *, include_archived: bool = True) -> dict[str, int]:
+        counts = {kind.value: 0 for kind in DURABLE_KINDS}
+        for record in self._selected(include_archived=include_archived):
+            counts[record.kind.value] = counts.get(record.kind.value, 0) + 1
+        return counts
 
-    def duplicates(self, **kwargs: Any):
-        return self._memory.duplicates(**kwargs)
+    def duplicates(self, *, kind: MemoryKind | str | None = None) -> list[tuple[str, ...]]:
+        kind_value = kind.value if isinstance(kind, MemoryKind) else (
+            str(kind) if kind is not None else None
+        )
+        buckets: dict[str, list[str]] = {}
+        for record in self._records.values():
+            if kind_value is not None and record.kind.value != kind_value:
+                continue
+            signature = " ".join(sorted(record.terms))
+            buckets.setdefault(signature, []).append(record.record_id)
+        return [tuple(sorted(ids)) for ids in buckets.values() if len(ids) > 1]
 
-    def status(self):
-        return self._memory.status()
+    def status(self) -> MemoryStatus:
+        return self._status
 
     def touch(self, record_ids: Sequence[str], **kwargs: Any) -> int:
         return 0
 
 
 class _ReadOnlyDatabase:
-    """The read-only database methods the retriever needs; ``touch`` does nothing."""
+    """An immutable snapshot of the read methods the retriever needs.
 
-    def __init__(self, database: Any) -> None:
-        self._database = database
+    It deliberately has no underlying ``MemoryDatabase``; ``touch`` is a no-op
+    and every lookup is served from the snapshot built by :class:`ReadOnlyMemory`.
+    """
+
+    def __init__(
+        self,
+        records: Mapping[str, MemoryRecord],
+        terms: Mapping[str, tuple[str, ...]],
+    ) -> None:
+        self._records = records
+        self._terms = terms
 
     def search_terms(self, terms: Sequence[str], *, limit: int = 50) -> list[str]:
-        return self._database.search_terms(terms, limit=limit)
+        hits: dict[str, int] = {}
+        for term in {term for term in terms if term}:
+            for record_id in self._terms.get(term, ()):
+                hits[record_id] = hits.get(record_id, 0) + 1
+        return sorted(hits, key=lambda record_id: (-hits[record_id], record_id))[:limit]
 
-    def get(self, record_id: str):
-        return self._database.get(record_id)
+    def get(self, record_id: str) -> MemoryRecord | None:
+        return self._records.get(record_id)
 
     def touch(self, record_ids: Sequence[str], **kwargs: Any) -> int:
         return 0
@@ -409,63 +498,86 @@ class PersonalityMemoryRegistry:
     shared graph. Reading shared knowledge never transfers a private experience.
     """
 
-    def __init__(self, *, data_root: str | Path | None = None) -> None:
-        self._data_root = Path(data_root) if data_root is not None else None
+    def __init__(
+        self,
+        *,
+        data_root: str | Path | None = None,
+        storage_registry: StorageRegistry | None = None,
+        authority: TrustedActor | None = None,
+    ) -> None:
+        self._storage = storage_registry or StorageRegistry(data_root=data_root)
+        self._data_root = self._storage.data_root if data_root is not None else None
+        self._authority = authority
         self._stores: dict[str, LongTermMemory] = {}
+
+    @property
+    def storage_registry(self) -> StorageRegistry:
+        """The one path policy this registry delegates to."""
+        return self._storage
 
     def _db_path(self, owner: str) -> Path:
         """The database path for ``owner`` -- its own isolated folder.
 
-        ``data/memory/<owner>/memory.sqlite3`` (or ``<data_root>/memory/...`` for a
-        test), so one owner's database can never be opened as another's. The owner
-        name determines the folder; a caller never supplies a path.
+        The path is resolved by :class:`core.storage_registry.StorageRegistry`, so
+        one owner's database can never be opened as another's. The owner name
+        determines the folder; a caller never supplies a path.
         """
         resolved = owner_for(owner)
         assert_owner(resolved)
-        base = memory_root_dir() if self._data_root is None else (self._data_root / "memory")
-        return base / resolved / MEMORY_DB_NAME
+        return self._storage.memory_path(resolved)
 
     def db_path(self, owner: str) -> Path:
         """Public path resolution for the unified registry (F-07)."""
         return self._db_path(owner)
 
-    def _owner_memory(self, owner: str) -> LongTermMemory:
+    def _owner_memory(
+        self, owner: str, *, authority: TrustedActor | None = None
+    ) -> LongTermMemory:
         """Open (or reuse) one owner's store -- the internal, already-checked path."""
         resolved = owner_for(owner)
         if not is_owner(resolved):
             raise LearningAccessError(f"{owner!r} is not a known memory owner.")
+        trusted = authority or self._authority
+        require_private_authority(resolved, trusted, operation="opening memory")
         if resolved not in self._stores:
-            self._stores[resolved] = LongTermMemory(resolved, self._db_path(resolved))
+            self._stores[resolved] = LongTermMemory(
+                resolved,
+                self._db_path(resolved),
+                storage_registry=self._storage,
+                authority=trusted,
+            )
         return self._stores[resolved]
 
-    def owner_memory(self, owner: str, *, reader: str) -> LongTermMemory:
+    def owner_memory(self, owner: str, *, reader: str) -> LongTermMemory | ReadOnlyMemory:
         """``owner``'s memory **as read by** ``reader`` -- refused by the policy.
 
         The reader is explicit and required, so no caller can reach another
-        owner's store by simply naming it (F-03). An owner's own read passes;
-        the main model may read a shareable character; Natasha's memory is
-        refused to everyone but Natasha.
+        owner's store by simply naming it (F-03). An owner's own read passes and
+        returns the writable store; a permitted cross-owner read returns an
+        immutable :class:`ReadOnlyMemory` snapshot. There is no public registry
+        method that hands a cross-owner reader a writable ``LongTermMemory``.
         """
         resolved = owner_for(owner)
         reader_owner = owner_for(reader)
         assert_owner(resolved)
         assert_owner(reader_owner)
+        require_private_authority(
+            resolved, self._authority, operation="reading memory"
+        )
         decision = decide(reader_owner, resolved)
         if not decision.allowed:
             raise LearningAccessError(decision.reason)
-        return self._owner_memory(resolved)
+        memory = self._owner_memory(resolved, authority=self._authority)
+        return memory if reader_owner == resolved else ReadOnlyMemory(memory)
 
     def read_memory(self, reader: str, owner: str) -> LongTermMemory | ReadOnlyMemory:
         """``owner``'s memory **as read by** ``reader`` -- refused if not permitted.
 
-        The policy is consulted *first*, so a refused read never even resolves a
-        path. Natasha's memory cannot be read by anyone but Natasha. A
-        cross-owner read returns a :class:`ReadOnlyMemory`, so a permitted reader
-        cannot use the read path to write another owner's store (F-03).
+        This is a named alias for :meth:`owner_memory`; both now enforce the
+        same rule, so there is no second public path that returns a writable
+        cross-owner store.
         """
-        memory = self.owner_memory(owner, reader=reader)
-        reader_owner = owner_for(reader)
-        return memory if reader_owner == owner_for(owner) else ReadOnlyMemory(memory)
+        return self.owner_memory(owner, reader=reader)
 
     def can_read(self, reader: str, owner: str) -> bool:
         """Whether ``reader`` may read ``owner``'s memory (a pure policy check)."""
@@ -497,7 +609,7 @@ class PersonalityMemoryRegistry:
         decision = decide(reader_owner, resolved)
         if not decision.allowed:
             raise LearningAccessError(decision.reason)
-        return MemoryManager(self._owner_memory(resolved))
+        return MemoryManager(self._owner_memory(resolved, authority=self._authority))
 
     def close(self) -> None:
         """Drop the cached stores (the databases hold no open connection)."""

@@ -31,6 +31,8 @@ from core.learning_records import (
     STATUS_REJECTED,
     STATUS_VERIFIED,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 #: The seven characters, and the project's own model.
 CHARACTERS = ("jarvis", "ultron", "vision", "banner", "natasha", "hakeem", "cloud")
@@ -47,7 +49,11 @@ def data_root(tmp_path, monkeypatch):
 
 
 def _store(owner: str, root: Path) -> CharacterLearningStore:
-    return CharacterLearningStore(owner, root=root)
+    return CharacterLearningStore(
+        owner,
+        root=root,
+        authority=issue_trusted_actor(owner, source="test-character-system", issuer=trusted_test_issuer()),
+    )
 
 
 def _learn(owner: str, root: Path, text: str, *, source: str = SOURCE_LANGUAGE_MODEL) -> None:

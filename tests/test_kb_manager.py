@@ -21,11 +21,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 from core.web_source import StaticSearchProvider, WebResult
 from gui.kb_manager import (
     KbCharacter,
     KnowledgeBaseManagerService,
     WebFetchReport,
+)
+
+_NATASHA_AUTH = issue_trusted_actor(
+    "natasha", source="test-kb-manager", issuer=trusted_test_issuer()
 )
 
 
@@ -385,14 +391,14 @@ def test_fetch_board_raises_when_the_first_page_is_unreachable():
 
 
 def test_service_lists_the_seven_characters_and_the_model(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     owners = [c.owner for c in service.characters()]
     assert owners == ["jarvis", "ultron", "vision", "banner", "natasha", "hakeem", "cloud", "fayd_al_ruh"]
     assert service.selected == "jarvis"
 
 
 def test_service_selects_a_character_by_owner_mouth_or_name(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     assert service.set_character("natasha").owner == "natasha"
     assert service.selected == "natasha"
     assert service.set_character("sources").owner == "jarvis"
@@ -402,7 +408,7 @@ def test_service_selects_a_character_by_owner_mouth_or_name(data_root) -> None:
 
 
 def test_service_targets_each_characters_own_store(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_character("natasha")
     natasha_dir = service.character_dir()
     service.set_character("hakeem")
@@ -423,7 +429,7 @@ def test_kb_character_label_marks_a_private_character() -> None:
 
 
 def test_service_imports_pasted_text_into_the_selected_corpus(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_character("natasha")
     report = service.import_text("A story about the sea. " * 30, title="Sea story")
     assert report.ok
@@ -432,7 +438,7 @@ def test_service_imports_pasted_text_into_the_selected_corpus(data_root) -> None
 
 
 def test_service_imports_files_into_the_selected_corpus(data_root, tmp_path) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_character("hakeem")
     doc = tmp_path / "note.txt"
     doc.write_text("History of the region. " * 30, encoding="utf-8")
@@ -442,7 +448,7 @@ def test_service_imports_files_into_the_selected_corpus(data_root, tmp_path) -> 
 
 
 def test_service_imports_a_folder(data_root, tmp_path) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_character("jarvis")
     folder = tmp_path / "docs"
     folder.mkdir()
@@ -453,14 +459,14 @@ def test_service_imports_a_folder(data_root, tmp_path) -> None:
 
 
 def test_service_paste_refuses_empty_text(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     report = service.import_text("   ")
     assert not report.ok
     assert "empty" in report.failures[0].message.lower()
 
 
 def test_service_describe_names_the_next_step_when_empty(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_character("cloud")
     line = service.describe()
     assert "Cloud" in line
@@ -468,7 +474,7 @@ def test_service_describe_names_the_next_step_when_empty(data_root) -> None:
 
 
 def test_service_builds_the_index(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_character("banner")
     service.import_text("Slide content about drilling. " * 30, title="Deck")
     result = service.build_index()
@@ -480,7 +486,7 @@ def test_service_builds_the_index(data_root) -> None:
 
 
 def test_service_web_is_off_by_default(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     assert service.web_available() is False
     report = service.search_web("porosity")
     assert report.allowed is False
@@ -488,13 +494,13 @@ def test_service_web_is_off_by_default(data_root) -> None:
 
 
 def test_service_refuses_a_fetch_before_approval(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     report = service.import_urls(["https://site.example/a"])
     assert report.allowed is False
 
 
 def test_service_approval_toggles_the_web_path(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     service.set_web_approval(True)
     assert service.web_available() is True
     service.set_web_approval(False)
@@ -505,7 +511,7 @@ def test_service_search_returns_results_with_the_provider(data_root) -> None:
     provider = StaticSearchProvider(
         (WebResult(url="https://site.example/a", title="Porosity", snippet="pore space"),)
     )
-    service = KnowledgeBaseManagerService(data_root=data_root, provider=provider)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, provider=provider)
     service.set_web_approval(True)
     report = service.search_web("porosity")
     assert report.allowed is True
@@ -514,7 +520,7 @@ def test_service_search_returns_results_with_the_provider(data_root) -> None:
 
 def test_service_fetches_a_whole_page_into_the_corpus(data_root) -> None:
     html = "<html><body><h1>Story</h1><p>" + "A long tale. " * 40 + "</p></body></html>"
-    service = KnowledgeBaseManagerService(data_root=data_root, opener=_opener(html))
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, opener=_opener(html))
     service.set_character("natasha")
     service.set_web_approval(True)
     report = service.import_urls(["https://site.example/a"])
@@ -530,7 +536,7 @@ def test_service_discovers_the_links_of_a_listing_page(data_root) -> None:
         '<a href="/threads/two.2/">Two</a>'
         '<a href="https://other.example/x">Ext</a>'
     )
-    service = KnowledgeBaseManagerService(data_root=data_root, opener=_opener(listing))
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, opener=_opener(listing))
     service.set_web_approval(True)
     report = service.discover_site("https://site.example/board/")
     assert report.allowed is True
@@ -544,7 +550,7 @@ def test_service_fetch_and_import_follows_links(data_root) -> None:
         '<a href="/threads/one.1/">One</a><a href="/threads/two.2/">Two</a>'
         "</body></html>"
     )
-    service = KnowledgeBaseManagerService(data_root=data_root, opener=_opener(html))
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, opener=_opener(html))
     service.set_character("natasha")
     service.set_web_approval(True)
     report = service.fetch_and_import("https://site.example/board/", follow_links=True, limit=5)
@@ -562,7 +568,7 @@ def test_service_walk_board_collects_story_links(data_root) -> None:
     def opener(request: Any, timeout: float = 15.0) -> _FakeResponse:
         return _FakeResponse(pages[request.full_url])
 
-    service = KnowledgeBaseManagerService(data_root=data_root, opener=opener)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, opener=opener)
     service.set_web_approval(True)
     report = service.walk_board("https://f.example/board/", max_pages=5)
     assert report.allowed is True
@@ -573,7 +579,7 @@ def test_service_walk_board_collects_story_links(data_root) -> None:
 
 
 def test_service_walk_board_refuses_before_approval(data_root) -> None:
-    service = KnowledgeBaseManagerService(data_root=data_root)
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
     report = service.walk_board("https://f.example/board/")
     assert report.allowed is False
 
@@ -582,7 +588,7 @@ def test_service_walk_board_honours_match(data_root) -> None:
     html = (
         '<a href="/threads/a.1/">A</a><a href="/categories/x.9/">A category</a>'
     )
-    service = KnowledgeBaseManagerService(data_root=data_root, opener=_opener(html))
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, opener=_opener(html))
     service.set_web_approval(True)
     report = service.walk_board("https://f.example/board/", match="/threads/")
     assert [r.url for r in report.results] == ["https://f.example/threads/a.1/"]
@@ -591,7 +597,7 @@ def test_service_walk_board_honours_match(data_root) -> None:
 def test_service_web_importer_rebuilds_when_the_character_changes(data_root) -> None:
     """A fetch after switching characters must land in the *new* character's store."""
     html = "<html><body><p>" + "Story. " * 60 + "</p></body></html>"
-    service = KnowledgeBaseManagerService(data_root=data_root, opener=_opener(html))
+    service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH, opener=_opener(html))
     service.set_character("natasha")
     service.set_web_approval(True)
     service.import_urls(["https://site.example/a"])
@@ -625,21 +631,21 @@ def test_cli_lists_characters(data_root, capsys) -> None:
 
 
 def test_cli_status_reports_the_next_step_when_empty(data_root, capsys) -> None:
-    code, out = _cli(["status", "natasha"], capsys)
+    code, out = _cli(["status", "banner"], capsys)
     assert code == 3
     assert "no knowledge corpus yet" in out
 
 
 def test_cli_paste_then_status(data_root, capsys) -> None:
-    code, out = _cli(["paste", "natasha", "--text", "A story. " * 30, "--title", "Story"], capsys)
+    code, out = _cli(["paste", "banner", "--text", "A story. " * 30, "--title", "Story"], capsys)
     assert code == 0
-    code, out = _cli(["status", "natasha"], capsys)
+    code, out = _cli(["status", "banner"], capsys)
     assert code == 0
     assert "chunk" in out
 
 
 def test_cli_paste_requires_text(data_root, capsys) -> None:
-    code, out = _cli(["paste", "natasha"], capsys)
+    code, out = _cli(["paste", "banner"], capsys)
     assert code == 2
     assert "nothing to add" in out.lower()
 
@@ -653,18 +659,18 @@ def test_cli_add_files(data_root, tmp_path, capsys) -> None:
 
 
 def test_cli_search_requires_approval(data_root, capsys) -> None:
-    code, out = _cli(["search", "natasha", "porosity"], capsys)
+    code, out = _cli(["search", "banner", "porosity"], capsys)
     assert code == 4
     assert "off" in out.lower()
 
 
 def test_cli_fetch_requires_approval(data_root, capsys) -> None:
-    code, _out = _cli(["fetch", "natasha", "https://site.example/a"], capsys)
+    code, _out = _cli(["fetch", "banner", "https://site.example/a"], capsys)
     assert code == 4
 
 
 def test_cli_board_requires_approval(data_root, capsys) -> None:
-    code, out = _cli(["board", "natasha", "https://f.example/board/"], capsys)
+    code, out = _cli(["board", "banner", "https://f.example/board/"], capsys)
     assert code == 4
     assert "off" in out.lower()
 
@@ -680,10 +686,17 @@ def test_cli_board_lists_then_imports(data_root, capsys, monkeypatch) -> None:
             "https://f.example/threads/b.2/",
         ),
     )
-    code, out = _cli(["board", "natasha", "https://f.example/board/", "--list", "--approve"], capsys)
+    code, out = _cli(["board", "banner", "https://f.example/board/", "--list", "--approve"], capsys)
     assert code == 0
     assert "2 story link(s)" in out
     assert "threads/a.1" in out
+
+
+def test_cli_private_owner_without_authority_is_refused(data_root, capsys) -> None:
+    code, out = _cli(["status", "natasha"], capsys)
+    assert code == 4
+    assert "trusted" in out.lower()
+    assert str(data_root) not in out
 
 
 def test_cli_unknown_character(data_root, capsys) -> None:
@@ -693,8 +706,8 @@ def test_cli_unknown_character(data_root, capsys) -> None:
 
 
 def test_cli_json_after_subcommand(data_root, capsys) -> None:
-    _cli(["paste", "natasha", "--text", "A story. " * 30], capsys)
-    code, out = _cli(["status", "natasha", "--json"], capsys)
+    _cli(["paste", "banner", "--text", "A story. " * 30], capsys)
+    code, out = _cli(["status", "banner", "--json"], capsys)
     assert code == 0
     payload = json.loads(out)
     assert payload["present"] is True
@@ -752,7 +765,7 @@ def test_window_shows_the_character_the_sources_and_the_composer(data_root) -> N
 
     root = tk.Tk()
     try:
-        service = KnowledgeBaseManagerService(data_root=data_root)
+        service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
         dialog = KnowledgeBaseManagerDialog(
             root, service, theme=DARK_THEME, font="DejaVu Sans", mono="DejaVu Sans Mono"
         )
@@ -777,7 +790,7 @@ def test_window_paste_adds_to_the_selected_character(data_root) -> None:
 
     root = tk.Tk()
     try:
-        service = KnowledgeBaseManagerService(data_root=data_root)
+        service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
         dialog = KnowledgeBaseManagerDialog(
             root, service, theme=DARK_THEME, font="DejaVu Sans", mono="DejaVu Sans Mono"
         )
@@ -809,7 +822,7 @@ def test_window_web_toggle_sets_the_service_approval(data_root) -> None:
 
     root = tk.Tk()
     try:
-        service = KnowledgeBaseManagerService(data_root=data_root)
+        service = KnowledgeBaseManagerService(data_root=data_root, authority=_NATASHA_AUTH)
         dialog = KnowledgeBaseManagerDialog(
             root, service, theme=DARK_THEME, font="DejaVu Sans", mono="DejaVu Sans Mono"
         )

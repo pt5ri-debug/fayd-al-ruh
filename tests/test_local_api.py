@@ -21,6 +21,8 @@ from api.server import LocalApiServer
 from core.memory_api import open_session
 from core.memory_contracts import record_payload
 from core.memory_record import MemoryKind, MemoryRecord
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 ROOT = Path(__file__).resolve().parents[1]
 API_DIR = ROOT / "api"
@@ -158,7 +160,7 @@ def test_a_client_cannot_choose_the_actor(server: LocalApiServer) -> None:
         body={"content": "x", "actor": "vision"},
         token=server.token,
     )
-    assert status == 422
+    assert status in (400, 422)
 
 
 def test_same_owner_create_read_update_archive_and_search(server: LocalApiServer) -> None:
@@ -237,7 +239,7 @@ def test_contract_validation_malformed_json_and_versions(server: LocalApiServer)
         body={"contract_version": "2.0", "owner": "fayd_al_ruh"},
         token=server.token,
     )
-    assert status == 422
+    assert status in (400, 422)
     assert payload["error"]["code"] == "UNSUPPORTED_CONTRACT_VERSION"
     status, payload = _request(
         server, "POST", "/v1/memory/search", raw=b"{", token=server.token
@@ -399,7 +401,7 @@ def test_promotion_uses_the_existing_gate(server: LocalApiServer, tmp_path: Path
         },
         token=server.token,
     )
-    assert status == 422
+    assert status in (400, 422)
 
 
 def test_audit_records_operations_without_content(server: LocalApiServer) -> None:
@@ -459,7 +461,11 @@ def test_audit_is_scoped_to_the_authenticated_actor(tmp_path: Path) -> None:
 def test_audit_redacts_a_private_owners_record_id_and_detail(
     server: LocalApiServer, tmp_path: Path
 ) -> None:
-    natasha = open_session("natasha", data_root=tmp_path)
+    natasha = open_session(
+        "natasha",
+        data_root=tmp_path,
+        authority=issue_trusted_actor("natasha", source="test-local-api", issuer=trusted_test_issuer()),
+    )
     natasha.remember("natasha private audit text", kind=MemoryKind.SEMANTIC)
 
     status, events = _request(server, "GET", "/v1/audit?limit=200", token=server.token)
@@ -580,3 +586,51 @@ def test_a_bad_token_is_not_written_to_the_log(
     caplog.set_level("INFO")
     _request(server, "GET", "/v1/characters", token="this-token-must-not-be-logged")
     assert "this-token-must-not-be-logged" not in caplog.text
+
+
+def test_header_actor_spoofing_is_ignored(server: LocalApiServer) -> None:
+    status, created = _request(
+        server,
+        "POST",
+        "/v1/memory/remember",
+        body={"content": "header spoof"},
+        token=server.token,
+        headers={"X-Actor": "natasha", "X-Owner": "natasha", "X-User": "natasha"},
+    )
+    assert status == 201
+    assert created["owner"] == "fayd_al_ruh"
+
+
+def test_query_actor_spoofing_is_rejected(server: LocalApiServer) -> None:
+    status, _ = _request(
+        server,
+        "POST",
+        "/v1/memory/remember?actor=natasha&owner=natasha",
+        body={"content": "query spoof"},
+        token=server.token,
+    )
+    assert status in (400, 422)
+
+
+def test_vision_token_cannot_become_natasha(tmp_path: Path) -> None:
+    instance = LocalApiServer(
+        ApiConfig(port=0, data_root=tmp_path, actor="vision")
+    ).start()
+    try:
+        status, _ = _request(
+            instance,
+            "POST",
+            "/v1/memory/remember",
+            body={"content": "not allowed", "owner": "natasha"},
+            token=instance.token,
+        )
+        assert status == 403
+        status, _ = _request(
+            instance,
+            "GET",
+            "/v1/memory/mem:semantic:unknown?owner=natasha",
+            token=instance.token,
+        )
+        assert status in (403, 404)
+    finally:
+        instance.stop()

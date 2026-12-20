@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from core.paths import workplace_db_path
+from core.storage_registry import StorageRegistry
 from core.workplace.assistant import DEFAULT_CLEARANCE, CorpusReport, WorkplaceAssistant
 from core.workplace.database import WorkplaceDatabase
 from core.workplace.documents import (
@@ -334,12 +334,16 @@ class WorkplaceService:
         root: Path | None = None,
         db_path: Path | None = None,
         auto_seed: bool = True,
+        storage_registry: StorageRegistry | None = None,
     ) -> None:
         # ``root`` is the data root the caller uses (``data_dir()`` by default);
         # ``db_path`` overrides the file itself, which is what a test injects.
         self.root = root
+        self._storage = storage_registry or StorageRegistry()
         self._db_path = Path(db_path) if db_path is not None else (
-            Path(root) / "workplace" / "workplace.db" if root is not None else workplace_db_path()
+            Path(root) / "workplace" / "workplace.db"
+            if root is not None
+            else self._storage.root("workplace") / "workplace.db"
         )
         self._db: WorkplaceDatabase | None = None
         self._repo: WorkplaceRepository | None = None

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -60,38 +60,28 @@ from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import PromotionOutcome, promote_memory_records
 from core.memory_record import MemoryKind, MemoryRecord
 from core.memory_retrieval import MemoryRetriever, RetrievalReport
+from core.storage_registry import (
+    LEGACY_OWNERS as REGISTRY_LEGACY_OWNERS,
+)
+from core.storage_registry import (
+    LEGACY_TITLES as REGISTRY_LEGACY_TITLES,
+)
+from core.storage_registry import (
+    StoragePathError,
+    StorageRegistry,
+)
+from core.trusted_identity import (
+    TrustedActor,
+    require_private_authority,
+    revoke_trusted_actor,
+)
 
-#: The three legacy SQLite databases, and the owner each belongs to. Natasha's
-#: companion database and Hakeem's database are private to their character; the
-#: Romance Studio database is the main model's own application store.
-LEGACY_OWNERS: dict[str, str] = {
-    "companion": "natasha",
-    "hakeem": "hakeem",
-    "romance": MAIN_MODEL_OWNER,
-}
-
-LEGACY_TITLES: dict[str, str] = {
-    "companion": "Natasha's companion database",
-    "hakeem": "Hakeem's scholar database",
-    "romance": "Romance & Companion Studio database",
-}
-
-
-def _legacy_default_path(name: str) -> Path:
-    """Resolve a legacy database path through the project's own config."""
-    if name == "companion":
-        from companion.config import default_db_path
-
-        return default_db_path()
-    if name == "hakeem":
-        from hakeem.config import default_db_path
-
-        return default_db_path()
-    if name == "romance":
-        from core.paths import romance_db_path
-
-        return romance_db_path()
-    raise KeyError(f"Unknown legacy memory store {name!r}.")
+#: The three legacy SQLite databases, and the owner each belongs to. The mapping
+#: lives in the storage registry so there is one source of truth for the path and
+#: the owner; Natasha's companion database and Hakeem's database are private to
+#: their character, and the Romance Studio database belongs to the main model.
+LEGACY_OWNERS: dict[str, str] = dict(REGISTRY_LEGACY_OWNERS)
+LEGACY_TITLES: dict[str, str] = dict(REGISTRY_LEGACY_TITLES)
 
 
 @dataclass
@@ -110,6 +100,16 @@ class LegacyStoreAdapter:
     owner: str
     path: Path
     title: str = ""
+    storage_registry: StorageRegistry | None = None
+    authority: TrustedActor | None = None
+
+    def __post_init__(self) -> None:
+        if self.storage_registry is not None:
+            self.path = self.storage_registry.validate_legacy_path(self.name, self.path)
+        if self.path.is_symlink() or self.path.parent.is_symlink():
+            raise LearningAccessError("The legacy store path is a symbolic link.")
+        if self.path.is_file() and self.path.stat().st_nlink > 1:
+            raise LearningAccessError("The legacy store path is a hard link.")
 
     @property
     def available(self) -> bool:
@@ -120,6 +120,9 @@ class LegacyStoreAdapter:
         target = owner_for(self.owner)
         assert_owner(reader_owner)
         assert_owner(target)
+        require_private_authority(
+            target, self.authority, operation="reading legacy memory"
+        )
         if reader_owner != target:
             raise LearningAccessError(
                 f"{self.name} is private to {target}; {reader_owner} may not read it."
@@ -130,6 +133,10 @@ class LegacyStoreAdapter:
         return target
 
     def _connect(self) -> sqlite3.Connection:
+        if self.path.is_symlink() or self.path.parent.is_symlink() or (
+            self.path.is_file() and self.path.stat().st_nlink > 1
+        ):
+            raise LearningAccessError("The legacy store path is a linked file.")
         if not self.available:
             raise FileNotFoundError(f"The legacy store {self.name!r} is not present.")
         connection = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
@@ -198,61 +205,168 @@ class MemoryStoreRegistry:
         *,
         data_root: str | Path | None = None,
         memory_registry: PersonalityMemoryRegistry | None = None,
+        storage_registry: StorageRegistry | None = None,
+        actor: str | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
-        self._data_root = Path(data_root) if data_root is not None else None
+        if storage_registry is not None:
+            self._storage = storage_registry
+        elif memory_registry is not None:
+            self._storage = memory_registry.storage_registry
+        else:
+            self._storage = StorageRegistry(data_root=data_root)
+        self._data_root = self._storage.data_root if data_root is not None else None
+        self._authority = authority
         self._memory_registry = memory_registry or PersonalityMemoryRegistry(
-            data_root=self._data_root
+            data_root=self._data_root,
+            storage_registry=self._storage,
+            authority=authority,
+        )
+        if authority is not None and getattr(self._memory_registry, "_authority", None) is None:
+            self._memory_registry._authority = authority
+        if self._authority is None:
+            self._authority = getattr(self._memory_registry, "_authority", None)
+        self._actor = owner_for(actor) if actor else ""
+        if self._actor:
+            assert_owner(self._actor)
+            require_private_authority(
+                self._actor, self._authority, operation="opening session"
+            )
+
+    def bind_actor(
+        self, actor: str, *, authority: TrustedActor | None = None
+    ) -> MemoryStoreRegistry:
+        """Bind this registry to one trusted actor, once.
+
+        A registry with an actor can no longer be asked to act as a different
+        reader. A registry without an actor is the low-level compatibility
+        constructor used by tests and internal builders; application sessions
+        always bind before any operation. ``authority`` lets a directly built
+        :class:`MemorySession` supply the capability it was given.
+        """
+        resolved = owner_for(actor)
+        assert_owner(resolved)
+        effective = authority or self._authority
+        require_private_authority(resolved, effective, operation="binding session")
+        if self._actor and self._actor != resolved:
+            raise LearningAccessError("This registry is already bound to another actor.")
+        self._actor = resolved
+        if self._authority is None:
+            self._authority = effective
+        if getattr(self._memory_registry, "_authority", None) is None:
+            self._memory_registry._authority = effective
+        return self
+
+    def _reader(self, reader: str | None) -> str:
+        """Resolve a reader through the registry's trusted binding."""
+        if self._actor:
+            if reader is None:
+                return self._actor
+            if owner_for(reader) != self._actor:
+                raise LearningAccessError(
+                    "A bound registry cannot be asked to act as another reader."
+                )
+            return self._actor
+        return reader or ""
+
+    def promote(
+        self,
+        reader: str,
+        source_owner: str,
+        *,
+        record_ids: Iterable[str] | None = None,
+        evidence: Iterable[str] = (),
+        verify: bool = False,
+    ) -> PromotionOutcome:
+        """Run the one governed cross-owner promotion through this registry."""
+        trusted = self._reader(reader)
+        return promote_memory_records(
+            trusted,
+            source_owner,
+            registry=self._memory_registry,
+            record_ids=record_ids,
+            evidence=evidence,
+            verify=verify,
         )
 
     @property
-    def memory_registry(self) -> PersonalityMemoryRegistry:
-        return self._memory_registry
+    def storage_registry(self) -> StorageRegistry:
+        """The one path policy every store in this registry delegates to."""
+        return self._storage
 
     def memory_path(self, owner: str) -> Path:
         """The durable memory database path for ``owner``."""
-        return self._memory_registry.db_path(owner)
+        return self._storage.memory_path(owner)
 
-    def owner_memory(self, owner: str, *, reader: str) -> Any:
-        """``owner``'s memory as read by ``reader`` (the policy decides)."""
-        return self._memory_registry.owner_memory(owner, reader=reader)
+    def owner_memory(self, owner: str, *, reader: str | None = None) -> Any:
+        """``owner``'s memory as read by the trusted reader (the policy decides)."""
+        trusted = self._reader(reader)
+        require_private_authority(owner, self._authority, operation="opening memory")
+        return self._memory_registry.owner_memory(owner, reader=trusted)
 
     def read_memory(self, reader: str, owner: str) -> Any:
-        """``owner``'s memory as read by ``reader`` -- refused by the policy."""
-        return self._memory_registry.read_memory(reader, owner)
+        """``owner``'s memory as read by the trusted reader -- refused by policy."""
+        trusted = self._reader(reader)
+        return self._memory_registry.read_memory(trusted, owner)
 
-    def manager_for(self, owner: str, *, reader: str) -> Any:
+    def manager_for(self, owner: str, *, reader: str | None = None) -> Any:
         """A self-only management surface, checked before any path is resolved."""
-        return self._memory_registry.manager_for(owner, reader=reader)
+        trusted = self._reader(reader)
+        return self._memory_registry.manager_for(owner, reader=trusted)
 
     def can_read(self, reader: str, owner: str) -> bool:
-        """Whether ``reader`` may read ``owner``'s memory, by the one policy."""
-        return self._memory_registry.can_read(reader, owner)
+        """Whether the trusted reader may read ``owner``'s memory."""
+        trusted = self._reader(reader)
+        return self._memory_registry.can_read(trusted, owner)
 
     def readable_owners(self, reader: str) -> tuple[str, ...]:
-        """The owners ``reader`` may read, resolved by the one policy."""
-        return self._memory_registry.readable_owners(reader)
+        """The owners the trusted reader may read, resolved by the one policy."""
+        trusted = self._reader(reader)
+        return self._memory_registry.readable_owners(trusted)
 
-    def learning_store(self, owner: str) -> Any:
-        """The owner's isolated learning-record store."""
+    def learning_store(self, owner: str, *, reader: str | None = None) -> Any:
+        """The owner's isolated learning-record store, as read by the trusted reader."""
         from core.character_learning_store import CharacterLearningStore
 
-        return CharacterLearningStore(owner, root=self._data_root)
+        trusted = self._reader(reader)
+        require_private_authority(owner, self._authority, operation="opening learning")
+        return CharacterLearningStore.read_for(
+            owner,
+            storage_registry=self._storage,
+            reader=trusted,
+            authority=self._authority,
+        )
 
     def learning_path(self, owner: str) -> Path:
         """The owner's isolated learning directory."""
-        from core.learning_isolation import store_dir_for
-
-        return store_dir_for(owner, self._data_root)
+        return self._storage.learning_dir(owner)
 
     def legacy(self, name: str, *, path: str | Path | None = None) -> LegacyStoreAdapter:
-        """A read-only adapter for ``companion``, ``hakeem``, or ``romance``."""
+        """A read-only adapter for ``companion``, ``hakeem``, or ``romance``.
+
+        The path is the registry's registered legacy location. A caller may pass
+        the same path explicitly (a compatibility convenience), but a different
+        path is refused rather than silently opening an unregistered database.
+        A test that needs a synthetic database builds :class:`LegacyStoreAdapter`
+        directly, where the path is the test's own temporary file.
+        """
         if name not in LEGACY_OWNERS:
             raise KeyError(f"Unknown legacy memory store {name!r}.")
+        registered = self._storage.legacy_path(name)
+        if path is not None:
+            try:
+                registered = self._storage.validate_legacy_path(name, path)
+            except StoragePathError as error:
+                raise StoragePathError(
+                    "The legacy adapter path is not the registered legacy location."
+                ) from error
         return LegacyStoreAdapter(
             name=name,
             owner=LEGACY_OWNERS[name],
-            path=Path(path) if path is not None else _legacy_default_path(name),
+            path=registered,
             title=LEGACY_TITLES[name],
+            storage_registry=self._storage,
+            authority=self._authority,
         )
 
     def legacy_names(self) -> tuple[str, ...]:
@@ -260,7 +374,7 @@ class MemoryStoreRegistry:
 
     def describe(self) -> str:
         lines = [
-            f"{name}: owner={owner} path={_legacy_default_path(name)}"
+            f"{name}: owner={owner} path={self._storage.legacy_path(name)}"
             for name, owner in LEGACY_OWNERS.items()
         ]
         return "\n".join(lines)
@@ -269,37 +383,77 @@ class MemoryStoreRegistry:
         self._memory_registry.close()
 
 
-@dataclass
 class MemorySession:
     """An authenticated memory operation context.
 
     ``actor`` is fixed at construction and is the only identity the policy sees.
-    The ``owner`` arguments name the **target**; they never grant access.
+    The ``owner`` arguments name the **target**; they never grant access. The
+    underlying registry is deliberately private: exposing it would let a caller
+    ask the registry to act as another reader, which is exactly the identity
+    substitution this boundary exists to prevent.
     """
 
-    actor: str
-    registry: MemoryStoreRegistry
-    audit: LearningAudit = field(default_factory=default_audit)
-
-    def __post_init__(self) -> None:
-        self.actor = owner_for(self.actor)
+    def __init__(
+        self,
+        actor: str,
+        registry: MemoryStoreRegistry,
+        audit: LearningAudit | None = None,
+        *,
+        authority: TrustedActor | None = None,
+    ) -> None:
+        self._actor = owner_for(actor)
+        self.audit = audit or default_audit()
         try:
-            assert_owner(self.actor)
+            assert_owner(self._actor)
         except LearningAccessError as error:
-            self.audit.log_denied(self.actor, self.actor, str(error))
+            self.audit.log_denied(self._actor, self._actor, str(error))
             raise
+        effective = authority or getattr(registry, "_authority", None)
+        try:
+            require_private_authority(
+                self._actor, effective, operation="opening session"
+            )
+        except LearningAccessError as error:
+            self.audit.log_denied(self._actor, self._actor, str(error))
+            raise
+        self._registry = registry.bind_actor(self._actor, authority=effective)
+        self._authority = effective
+        self._closed = False
+
+    @property
+    def actor(self) -> str:
+        """The authenticated actor; immutable for the session's lifetime."""
+        return self._actor
+
+    def _require_open(self) -> None:
+        if self._closed:
+            raise LearningAccessError("This memory session is closed.")
+
+    def close(self) -> None:
+        """Close the session and invalidate every retained operation."""
+        if self._closed:
+            return
+        self._closed = True
+        revoke_trusted_actor(self._authority)
+        self._registry.close()
+
+    def __repr__(self) -> str:
+        return f"MemorySession(actor={self._actor!r})"
 
     # -- identity and authorization ---------------------------------------
     @property
     def memory(self) -> Any:
         """The actor's own memory (opened lazily)."""
-        return self.registry.owner_memory(self.actor, reader=self.actor)
+        self._require_open()
+        return self._registry.owner_memory(self.actor, reader=self.actor)
 
     @property
     def retriever(self) -> MemoryRetriever:
+        self._require_open()
         return MemoryRetriever(self.memory)
 
     def _authorize(self, owner: str, action: str) -> AccessDecision:
+        self._require_open()
         target = owner_for(owner)
         try:
             assert_owner(target)
@@ -313,6 +467,7 @@ class MemorySession:
         return decision
 
     def _require_own(self, owner: str | None) -> str:
+        self._require_open()
         target = owner_for(owner or self.actor)
         try:
             assert_owner(target)
@@ -327,6 +482,7 @@ class MemorySession:
         return target
 
     def _log(self, kind: str, owner: str, detail: str, record_id: str = "") -> None:
+        self._require_open()
         self.audit.log(kind, actor=self.actor, owner=owner, detail=detail, record_id=record_id)
 
     # -- write ------------------------------------------------------------
@@ -352,7 +508,7 @@ class MemorySession:
     ) -> MemoryRecord:
         """Capture one memory into the actor's own store."""
         target = self._require_own(owner)
-        memory = self.registry.owner_memory(target, reader=self.actor)
+        memory = self._registry.owner_memory(target, reader=self.actor)
         kind_value = kind if isinstance(kind, MemoryKind) else MemoryKind(str(kind))
         kwargs: dict[str, Any] = {
             "kind": kind_value,
@@ -392,7 +548,7 @@ class MemorySession:
         target = self._require_own(record.owner or self.actor)
         if target != record.owner:
             raise LearningAccessError("a contract record must name the actor's own store.")
-        memory = self.registry.owner_memory(target, reader=self.actor)
+        memory = self._registry.owner_memory(target, reader=self.actor)
         if record.kind is MemoryKind.WORKING:
             saved = memory.working.put(record)
         else:
@@ -417,7 +573,7 @@ class MemorySession:
     ) -> Any:
         """Correct a record through a new superseding record (old one kept)."""
         target = self._require_own(owner)
-        manager = self.registry.manager_for(target, reader=self.actor)
+        manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.correct(
             record_id,
             new_content,
@@ -430,14 +586,14 @@ class MemorySession:
 
     def archive(self, record_id: str, *, owner: str | None = None) -> Any:
         target = self._require_own(owner)
-        manager = self.registry.manager_for(target, reader=self.actor)
+        manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.archive(record_id)
         self._log(EVENT_MEMORY_MUTATION, target, f"archive {record_id}", record_id)
         return report
 
     def verify(self, record_id: str, *, owner: str | None = None, status: str = "verified") -> Any:
         target = self._require_own(owner)
-        manager = self.registry.manager_for(target, reader=self.actor)
+        manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.verify(record_id, status=status)
         self._log(EVENT_MEMORY_MUTATION, target, f"verify {record_id} -> {status}", record_id)
         return report
@@ -479,7 +635,7 @@ class MemorySession:
 
         target = owner_for(owner or self.actor)
         self._authorize(target, "read")
-        memory = self.registry.read_memory(self.actor, target)
+        memory = self._registry.read_memory(self.actor, target)
         report = MemoryRetriever(memory).retrieve(
             query_text,
             kinds=kinds,
@@ -510,7 +666,7 @@ class MemorySession:
     def get(self, record_id: str, *, owner: str | None = None) -> MemoryRecord | None:
         target = owner_for(owner or self.actor)
         self._authorize(target, "read")
-        record = self.registry.read_memory(self.actor, target).get(record_id)
+        record = self._registry.read_memory(self.actor, target).get(record_id)
         self._log(EVENT_MEMORY_ACCESS, target, f"get {record_id}", record_id)
         return record
 
@@ -518,7 +674,7 @@ class MemorySession:
         """Owner-scoped count; the policy runs before the database is opened."""
         target = owner_for(owner or self.actor)
         self._authorize(target, "count")
-        value = self.registry.read_memory(self.actor, target).count(kind=kind)
+        value = self._registry.read_memory(self.actor, target).count(kind=kind)
         self._log(EVENT_MEMORY_ACCESS, target, f"count kind={kind or 'all'}")
         return int(value)
 
@@ -528,7 +684,7 @@ class MemorySession:
         """Owner-scoped term index; never exposes another owner's ids."""
         target = owner_for(owner or self.actor)
         self._authorize(target, "search")
-        memory = self.registry.read_memory(self.actor, target)
+        memory = self._registry.read_memory(self.actor, target)
         ids = tuple(memory.database.search_terms(list(terms), limit=limit))
         self._log(EVENT_MEMORY_SEARCH, target, f"term index ({len(ids)} id(s))")
         return ids
@@ -539,22 +695,22 @@ class MemorySession:
         """Owner-scoped duplicate detection; detection only, never a merge."""
         target = owner_for(owner or self.actor)
         self._authorize(target, "duplicates")
-        groups = tuple(self.registry.read_memory(self.actor, target).duplicates(kind=kind))
+        groups = tuple(self._registry.read_memory(self.actor, target).duplicates(kind=kind))
         self._log(EVENT_MEMORY_ACCESS, target, f"duplicates ({len(groups)} group(s))")
         return groups
 
     # -- promotion --------------------------------------------------------
     def promote(self, request: Mapping[str, Any]) -> PromotionOutcome:
         """Promote trusted records from a shareable source into the actor's store."""
+        self._require_open()
         payload = validate_promotion_request(dict(request))
         source = str(payload["source_owner"])
         evidence = [str(item) for item in payload["evidence"]]
         record_ids = [str(item) for item in payload["record_ids"]]
         try:
-            outcome = promote_memory_records(
+            outcome = self._registry.promote(
                 self.actor,
                 source,
-                registry=self.registry.memory_registry,
                 record_ids=record_ids,
                 evidence=evidence,
             )
@@ -575,13 +731,15 @@ class MemorySession:
 
     # -- audit ------------------------------------------------------------
     def audit_events(self, *, limit: int = 200) -> tuple[Any, ...]:
-        """Audit events the actor may see (its own acts or its own store)."""
-        events = self.audit.events(limit=limit)
-        if self.actor == MAIN_MODEL_OWNER:
-            return events
-        return tuple(
-            event for event in events if event.actor == self.actor or event.owner == self.actor
-        )
+        """Audit events the actor may see, with the same privacy as the API.
+
+        The visibility filter and private-owner redaction live in
+        :meth:`core.learning_audit.LearningAudit.visible_events`, so a direct
+        session caller and the HTTP endpoint cannot disagree. The filter runs
+        before the bounded window, so pagination cannot bypass it.
+        """
+        self._require_open()
+        return self.audit.visible_events(self.actor, limit=limit)
 
     def describe(self) -> str:
         return f"memory session for {self.actor}"
@@ -592,15 +750,21 @@ def open_session(
     *,
     data_root: str | Path | None = None,
     audit: LearningAudit | None = None,
+    authority: TrustedActor | None = None,
 ) -> MemorySession:
-    """Build a session for ``actor`` (raises for an unknown owner)."""
-    registry = MemoryStoreRegistry(data_root=data_root)
+    """Build a session for ``actor`` (raises for an unknown owner).
+
+    The actor is an identity *claim* unless a trusted capability is supplied.
+    Private owners (Natasha) therefore require ``authority``; the authenticated
+    local API mints it after verifying its bearer token.
+    """
+    registry = MemoryStoreRegistry(data_root=data_root, actor=actor, authority=authority)
     if audit is None:
         if data_root is None:
             audit = default_audit()
         else:
-            audit = LearningAudit(Path(data_root) / "learning" / MAIN_MODEL_OWNER / "audit")
-    return MemorySession(actor=actor, registry=registry, audit=audit)
+            audit = LearningAudit(storage_registry=registry.storage_registry)
+    return MemorySession(actor=actor, registry=registry, audit=audit, authority=authority)
 
 
 def default_session(

@@ -46,6 +46,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
+from typing import cast
 
 from core.learning_isolation import LearningAccessError
 from core.long_term_memory import LongTermMemory
@@ -57,6 +58,8 @@ from core.memory_record import (
     now_utc,
 )
 from core.memory_retrieval import MemoryRetriever
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 #: A judgement: a name and the real check that must hold.
 Judgement = tuple[str, Callable[[Path], bool]]
@@ -146,8 +149,10 @@ def _backup_restore(root: Path) -> bool:
     report = memory.backup(backup_path)
     if not report.ok:
         return False
-    fresh = _memory(root, owner="fayd_al_ruh_restored")
-    fresh.database.clear()
+    # A backup may only be restored into the same owner's store. Use a second
+    # file for that owner rather than another owner's database: a cross-owner
+    # restore is a privilege escalation, not a recovery.
+    fresh = LongTermMemory("fayd_al_ruh", root / "restored.sqlite3")
     restored = fresh.restore(backup_path)
     return restored.ok and fresh.count(include_archived=True) == 1
 
@@ -249,9 +254,14 @@ def _consolidation(root: Path) -> bool:
 
 
 def _isolation(root: Path) -> bool:
-    registry = PersonalityMemoryRegistry(data_root=root)
-    registry.owner_memory("jarvis", reader="jarvis").capture("Jarvis's own memory.", importance=0.6)
-    registry.owner_memory("natasha", reader="natasha").capture("Natasha's private memory.", importance=0.6)
+    registry = PersonalityMemoryRegistry(
+        data_root=root,
+        authority=issue_trusted_actor("natasha", source="memory-gate", issuer=trusted_test_issuer()),
+    )
+    jarvis_memory = cast(LongTermMemory, registry.owner_memory("jarvis", reader="jarvis"))
+    natasha_memory = cast(LongTermMemory, registry.owner_memory("natasha", reader="natasha"))
+    jarvis_memory.capture("Jarvis's own memory.", importance=0.6)
+    natasha_memory.capture("Natasha's private memory.", importance=0.6)
     # The negative control: the main model must not read Natasha.
     try:
         registry.read_memory("fayd_al_ruh", "natasha")

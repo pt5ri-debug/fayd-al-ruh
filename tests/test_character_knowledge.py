@@ -18,6 +18,16 @@ from core.character_knowledge import (
 )
 from core.knowledge_base import build_knowledge_base
 from core.learning_isolation import LearningAccessError
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
+
+_NATASHA_AUTH = issue_trusted_actor(
+    "natasha", source="test-character-knowledge", issuer=trusted_test_issuer()
+)
+
+
+def _natasha(**kwargs):
+    return CharacterKnowledge("natasha", authority=_NATASHA_AUTH, **kwargs)
 
 
 class _Passage:
@@ -43,7 +53,7 @@ class _FakeRetriever:
 
 
 def test_knowledge_dir_is_owner_scoped_and_under_characters(tmp_path):
-    d = character_knowledge_dir("natasha", root=tmp_path)
+    d = character_knowledge_dir("natasha", root=tmp_path, authority=_NATASHA_AUTH)
     assert d == tmp_path / "characters" / "natasha" / "knowledge_base"
     # Either vocabulary resolves to the same folder.
     assert character_knowledge_dir("jarvis", root=tmp_path) == character_knowledge_dir(
@@ -57,7 +67,7 @@ def test_knowledge_dir_rejects_an_unknown_character(tmp_path):
 
 
 def test_a_character_only_ever_reaches_its_own_folder(tmp_path):
-    natasha = CharacterKnowledge("natasha", root=tmp_path)
+    natasha = _natasha(root=tmp_path)
     hakeem = CharacterKnowledge("hakeem", root=tmp_path)
     assert natasha.dir != hakeem.dir
     assert natasha.dir == tmp_path / "characters" / "natasha" / "knowledge_base"
@@ -76,9 +86,15 @@ def test_knowledge_root_matches_the_learning_root_convention(tmp_path):
     """
     from core.character_learning import CharacterLearning
 
-    learning = CharacterLearning("natasha", root=tmp_path, in_memory=False)
+    learning = CharacterLearning(
+        "natasha",
+        root=tmp_path,
+        in_memory=False,
+        reader="natasha",
+        authority=issue_trusted_actor("natasha", source="test-character-knowledge", issuer=trusted_test_issuer()),
+    )
     assert learning.root == tmp_path / "characters" / "learning"
-    corpus = character_knowledge_dir("natasha", root=tmp_path)
+    corpus = character_knowledge_dir("natasha", root=tmp_path, authority=_NATASHA_AUTH)
     assert corpus == tmp_path / "characters" / "natasha" / "knowledge_base"
     assert corpus.parent.parent == learning.root.parent == tmp_path / "characters"
 
@@ -87,7 +103,7 @@ def test_knowledge_root_matches_the_learning_root_convention(tmp_path):
 
 
 def test_absent_corpus_is_honest(tmp_path):
-    knowledge = CharacterKnowledge("natasha", root=tmp_path)
+    knowledge = _natasha(root=tmp_path)
     assert knowledge.available is False
     assert knowledge.retrieve("love") == ()
     assert knowledge.reference_block("love") == ""
@@ -96,8 +112,8 @@ def test_absent_corpus_is_honest(tmp_path):
 
 
 def test_blank_question_retrieves_nothing(tmp_path):
-    knowledge = CharacterKnowledge(
-        "natasha", root=tmp_path, retriever=_FakeRetriever([_Passage("1", "Love", "text")])
+    knowledge = _natasha(
+        root=tmp_path, retriever=_FakeRetriever([_Passage("1", "Love", "text")])
     )
     assert knowledge.retrieve("   ") == ()
     assert knowledge.reference_block("") == ""
@@ -110,7 +126,7 @@ def test_reference_block_renders_a_bounded_labelled_block(tmp_path):
             _Passage("2", "Eros", "Passionate love in Greek thought."),
         ]
     )
-    knowledge = CharacterKnowledge("natasha", root=tmp_path, retriever=retriever)
+    knowledge = _natasha(root=tmp_path, retriever=retriever)
     block = knowledge.reference_block("what is romantic love?")
     assert block.startswith(KNOWLEDGE_HEADER)
     assert "- Romantic love: A strong affection and desire." in block
@@ -120,7 +136,7 @@ def test_reference_block_renders_a_bounded_labelled_block(tmp_path):
 
 def test_reference_block_elides_a_long_passage(tmp_path):
     retriever = _FakeRetriever([_Passage("1", "Long", "word " * 500)])
-    knowledge = CharacterKnowledge("natasha", root=tmp_path, retriever=retriever)
+    knowledge = _natasha(root=tmp_path, retriever=retriever)
     block = knowledge.reference_block("anything")
     assert "..." in block
     # The header plus a bounded passage, never the whole 2500-char text. The bound
@@ -132,7 +148,7 @@ def test_reference_block_elides_a_long_passage(tmp_path):
 
 def test_retrieve_respects_the_limit(tmp_path):
     passages = [_Passage(str(i), f"T{i}", "text") for i in range(10)]
-    knowledge = CharacterKnowledge("natasha", root=tmp_path, retriever=_FakeRetriever(passages))
+    knowledge = _natasha(root=tmp_path, retriever=_FakeRetriever(passages))
     assert len(knowledge.retrieve("x", limit=2)) == 2
     assert len(knowledge.retrieve("x")) == KNOWLEDGE_LIMIT
 
@@ -194,8 +210,8 @@ def test_resolve_limits_clamps_an_out_of_range_value():
 def test_a_reader_honours_its_own_limits(tmp_path):
     """A CharacterKnowledge built with limits uses them, not the module defaults."""
     passages = [_Passage(str(i), f"T{i}", "text") for i in range(10)]
-    knowledge = CharacterKnowledge(
-        "natasha", root=tmp_path, retriever=_FakeRetriever(passages), limit=3
+    knowledge = _natasha(
+        root=tmp_path, retriever=_FakeRetriever(passages), limit=3
     )
     assert len(knowledge.retrieve("x")) == 3
     assert len(knowledge.retrieve("x", limit=7)) == 7
@@ -203,8 +219,8 @@ def test_a_reader_honours_its_own_limits(tmp_path):
 
 def test_the_block_respects_the_configured_max_chars(tmp_path):
     retriever = _FakeRetriever([_Passage("1", "A", "x" * 5000)])
-    knowledge = CharacterKnowledge(
-        "natasha", root=tmp_path, retriever=retriever, max_chars=2000, passage_chars=2000
+    knowledge = _natasha(
+        root=tmp_path, retriever=retriever, max_chars=2000, passage_chars=2000
     )
     block = knowledge.reference_block("anything")
     assert block
@@ -213,8 +229,8 @@ def test_the_block_respects_the_configured_max_chars(tmp_path):
 
 def test_the_block_elides_at_the_configured_passage_size(tmp_path):
     retriever = _FakeRetriever([_Passage("1", "A", "word " * 2000)])
-    knowledge = CharacterKnowledge(
-        "natasha", root=tmp_path, retriever=retriever, max_chars=8000, passage_chars=300
+    knowledge = _natasha(
+        root=tmp_path, retriever=retriever, max_chars=8000, passage_chars=300
     )
     block = knowledge.reference_block("anything")
     assert "..." in block
@@ -223,7 +239,7 @@ def test_the_block_elides_at_the_configured_passage_size(tmp_path):
 
 
 def test_available_is_true_with_an_injected_retriever(tmp_path):
-    knowledge = CharacterKnowledge("natasha", root=tmp_path, retriever=_FakeRetriever([]))
+    knowledge = _natasha(root=tmp_path, retriever=_FakeRetriever([]))
     assert knowledge.available is True
 
 
@@ -257,7 +273,7 @@ def test_reads_a_real_built_store(tmp_path):
         batch=5,
         sleep=0,
     )
-    knowledge = CharacterKnowledge("natasha", root=tmp_path)
+    knowledge = _natasha(root=tmp_path)
     assert knowledge.available is True
     hits = knowledge.retrieve("affection", limit=2)
     assert hits and "affection" in hits[0].text.lower()
@@ -278,7 +294,7 @@ def test_reading_a_store_touches_no_network(tmp_path, monkeypatch):
         raise AssertionError("the retrieval path must not open a socket")
 
     monkeypatch.setattr(socket.socket, "connect", _no_network)
-    knowledge = CharacterKnowledge("natasha", root=tmp_path)
+    knowledge = _natasha(root=tmp_path)
     assert knowledge.retrieve("love")  # served from the local FTS index / shards
 
 
@@ -310,7 +326,7 @@ def test_mouth_injects_its_own_corpus_into_the_prompt(tmp_path):
         store_dir, target_mb=1, categories=["Love"], fetcher=_FakeFetcher(), batch=5, sleep=0
     )
     assistant = _FakeAssistant()
-    mouth = CharacterMouth("natasha", assistant, root=tmp_path)
+    mouth = CharacterMouth("natasha", assistant, root=tmp_path, authority=_NATASHA_AUTH)
     assert mouth.knowledge is not None
     mouth.ask("what is love?")
     prompt = assistant.engine.system_prompt
@@ -323,7 +339,7 @@ def test_mouth_without_a_corpus_is_unchanged(tmp_path):
     from ai.characters import CharacterMouth
 
     assistant = _FakeAssistant()
-    mouth = CharacterMouth("natasha", assistant, root=tmp_path)
+    mouth = CharacterMouth("natasha", assistant, root=tmp_path, authority=_NATASHA_AUTH)
     mouth.ask("what is love?")
     prompt = assistant.engine.system_prompt
     assert KNOWLEDGE_HEADER not in prompt
@@ -333,17 +349,17 @@ def test_mouth_refreshes_knowledge_for_each_question(tmp_path):
     from ai.characters import CharacterMouth
 
     assistant = _FakeAssistant()
-    mouth = CharacterMouth("natasha", assistant, root=tmp_path)
+    mouth = CharacterMouth("natasha", assistant, root=tmp_path, authority=_NATASHA_AUTH)
     # A fake reader lets us assert the block is question-specific.
-    mouth._knowledge = CharacterKnowledge(
-        "natasha",
+    mouth._knowledge = _natasha(
+
         root=tmp_path,
         retriever=_FakeRetriever([_Passage("1", "Eros", "passionate love")]),
     )
     mouth._refresh_knowledge("first question")
     assert "Eros" in assistant.engine.system_prompt
-    mouth._knowledge = CharacterKnowledge(
-        "natasha",
+    mouth._knowledge = _natasha(
+
         root=tmp_path,
         retriever=_FakeRetriever([_Passage("2", "Agape", "selfless love")]),
     )
@@ -362,7 +378,7 @@ def test_mouth_builds_its_reader_from_the_characters_knowledge_section(tmp_path,
     config = registry.load("natasha")
     config = registry.save(cc.replace_knowledge(config, limit=11, max_chars=9000, passage_chars=700))
     assistant = _FakeAssistant()
-    mouth = CharacterMouth("natasha", assistant, root=tmp_path, registry=registry)
+    mouth = CharacterMouth("natasha", assistant, root=tmp_path, registry=registry, authority=_NATASHA_AUTH)
     assert mouth.knowledge is not None
     assert mouth.knowledge.limit == 11
     assert mouth.knowledge.max_chars == 9000
@@ -377,7 +393,7 @@ def test_reload_config_rebuilds_the_reader_with_the_new_limits(tmp_path, monkeyp
     monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path / "data"))
     registry = registry_mod.CharacterRegistry()
     assistant = _FakeAssistant()
-    mouth = CharacterMouth("natasha", assistant, root=tmp_path, registry=registry)
+    mouth = CharacterMouth("natasha", assistant, root=tmp_path, registry=registry, authority=_NATASHA_AUTH)
     assert mouth.knowledge.limit == cc.default_config_for("natasha").knowledge.limit
     registry.save(
         cc.replace_knowledge(registry.load("natasha"), limit=9, max_chars=7000, passage_chars=600)

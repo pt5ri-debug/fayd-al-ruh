@@ -112,11 +112,25 @@ def _coordinator_for(owner: str):
     isolation policy requires.
     """
     from core.learning_coordinator import coordinator_for
-    from core.learning_isolation import is_main_model, owner_for
+    from core.learning_isolation import (
+        MAIN_MODEL_OWNER,
+        LearningAccessError,
+        is_main_model,
+        owner_for,
+    )
 
-    if is_main_model(owner_for(owner)):
+    resolved = owner_for(owner)
+    if is_main_model(resolved):
         return CognitiveController().learning()
-    return coordinator_for(owner)
+    if resolved != MAIN_MODEL_OWNER:
+        # The CLI has no authenticated owner session. A ``--owner`` flag is a
+        # target label, not proof of identity; character learning must go through
+        # the authenticated local API rather than being impersonated here.
+        raise LearningAccessError(
+            "Character learning requires the authenticated local API; "
+            "a --owner flag cannot authenticate an actor."
+        )
+    return coordinator_for(resolved)
 
 
 def run_status(args: argparse.Namespace) -> int:

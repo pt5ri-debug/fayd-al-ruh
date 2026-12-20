@@ -21,7 +21,7 @@ import os
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from core.paths import data_dir
+from core.storage_registry import StorageRegistry
 
 from hakeem.model import (
     BACKEND_AUTO,
@@ -60,10 +60,7 @@ BACKUP_DIRNAME = "hakeem-backups"
 
 def default_db_path() -> Path:
     """Where Hakeem's SQLite database lives (the git-ignored ``data/`` folder)."""
-    override = os.environ.get(ENV_DB)
-    if override:
-        return Path(override).expanduser()
-    return data_dir() / DEFAULT_DB_FILENAME
+    return StorageRegistry().legacy_path("hakeem")
 
 
 def backup_dir(db_path: Path | None = None) -> Path:
@@ -189,9 +186,9 @@ class HakeemConfig:
         url = os.environ.get(ENV_OLLAMA_URL)
         if url:
             env["base_url"] = url
-        db = os.environ.get(ENV_DB)
-        if db:
-            env["db_path"] = Path(db).expanduser()
+        # The database path is resolved by the storage registry's default
+        # factory (which honours the same environment variable), so a caller
+        # cannot smuggle an unregistered path through ``from_env``.
         timeout = os.environ.get(ENV_TIMEOUT)
         if timeout:
             env["timeout"] = float(timeout)

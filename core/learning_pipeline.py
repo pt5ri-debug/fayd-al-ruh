@@ -60,6 +60,7 @@ from core.learning_records import (
     LearningRecord,
     new_record,
 )
+from core.trusted_identity import TrustedActor
 
 #: How confident a language-model answer starts: never high enough on its own to be
 #: treated as verified, which is the point.
@@ -143,6 +144,7 @@ class LearningPipeline:
         config: CharacterConfig | None = None,
         audit: LearningAudit | None = None,
         ontology: Any | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         # One identity per character: normalise the owner so a pipeline built with
         # the chat's mouth key ("sources") stamps and guards its records under the
@@ -152,7 +154,13 @@ class LearningPipeline:
         from core.learning_isolation import owner_for
 
         self.owner = owner_for(owner)
-        self._store = store if store is not None else CharacterLearningStore(self.owner)
+        self._store = (
+            store
+            if store is not None
+            else CharacterLearningStore(
+                self.owner, reader=self.owner, authority=authority
+            )
+        )
         self._config = config
         self._audit = audit if audit is not None else default_audit()
         # An optional ontology + learner, so a caller that *wants* the extracted

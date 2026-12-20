@@ -57,6 +57,25 @@ def _fail(message: str, code: int = 2) -> int:
     return code
 
 
+def _trusted_owner(*, required: bool = False) -> str:
+    """Return no acting owner from the CLI's process environment.
+
+    An environment variable or command-line flag is caller-controlled and cannot
+    prove an identity. A mutating character-memory operation therefore fails
+    closed unless the caller reaches the authenticated local API. Read-only
+    commands use the main model's policy-checked view.
+    """
+    from core.learning_isolation import LearningAccessError
+
+    if required:
+        raise LearningAccessError(
+            "This operation needs an authenticated acting owner. Run it through "
+            "the authenticated local API; an environment variable or CLI flag is "
+            "not an identity."
+        )
+    return ""
+
+
 # ------------------------------------------------------------------ commands
 
 
@@ -135,6 +154,7 @@ def _cmd_knowledge(args: argparse.Namespace) -> int:
         config = _service().config(args.character)
         knowledge = CharacterKnowledge(
             owner,
+            reader=owner,
             limit=config.knowledge.limit,
             max_chars=config.knowledge.max_chars,
             passage_chars=config.knowledge.passage_chars,
@@ -311,8 +331,13 @@ def _cmd_fill(args: argparse.Namespace) -> int:
 def _cmd_memory(args: argparse.Namespace) -> int:
     """The unified, read-only view of one character's whole memory."""
     from core.character_memory_view import CharacterMemoryView
+    from core.learning_isolation import MAIN_MODEL_OWNER
 
-    view = CharacterMemoryView(args.character)
+    try:
+        reader = _trusted_owner() or MAIN_MODEL_OWNER
+    except LearningAccessError as error:
+        return _fail(str(error), 4)
+    view = CharacterMemoryView(args.character, reader=reader)
     if args.search:
         hits = view.search(args.search, limit=args.limit)
         if args.json:
@@ -366,12 +391,28 @@ def _cmd_memory(args: argparse.Namespace) -> int:
 def _cmd_decay(args: argparse.Namespace) -> int:
     """Report (or apply) the gradual forgetting of faded character facts."""
     from core.character_memory_view import CharacterMemoryView
+    from core.learning_isolation import MAIN_MODEL_OWNER, owner_for
 
+    try:
+        actor = _trusted_owner(required=args.apply)
+    except LearningAccessError as error:
+        return _fail(str(error), 4)
     keys = (args.character,) if args.character else _service().character_keys()
     rows = []
     for key in keys:
-        view = CharacterMemoryView(key)
-        faded = view.prune_faded(floor=args.floor, rate=args.rate, apply=args.apply)
+        if args.apply and actor and owner_for(key) != actor:
+            return _fail(
+                f"Refusing to prune {key} as {actor}; an owner may prune only its own memory.",
+                4,
+            )
+        reader = actor or MAIN_MODEL_OWNER
+        view = CharacterMemoryView(key, reader=reader)
+        if args.apply and not view.allowed:
+            return _fail(view.denied_reason, 4)
+        try:
+            faded = view.prune_faded(floor=args.floor, rate=args.rate, apply=args.apply)
+        except LearningAccessError as error:
+            return _fail(str(error), 4)
         rows.append((key, faded))
     if args.json:
         print(

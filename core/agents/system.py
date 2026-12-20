@@ -49,6 +49,8 @@ from core.agents.runtime import (
     TaskExecutor,
     TaskOutcome,
 )
+from core.learning_isolation import PRIVATE_OWNERS, owner_for
+from core.trusted_identity import TrustedActor, TrustedIdentityError
 
 
 def mouth_executor(mouth: str, *, model_key: str | None = None, max_new_tokens: int = 256) -> TaskExecutor:
@@ -93,6 +95,7 @@ class AgentSystem:
     """
 
     data_root: str | Path | None = None
+    authority: TrustedActor | None = None
     registry: PersonalityRegistry = field(default_factory=PersonalityRegistry)
     executor: TaskExecutor | None = None
     #: The mouth to answer through when no executor is injected (``None`` means the
@@ -144,13 +147,32 @@ class AgentSystem:
 
     # ------------------------------------------------------------ memory
 
+    def _authority_for(self, key: str) -> TrustedActor | None:
+        """The explicit capability for ``key``, or ``None`` for an ordinary owner."""
+        resolved = owner_for(key)
+        if self.authority is not None and self.authority.actor == resolved:
+            return self.authority
+        if resolved in PRIVATE_OWNERS:
+            raise TrustedIdentityError(
+                f"AgentSystem has no trusted authority for the private owner {resolved!r}."
+            )
+        return None
+
     def memory_access(self, key: str) -> PersonalityMemoryAccess:
         """The memory access layer **as** ``key`` (its own reader identity)."""
-        return PersonalityMemoryAccess(key, data_root=self.data_root)
+        return PersonalityMemoryAccess(
+            key,
+            data_root=self.data_root,
+            authority=self._authority_for(key),
+        )
 
     def learning_scope(self, key: str) -> AgentLearningScope:
         """The learning scope of ``key``."""
-        return AgentLearningScope(key, data_root=self.data_root)
+        return AgentLearningScope(
+            key,
+            data_root=self.data_root,
+            authority=self._authority_for(key),
+        )
 
     # ------------------------------------------------------------- running
 
@@ -216,9 +238,12 @@ def default_system(
     data_root: str | Path | None = None,
     executor: TaskExecutor | None = None,
     mouth: str = "",
+    authority: TrustedActor | None = None,
 ) -> AgentSystem:
     """Build an :class:`AgentSystem` (the convenience constructor)."""
-    return AgentSystem(data_root=data_root, executor=executor, mouth=mouth)
+    return AgentSystem(
+        data_root=data_root, executor=executor, mouth=mouth, authority=authority
+    )
 
 
 __all__ = [

@@ -68,6 +68,8 @@ from core.character_learning import (
     CharacterLearning,
     persona_for,
 )
+from core.learning_isolation import LearningAccessError, is_private, owner_for
+from core.trusted_identity import TrustedActor, TrustedIdentityError
 
 #: The mouths that are *characters* with a learning record. The project's own
 #: model is included, so its own exchanges are remembered too, but the corpus
@@ -157,10 +159,29 @@ class CharacterMouth:
         in_memory: bool = False,
         registry: Any = None,
         learning_store: Any = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         self.key = key
         self.assistant = assistant
-        self.learning = CharacterLearning(key, root=root, in_memory=in_memory)
+        # Authority is an explicit dependency. An ordinary application wrapper
+        # never mints a private-owner capability from its key; a private owner
+        # without one simply has no memory layer (fail closed) and can still
+        # speak, while every memory write refuses.
+        self._authority = authority
+        self._private_denied = False
+        try:
+            self.learning = CharacterLearning(
+                key,
+                root=root,
+                in_memory=in_memory,
+                reader=key,
+                authority=authority,
+            )
+        except TrustedIdentityError:
+            if not is_private(owner_for(key)):
+                raise
+            self.learning = None
+            self._private_denied = True
         self._persona = persona_for(key)
         # The editable configuration drives the standing instruction. It is loaded
         # through the one registry (so an edit in the Characters window is in force
@@ -226,13 +247,21 @@ class CharacterMouth:
 
     def _build_pipeline(self) -> None:
         """Build the learning pipeline for this character's own store."""
+        if self.learning is None:
+            self._pipeline = None
+            return
         try:
             from core.character_learning_store import CharacterLearningStore
             from core.learning_pipeline import LearningPipeline
 
             store = self._learning_store
             if store is None:
-                store = CharacterLearningStore(self.key, root=self._store_root())
+                store = CharacterLearningStore(
+                    self.key,
+                    root=self._store_root(),
+                    reader=self.key,
+                    authority=self._authority,
+                )
             self._pipeline = LearningPipeline(self.key, store=store, config=self._config)
         except (ValueError, OSError):
             self._pipeline = None
@@ -247,12 +276,21 @@ class CharacterMouth:
         character's own Knowledge section, so an edit in the Characters window -- or
         a ``FAYD_KNOWLEDGE_*`` env var -- really makes the corpus more present.
         """
+        if self.learning is None:
+            self._knowledge = None
+            return
         try:
             from core.character_knowledge import CharacterKnowledge
 
             limits = self._knowledge_limits()
-            self._knowledge = CharacterKnowledge(self.key, root=self._knowledge_root, **limits)
-        except (ValueError, OSError):
+            self._knowledge = CharacterKnowledge(
+                self.key,
+                root=self._knowledge_root,
+                reader=self.key,
+                authority=self._authority,
+                **limits,
+            )
+        except (ValueError, OSError, LearningAccessError):
             self._knowledge = None
 
     def _knowledge_limits(self) -> dict[str, int]:
@@ -312,7 +350,8 @@ class CharacterMouth:
         # Re-read the record from disk first: a fact the character learned in
         # another instance of the program (or through the CLI) must be in force
         # for this answer, not only the facts this wrapper happened to load.
-        self.learning.reload()
+        if self.learning is not None:
+            self.learning.reload()
         self._instruction_base = self.system_prompt(
             exclude_questions=exclude_questions, question=question
         )
@@ -375,9 +414,9 @@ class CharacterMouth:
         it is empty (or nothing matches) the recency window is used, so recall is
         never empty merely because the space is cold.
         """
-        facts = self.learning.facts()
+        facts = self.learning.facts() if self.learning is not None else ()
         recalled_exchanges: tuple[Any, ...] = ()
-        if question.strip():
+        if self.learning is not None and question.strip():
             try:
                 from core.character_memory_view import CharacterMemoryView
 
@@ -388,7 +427,7 @@ class CharacterMouth:
                 )
             except Exception:
                 recalled_exchanges = ()
-        if not recalled_exchanges:
+        if not recalled_exchanges and self.learning is not None:
             recalled_exchanges = self.learning.recall(
                 limit=RECALL_LIMIT, exclude_questions=exclude_questions
             )
@@ -435,7 +474,7 @@ class CharacterMouth:
             self._apply_instruction(
                 exclude_questions=(self._last_question, question), question=question
             )
-        else:
+        elif self.learning is not None:
             self.learning.reload()
         # Retrieval runs before the answer: the character's own corpus is queried
         # for *this* question and the passages are injected into the standing
@@ -454,13 +493,14 @@ class CharacterMouth:
         used_web = bool(getattr(answer, "used_web", False))
         learned = bool(getattr(answer, "learned", False))
         citations = tuple(getattr(answer, "citations", ()) or ())
-        self.learning.remember(
-            question,
-            text,
-            used_web=used_web,
-            learned=learned,
-            citations=citations,
-        )
+        if self.learning is not None:
+            self.learning.remember(
+                question,
+                text,
+                used_web=used_web,
+                learned=learned,
+                citations=citations,
+            )
         self._record_learning(question, text, used_web=used_web, citations=citations)
         return answer
 
@@ -544,6 +584,11 @@ class CharacterMouth:
             "_turns",
             "_last_question",
             "_engine_report",
+            "_authority",
+            "_private_denied",
+            "_knowledge",
+            "_knowledge_root",
+            "_instruction_base",
         }
     )
 
@@ -557,6 +602,10 @@ class CharacterMouth:
         Characters window both call it, and the fact is in force on the next answer
         because the standing instruction is re-rendered from the record.
         """
+        if self.learning is None:
+            raise TrustedIdentityError(
+                "This private character has no trusted memory authority."
+            )
         stored = self.learning.add_fact(text)
         if stored:
             self._apply_instruction()
@@ -564,10 +613,18 @@ class CharacterMouth:
 
     def facts(self) -> tuple[str, ...]:
         """The durable facts this character has been told."""
+        if self.learning is None:
+            raise TrustedIdentityError(
+                "This private character has no trusted memory authority."
+            )
         return self.learning.facts()
 
     def forget_facts(self) -> None:
         """Forget everything this character learned (its facts and exchanges)."""
+        if self.learning is None:
+            raise TrustedIdentityError(
+                "This private character has no trusted memory authority."
+            )
         self.learning.clear()
         self._apply_instruction()
 
@@ -643,6 +700,7 @@ def wrap_character(
     in_memory: bool = False,
     registry: Any = None,
     learning_store: Any = None,
+    authority: TrustedActor | None = None,
 ) -> Any:
     """Wrap ``assistant`` as ``mouth``'s character, or return it unchanged.
 
@@ -658,6 +716,7 @@ def wrap_character(
         in_memory=in_memory,
         registry=registry,
         learning_store=learning_store,
+        authority=authority,
     )
 
 
