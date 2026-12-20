@@ -44,6 +44,7 @@ from typing import Any
 from core.character_identity import CharacterIdentity, all_identities
 from core.character_knowledge import CharacterKnowledge, character_knowledge_dir
 from core.human_approval import HumanApprovalGate
+from core.learning_isolation import LearningAccessError, owner_for
 from core.knowledge_index import build_index
 from core.web_source import SearchOutcome, WebResult, WebSearchService
 from ingest.discovery import crawl_forum, fetch_board, fetch_links
@@ -152,8 +153,10 @@ class KnowledgeBaseManagerService:
         opener: Any | None = None,
         page_limit: int = DEFAULT_PAGE_LIMIT,
         search_limit: int = DEFAULT_SEARCH_LIMIT,
+        authority: TrustedActor | None = None,
     ) -> None:
         self._data_root = Path(data_root) if data_root is not None else None
+        self._authority = authority
         self._characters = tuple(
             KbCharacter.from_identity(identity) for identity in all_identities()
         )
@@ -205,9 +208,20 @@ class KnowledgeBaseManagerService:
                 return character
         raise KeyError(f"Unknown character: {key!r}")
 
+    def _authority_for(self, owner: str) -> TrustedActor | None:
+        """The capability for ``owner``, or ``None`` for an ordinary character."""
+        if self._authority is None:
+            return None
+        return self._authority if self._authority.actor == owner_for(owner) else None
+
     def character_dir(self, owner: str | None = None) -> Path:
         """The selected (or named) character's own knowledge-corpus folder."""
-        return character_knowledge_dir(owner or self._selected, root=self._data_root)
+        target = owner or self._selected
+        return character_knowledge_dir(
+            target,
+            root=self._data_root,
+            authority=self._authority_for(target),
+        )
 
     # ------------------------------------------------------------- importers
 
@@ -459,7 +473,12 @@ class KnowledgeBaseManagerService:
 
     def knowledge(self, owner: str | None = None) -> CharacterKnowledge:
         """A read-only view over one character's corpus."""
-        return CharacterKnowledge(owner or self._selected, root=self._data_root)
+        target = owner or self._selected
+        return CharacterKnowledge(
+            target,
+            root=self._data_root,
+            authority=self._authority_for(target),
+        )
 
     def stats(self, owner: str | None = None) -> dict[str, Any]:
         """The selected character's corpus statistics (honest, may be empty)."""
@@ -468,7 +487,13 @@ class KnowledgeBaseManagerService:
     def describe(self, owner: str | None = None) -> str:
         """One honest line about the selected corpus, or the real next step."""
         character = self.selected_character()
-        stats = self.stats(owner)
+        try:
+            stats = self.stats(owner)
+        except LearningAccessError:
+            return (
+                f"{character.name}: this corpus is private; a trusted "
+                "owner capability is required."
+            )
         if not stats.get("present"):
             return (
                 f"{character.name}: no knowledge corpus yet. Add documents, fetch "

@@ -301,8 +301,12 @@ def _dataset_clean() -> bool:
 
 
 def _natasha_self() -> bool:
+    from core.trusted_identity_bootstrap import trusted_test_actor
+
     with tempfile.TemporaryDirectory() as root:
-        scope = AgentLearningScope("natasha", data_root=root)
+        scope = AgentLearningScope(
+            "natasha", data_root=root, authority=trusted_test_actor("natasha")
+        )
         return scope.may_learn_from("natasha")
 
 

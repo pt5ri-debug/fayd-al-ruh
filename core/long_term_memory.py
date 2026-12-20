@@ -30,9 +30,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
-from core.memory_db import BackupReport, MemoryDatabase, MemoryLoadReport
+from core.memory_db import BackupReport, MemoryDatabase, MemoryDatabaseError, MemoryLoadReport
+from core.trusted_identity import TrustedActor, require_private_authority
 from core.memory_record import (
     DURABLE_KINDS,
     SOURCE_SYSTEM,
@@ -177,10 +179,40 @@ class LongTermMemory:
         *,
         database: MemoryDatabase | None = None,
         working_capacity: int = DEFAULT_WORKING_CAPACITY,
+        storage_registry: Any | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         self.owner = owner
+        self._authority = authority
+        require_private_authority(self.owner, authority, operation="opening memory")
+        if database is not None and database.owner != self.owner:
+            raise MemoryDatabaseError(
+                "The supplied memory database belongs to another owner."
+            )
         self._database = database
         self._path = path
+        self._storage = storage_registry
+        # A facade without a storage registry opens a raw, ownerless database.
+        # It must never be pointed at an existing managed owner store: the marker
+        # is the authorization boundary, and opening lazily must not delay that
+        # refusal until a write is attempted.
+        if database is None and storage_registry is None:
+            candidate = Path(str(path)).expanduser()
+            if candidate.is_symlink() or candidate.parent.is_symlink():
+                raise MemoryDatabaseError(
+                    "The memory database path is a symbolic link."
+                )
+            if candidate.is_file() and candidate.stat().st_nlink > 1:
+                raise MemoryDatabaseError(
+                    "The memory database path is a hard link."
+                )
+            if candidate.exists():
+                marker = MemoryDatabase._read_owner_marker(candidate)
+                if marker and marker != self.owner:
+                    raise MemoryDatabaseError(
+                        "The memory database is owned by another owner; refusing to "
+                        "open it without that owner's explicit storage registry."
+                    )
         self.working = WorkingMemoryStore(capacity=working_capacity)
 
     # -- lazy database ------------------------------------------------------
@@ -188,7 +220,13 @@ class LongTermMemory:
     def database(self) -> MemoryDatabase:
         """The durable database, opened on first use."""
         if self._database is None:
-            self._database = MemoryDatabase(self._path)
+            self._database = MemoryDatabase(
+                self._path,
+                owner=self.owner,
+                storage_registry=self._storage,
+                allow_unmanaged_path=self._storage is None,
+                authority=self._authority,
+            )
         return self._database
 
     @property

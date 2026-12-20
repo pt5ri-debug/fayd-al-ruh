@@ -35,18 +35,21 @@ reader can rank or prune without a second formula.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from core.character_learning import (
     MAX_EXCHANGES,
     MAX_FACTS,
     CharacterExchange,
     CharacterLearning,
+    ReadOnlyCharacterLearning,
 )
 from core.learning_isolation import (
     MAIN_MODEL_OWNER,
+    LearningAccessError,
     assert_owner,
     assert_read,
     decide,
@@ -57,6 +60,25 @@ from core.learning_isolation import (
 #: The number of entries one view keeps per store, so a huge character memory
 #: cannot blow up a caller's transcript. Bounded like every other reader here.
 DEFAULT_LIMIT = 200
+
+
+class _ReadOnlyLearningStore:
+    """A tiny immutable read snapshot of a character's record store.
+
+    The memory view only needs ``stats()`` and ``recent()``; keeping those two
+    answers as data means the view never exposes a writable store through a
+    helper.
+    """
+
+    def __init__(self, store: Any) -> None:
+        self._stats = store.stats()
+        self._recent = tuple(store.recent(limit=DEFAULT_LIMIT))
+
+    def stats(self):
+        return self._stats
+
+    def recent(self, *, limit: int = DEFAULT_LIMIT):
+        return self._recent[:limit]
 
 
 @dataclass(frozen=True)
@@ -121,7 +143,6 @@ class MemoryStats:
         )
 
 
-@dataclass
 class CharacterMemoryView:
     """The one read-only view over a character's whole memory.
 
@@ -131,15 +152,18 @@ class CharacterMemoryView:
     for a private character, exactly as the sharing policy requires.
     """
 
-    key: str
-    root: str | Path | None = None
-    reader: str = MAIN_MODEL_OWNER
-    _entries: tuple[MemoryEntry, ...] = field(default=(), repr=False)
-    _stats: MemoryStats | None = field(default=None, repr=False)
-
-    def __post_init__(self) -> None:
+    def __init__(
+        self,
+        key: str,
+        root: str | Path | None = None,
+        reader: str = MAIN_MODEL_OWNER,
+        authority: Any | None = None,
+    ) -> None:
+        self.key = key
+        self._root = root
+        self._authority = authority
         self.owner = owner_for(self.key)
-        self.reader = owner_for(self.reader)
+        self.reader = owner_for(reader)
         assert_owner(self.owner)
         assert_owner(self.reader)
         # The view never grants itself the read: the caller's identity is checked
@@ -148,6 +172,15 @@ class CharacterMemoryView:
         self.decision = decide(self.reader, self.owner)
         self.allowed = self.decision.allowed
         self.denied_reason = "" if self.allowed else self.decision.reason
+
+    @property
+    def root(self) -> str | Path | None:
+        """The view's data root, exposed only to the owner it belongs to."""
+        if self.reader != self.owner:
+            raise LearningAccessError(
+                "A cross-owner memory view does not expose its filesystem root."
+            )
+        return self._root
 
     # -- reading ------------------------------------------------------------
 
@@ -336,24 +369,50 @@ class CharacterMemoryView:
         forgetting is explicit and recorded rather than a silent trim. A fact with
         no recorded age is never pruned -- the module refuses to forget something
         it cannot date.
+
+        Pruning is **owner-only**: a permitted cross-owner read may preview what
+        would fade, but ``apply=True`` from any other reader raises
+        :class:`core.learning_isolation.LearningAccessError` before the store is
+        touched.
         """
         if not self.allowed:
             return ()
+        if apply and self.reader != self.owner:
+            raise LearningAccessError(
+                "pruning is self-only; a cross-owner reader may preview faded facts."
+            )
         aged = [(fact, age) for fact, age in self._learning().fact_records() if age]
         if not aged:
             return ()
         scored = apply_fact_decay(tuple(aged), rate=rate, now=now)
         faded = tuple(fact for fact, retention in scored if retention < floor)
         if apply and faded:
-            learning = self._learning()
+            # The writable object is created here and never returned, so a
+            # cross-owner caller cannot obtain it from the view. The earlier
+            # reader == owner check is still the authorization gate.
+            learning = CharacterLearning(
+                self.owner,
+                root=self._root,
+                reader=self.owner,
+                authority=self._authority,
+            )
             for fact in faded:
                 learning.forget_fact(fact)
         return faded
 
     # -- internals ----------------------------------------------------------
 
-    def _learning(self) -> CharacterLearning:
-        return CharacterLearning(self.owner, root=self.root)
+    def _learning(self) -> ReadOnlyCharacterLearning:
+        """A snapshot, never the writable learning object."""
+        learning = CharacterLearning.read_for(
+            self.owner,
+            root=self._root,
+            reader=self.reader,
+            authority=self._authority,
+        )
+        if isinstance(learning, ReadOnlyCharacterLearning):
+            return learning
+        return ReadOnlyCharacterLearning(learning)
 
     def _record_count(self) -> int:
         store = self._record_store()
@@ -390,11 +449,10 @@ class CharacterMemoryView:
     def _record_store(self):
         """The character's own record store, or ``None`` when it may not be read.
 
-        The isolation guard runs **before** any path is resolved. The reader is
-        the character itself -- a character may always read its *own* records --
-        so the view shows a character its own memory while the cross-character
-        and main-model rules are untouched (this module never reads another
-        character's store and never lets the main model reach Natasha's).
+        The isolation guard runs **before** any path is resolved. The view's
+        reader may be the character itself or the main model (for a shareable
+        character); the store is always read-only, so a permitted cross-owner
+        preview can never write and Natasha's store remains refused.
         """
         try:
             assert_read(self.reader, self.owner)
@@ -403,7 +461,13 @@ class CharacterMemoryView:
         try:
             from core.character_learning_store import CharacterLearningStore
 
-            return CharacterLearningStore(self.owner, root=self.root)
+            store = CharacterLearningStore.read_for(
+                self.owner,
+                root=self._root,
+                reader=self.reader,
+                authority=self._authority,
+            )
+            return _ReadOnlyLearningStore(store)
         except Exception:
             return None
 
@@ -471,14 +535,18 @@ def _parse_age(age: str) -> datetime | None:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
-def memory_view(key: str, *, root: str | Path | None = None) -> CharacterMemoryView:
+def memory_view(
+    key: str, *, root: str | Path | None = None, authority: Any | None = None
+) -> CharacterMemoryView:
     """Build the unified memory view for one character (a convenience)."""
-    return CharacterMemoryView(key, root=root)
+    return CharacterMemoryView(key, root=root, authority=authority)
 
 
-def memory_view_stats(key: str, *, root: str | Path | None = None) -> MemoryStats:
+def memory_view_stats(
+    key: str, *, root: str | Path | None = None, authority: Any | None = None
+) -> MemoryStats:
     """The counts for one character, without building the full view's entries."""
-    return CharacterMemoryView(key, root=root).stats()
+    return CharacterMemoryView(key, root=root, authority=authority).stats()
 
 
 __all__ = [

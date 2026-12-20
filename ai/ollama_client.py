@@ -1,6 +1,3 @@
-import requests
-
-
 class OllamaClient:
     """
     Client for communicating with a local Ollama server.
@@ -19,6 +16,13 @@ class OllamaClient:
         Send a prompt to the local AI model
         and return its response.
         """
+        try:
+            import requests  # type: ignore[import-untyped]
+        except ImportError as error:
+            raise RuntimeError(
+                "The Ollama client needs the optional 'requests' package; "
+                "install it with `python -m pip install requests`."
+            ) from error
 
         response = requests.post(
             f"{self.base_url}/api/generate",

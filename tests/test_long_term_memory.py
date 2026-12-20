@@ -107,7 +107,7 @@ def test_record_trusted_only_for_a_trusted_status():
 
 # -- the database -----------------------------------------------------------
 def test_database_creates_schema_and_version(tmp_path):
-    db = MemoryDatabase(tmp_path / "m.sqlite3")
+    db = MemoryDatabase(tmp_path / "m.sqlite3", owner="fayd_al_ruh", allow_unmanaged_path=True)
     assert db.schema_version == SCHEMA_VERSION
     ok, message = db.integrity_check()
     assert ok, message
@@ -115,13 +115,13 @@ def test_database_creates_schema_and_version(tmp_path):
 
 def test_database_refuses_a_newer_schema(tmp_path):
     path = tmp_path / "m.sqlite3"
-    MemoryDatabase(path)
+    MemoryDatabase(path, owner="fayd_al_ruh", allow_unmanaged_path=True)
     connection = sqlite3.connect(path)
     connection.execute("UPDATE meta SET value='999' WHERE key='schema_version'")
     connection.commit()
     connection.close()
     with pytest.raises(MemoryDatabaseError):
-        MemoryDatabase(path).migrate()
+        MemoryDatabase(path, owner="fayd_al_ruh", allow_unmanaged_path=True).migrate()
 
 
 def test_database_bounded_page(tmp_path, memory):
@@ -430,7 +430,13 @@ def test_registry_reads_own_memory(tmp_path):
 
 
 def test_registry_refuses_natasha_to_the_main_model(tmp_path):
-    registry = PersonalityMemoryRegistry(data_root=tmp_path)
+    from core.trusted_identity import issue_trusted_actor
+    from core.trusted_identity_bootstrap import trusted_test_issuer
+
+    registry = PersonalityMemoryRegistry(
+        data_root=tmp_path,
+        authority=issue_trusted_actor("natasha", source="test-long-term-memory", issuer=trusted_test_issuer()),
+    )
     registry.owner_memory("natasha", reader="natasha").capture("private", importance=0.5)
     with pytest.raises(LearningAccessError):
         registry.read_memory("fayd_al_ruh", "natasha")

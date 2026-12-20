@@ -338,7 +338,7 @@ class WikipediaFetcher:
         if session is not None:
             self._session = session
         else:  # pragma: no cover - network path
-            import requests
+            import requests  # type: ignore[import-untyped]
 
             self._session = requests.Session()
             self._session.headers.update({"User-Agent": WIKI_USER_AGENT})
@@ -489,7 +489,7 @@ class GutenbergFetcher:
         if session is not None:
             self._session = session
         else:  # pragma: no cover - network path
-            import requests
+            import requests  # type: ignore[import-untyped]
 
             self._session = requests.Session()
             self._session.headers.update({"User-Agent": WIKI_USER_AGENT})

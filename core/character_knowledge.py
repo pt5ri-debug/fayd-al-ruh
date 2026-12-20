@@ -32,8 +32,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.learning_isolation import LearningAccessError, is_owner, owner_for
+from core.learning_isolation import (
+    LearningAccessError,
+    assert_read,
+    is_owner,
+    owner_for,
+)
 from core.paths import characters_dir
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: How many passages a character retrieves for one question. Raised so a
 #: character answers from more of its own corpus at once; still small enough that
@@ -125,7 +131,12 @@ class KnowledgeHit:
     score: float
 
 
-def character_knowledge_dir(owner: str, *, root: Path | str | None = None) -> Path:
+def character_knowledge_dir(
+    owner: str,
+    *,
+    root: Path | str | None = None,
+    authority: TrustedActor | None = None,
+) -> Path:
     """The knowledge-corpus folder for ``owner``.
 
     Resolved from the owner key so isolation holds: a caller passes a character,
@@ -134,10 +145,16 @@ def character_knowledge_dir(owner: str, *, root: Path | str | None = None) -> Pa
     lives under ``<root>/characters/<owner>/knowledge_base``, exactly where the
     learning record lives. ``root=None`` uses the project's own
     :func:`core.paths.characters_dir` (``data/characters``).
+
+    A private owner's path is resolved only after its capability is verified, so
+    an unauthorized caller fails before any directory is created or named.
     """
     resolved = owner_for(owner)
     if not is_owner(resolved):
         raise LearningAccessError(f"{owner!r} is not a known character.")
+    require_private_authority(
+        resolved, authority, operation="opening character knowledge"
+    )
     base = (Path(root) / "characters") if root is not None else characters_dir()
     return base / resolved / "knowledge_base"
 
@@ -151,15 +168,28 @@ class CharacterKnowledge:
         *,
         root: Path | str | None = None,
         retriever: Any | None = None,
+        storage_registry: Any | None = None,
         limit: int | None = None,
         max_chars: int | None = None,
         passage_chars: int | None = None,
+        reader: str | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         self.key = key
         self.owner = owner_for(key)
         if not is_owner(self.owner):
             raise LearningAccessError(f"{key!r} is not a known character.")
-        self.dir = character_knowledge_dir(self.owner, root=root)
+        self.reader = owner_for(reader or self.owner)
+        require_private_authority(
+            self.owner, authority, operation="opening character knowledge"
+        )
+        assert_read(self.reader, self.owner)
+        if root is None and storage_registry is not None:
+            self.dir = storage_registry.character_knowledge_dir(self.owner)
+        else:
+            self.dir = character_knowledge_dir(
+                self.owner, root=root, authority=authority
+            )
         # The limits are resolved once, from the explicit arguments, the
         # ``FAYD_KNOWLEDGE_*`` env, then the shipped defaults, each clamped, so a
         # character's knowledge presence is tunable per reader without a code change

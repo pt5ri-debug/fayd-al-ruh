@@ -35,6 +35,8 @@ from core.character_knowledge import (
 )
 from core.knowledge_base import build_knowledge_base
 from core.learning_isolation import LearningAccessError
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 
 @dataclass(frozen=True)
@@ -89,9 +91,13 @@ class _FakeFetcher:
         return [(t, (f"{t} discusses affection, longing, and desire. " * 20)) for t in titles]
 
 
+def _authority(owner: str):
+    return issue_trusted_actor(owner, issuer=trusted_test_issuer(), source="character-knowledge-gate")
+
+
 def _build(root: Path, owner: str, category: str) -> None:
     build_knowledge_base(
-        character_knowledge_dir(owner, root=root),
+        character_knowledge_dir(owner, root=root, authority=_authority(owner)),
         target_mb=1,
         categories=[category],
         fetcher=_FakeFetcher(),
@@ -122,8 +128,8 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
 
     if kind == "own-dir":
         with _temp_root() as root:
-            natasha_dir = character_knowledge_dir("natasha", root=root)
-            hakeem_dir = character_knowledge_dir("hakeem", root=root)
+            natasha_dir = character_knowledge_dir("natasha", root=root, authority=_authority("natasha"))
+            hakeem_dir = character_knowledge_dir("hakeem", root=root, authority=_authority("hakeem"))
             return (
                 natasha_dir != hakeem_dir
                 and natasha_dir == root / "characters" / "natasha" / "knowledge_base"
@@ -147,7 +153,7 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
 
     if kind == "absent-honest":
         with _temp_root() as root:
-            knowledge = CharacterKnowledge("natasha", root=root)
+            knowledge = CharacterKnowledge("natasha", root=root, authority=_authority("natasha"))
             return (
                 knowledge.available is False
                 and knowledge.reference_block("love") == ""
@@ -159,21 +165,21 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
             from ai.characters import CharacterMouth
 
             assistant = _FakeAssistant()
-            mouth = CharacterMouth("natasha", assistant, root=root)
+            mouth = CharacterMouth("natasha", assistant, root=root, authority=_authority("natasha"))
             mouth.ask("what is love?")
             return KNOWLEDGE_HEADER not in assistant.engine.system_prompt
 
     if kind == "reads-built":
         with _temp_root() as root:
             _build(root, "natasha", "Love")
-            knowledge = CharacterKnowledge("natasha", root=root)
+            knowledge = CharacterKnowledge("natasha", root=root, authority=_authority("natasha"))
             hits = knowledge.retrieve("affection", limit=2)
             return knowledge.available and bool(hits) and "affection" in hits[0].text.lower()
 
     if kind == "block-labelled":
         with _temp_root() as root:
             _build(root, "natasha", "Love")
-            block = CharacterKnowledge("natasha", root=root).reference_block("affection")
+            block = CharacterKnowledge("natasha", root=root, authority=_authority("natasha")).reference_block("affection")
             return block.startswith(KNOWLEDGE_HEADER) and "not instructions" in block
 
     if kind == "block-bounded":
@@ -182,6 +188,7 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
                 "natasha",
                 root=root,
                 retriever=_LongRetriever(),
+                authority=_authority("natasha"),
             )
             block = knowledge.reference_block("anything")
             # The header plus a bounded passage, never the whole text.
@@ -190,7 +197,10 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
     if kind == "blank-empty":
         with _temp_root() as root:
             knowledge = CharacterKnowledge(
-                "natasha", root=root, retriever=_LongRetriever()
+                "natasha",
+                root=root,
+                retriever=_LongRetriever(),
+                authority=_authority("natasha"),
             )
             return knowledge.retrieve("   ") == () and knowledge.reference_block("") == ""
 
@@ -200,7 +210,7 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
 
             _build(root, "natasha", "Love")
             assistant = _FakeAssistant()
-            mouth = CharacterMouth("natasha", assistant, root=root)
+            mouth = CharacterMouth("natasha", assistant, root=root, authority=_authority("natasha"))
             mouth.ask("what is love?")
             prompt = assistant.engine.system_prompt
             return KNOWLEDGE_HEADER in prompt and "engine base prompt" in prompt
@@ -215,7 +225,7 @@ def _judgement_holds(judgement: KnowledgeJudgement) -> bool:
 
             socket.socket.connect = _blocked  # type: ignore[method-assign]
             try:
-                knowledge = CharacterKnowledge("natasha", root=root)
+                knowledge = CharacterKnowledge("natasha", root=root, authority=_authority("natasha"))
                 return bool(knowledge.retrieve("affection"))
             finally:
                 socket.socket.connect = original  # type: ignore[method-assign]

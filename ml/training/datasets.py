@@ -20,9 +20,9 @@ Honesty rules, enforced here rather than promised in a doc:
 
 * **Nothing is auto-ingested.** This module never reads the conversation store,
   the memory store, or the knowledge graph. A caller must pass the examples.
-* **No private owner is ever accepted silently.** :func:`DatasetBuilder.build`
-  refuses a dataset whose personality scope contains a private owner unless the
-  caller explicitly declares it private, which the training path never does.
+* **No private owner is ever accepted.** :func:`DatasetBuilder.build` refuses a
+  dataset whose personality scope contains a private owner, even when a caller
+  explicitly asks to include private data; the access policy refuses the read.
 * **A version is immutable.** Writing a version that already exists raises rather
   than overwriting it.
 """
@@ -831,9 +831,9 @@ def aggregate_examples(
 
     This is the one function that turns personality learning records into training
     examples, and it asks the Phase-5 isolation policy rather than remembering the
-    rule: every shareable character contributes, and the private one (Natasha) is
-    excluded unless ``include_private`` is set -- which the training path never
-    sets. A character with an empty record contributes nothing.
+    rule: every shareable character contributes, and a private character (Natasha)
+    is never read -- not even when ``include_private`` is set, because the access
+    policy refuses it. A character with an empty record contributes nothing.
     """
     from core.agents.learning_scope import aggregated_dataset_owners
     from core.character_learning import CharacterLearning
@@ -842,9 +842,11 @@ def aggregate_examples(
     owners = aggregated_dataset_owners(include_private=include_private)
     examples: list[TrainingExample] = []
     for owner in owners:
-        if owner == MAIN_MODEL_OWNER:
+        if owner == MAIN_MODEL_OWNER or is_private(owner):
             continue
-        learning = CharacterLearning(mouth_key(owner), root=root)
+        learning = CharacterLearning.read_for(
+            mouth_key(owner), root=root, reader=MAIN_MODEL_OWNER
+        )
         for fact in learning.facts():
             examples.append(
                 TrainingExample(

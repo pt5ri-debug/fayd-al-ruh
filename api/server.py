@@ -33,6 +33,7 @@ from core.learning_isolation import (
 from core.memory_api import MemorySession, open_session
 from core.memory_contracts import CONTRACT_VERSION, ContractError, record_payload
 from core.memory_record import SOURCES, VERIFICATIONS, MemoryKind, MemoryRecord
+from core.trusted_identity_bootstrap import bootstrap_trusted_service
 from core.offline import NetworkDisabled, is_loopback_host
 
 from api.authentication import TokenStore, parse_bearer_header
@@ -182,6 +183,13 @@ class LocalApiServer:
                         self.config.actor,
                         data_root=self.config.data_root,
                         audit=audit,
+                        authority=bootstrap_trusted_service(
+                            "local-api",
+                            # The local API is a public-owner service. It may not
+                            # issue a private capability; Natasha belongs to the
+                            # future Companion Service / Broker boundary.
+                            allowed_private_actors=(),
+                        ).issue(self.config.actor, source="local-api-token"),
                     )
                     self._owns_session = True
                     _ = self._session.memory
@@ -232,7 +240,7 @@ class LocalApiServer:
 
     def _close_owned_session(self) -> None:
         if self._owns_session and self._session is not None:
-            self._session.registry.close()
+            self._session.close()
             self._session = None
 
     def _log(self, kind: str, detail: str, *, actor: str | None = None) -> None:

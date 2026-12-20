@@ -22,8 +22,17 @@ def _audit(tmp_path):
 
 def _session(tmp_path, actor: str):
     from core.memory_api import open_session
+    from core.trusted_identity import issue_trusted_actor
+    from core.trusted_identity_bootstrap import trusted_test_issuer
 
-    return open_session(actor, data_root=tmp_path, audit=_audit(tmp_path))
+    authority = (
+        issue_trusted_actor(actor, source="test-memory-api", issuer=trusted_test_issuer())
+        if actor == "natasha"
+        else None
+    )
+    return open_session(
+        actor, data_root=tmp_path, audit=_audit(tmp_path), authority=authority
+    )
 
 
 def _remember(session, text: str = "Porosity is the void fraction of a rock."):
@@ -306,6 +315,8 @@ def test_a_denied_character_memory_view_returns_nothing(tmp_path) -> None:
 def test_the_legacy_adapters_are_read_only_and_owner_checked(tmp_path) -> None:
     from core.learning_isolation import LearningAccessError
     from core.memory_api import LEGACY_OWNERS, LegacyStoreAdapter
+    from core.trusted_identity import issue_trusted_actor
+    from core.trusted_identity_bootstrap import trusted_test_issuer
 
     path = tmp_path / "legacy.db"
     connection = sqlite3.connect(path)
@@ -313,7 +324,12 @@ def test_the_legacy_adapters_are_read_only_and_owner_checked(tmp_path) -> None:
     connection.execute("INSERT INTO companion_settings VALUES ('mood')")
     connection.commit()
     connection.close()
-    companion = LegacyStoreAdapter("companion", LEGACY_OWNERS["companion"], path)
+    companion = LegacyStoreAdapter(
+        "companion",
+        LEGACY_OWNERS["companion"],
+        path,
+        authority=issue_trusted_actor("natasha", source="test-memory-api", issuer=trusted_test_issuer()),
+    )
     assert companion.stats(reader="natasha")["companion_settings"] == 1
     with pytest.raises(LearningAccessError):
         companion.stats(reader="fayd_al_ruh")

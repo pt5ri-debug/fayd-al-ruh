@@ -9,6 +9,9 @@ network, and each character store is isolated under a temporary data root.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 from core.character_learning import CHARACTER_KEYS, PROJECT_MODEL_KEY, CharacterLearning
 from core.character_memory_view import (
@@ -31,6 +34,11 @@ def _data_root(tmp_path, monkeypatch):
     return tmp_path
 
 
+
+def _learning(key: str):
+    """An explicitly isolated record, never the real default data folder."""
+    return CharacterLearning(key, root=Path(os.environ["FAYD_DATA_DIR"]), reader=key)
+
 # -- the memory view --------------------------------------------------------
 
 
@@ -42,21 +50,21 @@ def test_memory_view_is_empty_before_anything_is_learned():
 
 
 def test_memory_view_reads_back_a_fact():
-    CharacterLearning("vision").add_fact("porosity is the void fraction")
+    _learning("vision").add_fact("porosity is the void fraction")
     view = memory_view("vision")
     texts = [entry.text for entry in view.entries()]
     assert "porosity is the void fraction" in texts
 
 
 def test_memory_view_reads_back_an_exchange():
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.remember(question="what is porosity?", answer="the void fraction")
     entries = memory_view("ultron").entries()
     assert any(entry.kind == "exchange" for entry in entries)
 
 
 def test_memory_view_searches_what_it_holds():
-    learning = CharacterLearning("banner")
+    learning = _learning("banner")
     learning.add_fact("waterflood increases recovery")
     learning.add_fact("acid stimulation increases permeability")
     hits = memory_view("banner").search("permeability")
@@ -65,7 +73,7 @@ def test_memory_view_searches_what_it_holds():
 
 
 def test_memory_view_search_is_empty_for_an_unrelated_query():
-    CharacterLearning("cloud").add_fact("porosity is the void fraction")
+    _learning("cloud").add_fact("porosity is the void fraction")
     assert memory_view("cloud").search("hydraulic fracturing") == ()
 
 
@@ -75,7 +83,7 @@ def test_memory_view_marks_a_private_character():
 
 
 def test_memory_view_stats_round_trip_through_the_helper():
-    CharacterLearning("hakeem").add_fact("the treaty of hudaybiyyah was in 6 AH")
+    _learning("hakeem").add_fact("the treaty of hudaybiyyah was in 6 AH")
     assert memory_view_stats("hakeem").facts == 1
 
 
@@ -87,7 +95,7 @@ def test_memory_view_owner_is_resolved_from_the_key():
 
 
 def test_fact_decay_ranks_without_deleting():
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("a")
     learning.add_fact("b")
     ranked = apply_fact_decay(learning.facts(), rate=0.01)
@@ -100,7 +108,7 @@ def test_fact_decay_ranks_without_deleting():
 
 
 def test_add_fact_stamps_an_age():
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("porosity is the void fraction")
     records = learning.fact_records()
     assert len(records) == 1
@@ -112,7 +120,7 @@ def test_add_fact_stamps_an_age():
 def test_older_fact_fades_below_a_newer_one():
     from datetime import UTC, datetime, timedelta
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("old fact")
     old = (datetime.now(UTC) - timedelta(days=400)).isoformat()
     learning.record.fact_ages["old fact"] = old
@@ -127,12 +135,12 @@ def test_older_fact_fades_below_a_newer_one():
 def test_decay_never_prunes_a_fact_with_no_age():
     from core.character_memory_view import CharacterMemoryView
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("ageless fact")
     # Simulate a record written before ages existed.
     learning.record.fact_ages.clear()
     learning._save(merge=False)
-    view = CharacterMemoryView("ultron")
+    view = CharacterMemoryView("ultron", reader="ultron")
     assert view.prune_faded(floor=0.9) == ()
     assert learning.facts() == ("ageless fact",)
 
@@ -142,26 +150,26 @@ def test_prune_faded_reports_then_forgets_only_when_asked():
 
     from core.character_memory_view import CharacterMemoryView
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("stale fact")
     learning.record.fact_ages["stale fact"] = (
         datetime.now(UTC) - timedelta(days=400)
     ).isoformat()
     learning._save(merge=False)
-    view = CharacterMemoryView("ultron")
+    view = CharacterMemoryView("ultron", reader="ultron")
 
     reported = view.prune_faded(floor=0.5)
     assert reported == ("stale fact",)
     # Read-only by default: the fact is still there.
-    assert CharacterLearning("ultron").facts() == ("stale fact",)
+    assert _learning("ultron").facts() == ("stale fact",)
 
     applied = view.prune_faded(floor=0.5, apply=True)
     assert applied == ("stale fact",)
-    assert CharacterLearning("ultron").facts() == ()
+    assert _learning("ultron").facts() == ()
 
 
 def test_forget_fact_reports_whether_it_was_there():
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("a fact")
     assert learning.forget_fact("a fact") is True
     assert learning.forget_fact("a fact") is False
@@ -171,13 +179,13 @@ def test_forget_fact_reports_whether_it_was_there():
 def test_fact_ages_survive_a_reload():
     from datetime import UTC, datetime, timedelta
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("a fact")
     old = (datetime.now(UTC) - timedelta(days=200)).isoformat()
     learning.record.fact_ages["a fact"] = old
     learning._save(merge=False)
 
-    reopened = CharacterLearning("ultron")
+    reopened = _learning("ultron")
     assert reopened.fact_records() == (("a fact", old),)
 
 
@@ -187,7 +195,7 @@ def test_fact_ages_survive_a_reload():
 def test_rank_exchanges_puts_the_relevant_one_first():
     from core.character_memory_view import CharacterMemoryView
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.remember("How do I bake bread?", "Mix flour, water, and yeast.")
     learning.remember("What is permeability?", "The ability of rock to transmit fluid.")
     view = CharacterMemoryView("ultron")
@@ -200,7 +208,7 @@ def test_rank_exchanges_puts_the_relevant_one_first():
 def test_rank_exchanges_skips_the_question_on_screen():
     from core.character_memory_view import CharacterMemoryView
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.remember("What is permeability?", "The ability to transmit fluid.")
     learning.remember("What is porosity?", "The void fraction.")
     view = CharacterMemoryView("ultron")
@@ -214,7 +222,7 @@ def test_rank_exchanges_skips_the_question_on_screen():
 def test_rank_exchanges_is_empty_for_a_blank_question():
     from core.character_memory_view import CharacterMemoryView
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.remember("q", "a")
     assert CharacterMemoryView("ultron").rank_exchanges("   ") == ()
 
@@ -222,7 +230,7 @@ def test_rank_exchanges_is_empty_for_a_blank_question():
 def test_recall_matches_search():
     from core.character_memory_view import CharacterMemoryView
 
-    learning = CharacterLearning("ultron")
+    learning = _learning("ultron")
     learning.add_fact("porosity is the void fraction")
     view = CharacterMemoryView("ultron")
     assert [hit.entry.text for hit in view.recall("porosity")] == [
@@ -247,8 +255,8 @@ def test_wrapper_uses_relevant_recall_in_the_prompt():
 
             return _A()
 
-    CL("ultron").remember("How do I bake bread?", "Mix flour and yeast.")
-    CL("ultron").remember("What is permeability?", "The ability to transmit fluid.")
+    CL("ultron", root=Path(os.environ["FAYD_DATA_DIR"])).remember("How do I bake bread?", "Mix flour and yeast.")
+    CL("ultron", root=Path(os.environ["FAYD_DATA_DIR"])).remember("What is permeability?", "The ability to transmit fluid.")
     mouth = _Mouth()
     character = wrap_character("ultron", mouth)
     # A fresh wrapper renders the standing prompt on its first answer, choosing
@@ -511,7 +519,7 @@ def test_character_cli_memory_is_honest_when_empty(capsys):
 
 
 def test_character_cli_memory_reads_a_learned_fact(capsys):
-    CharacterLearning("vision").add_fact("porosity is the void fraction")
+    _learning("vision").add_fact("porosity is the void fraction")
     from cli.characters import main
 
     code = main(["memory", "vision", "--search", "porosity"])

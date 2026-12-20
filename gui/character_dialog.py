@@ -50,7 +50,7 @@ from core.character_config import (
     CharacterConfig,
     ConfigError,
 )
-from core.learning_isolation import MAIN_MODEL_OWNER, is_private
+from core.learning_isolation import LearningAccessError, MAIN_MODEL_OWNER, is_private
 
 from gui.character_manager import CharacterManagerService
 from gui.dialog_base import ThemedDialog
@@ -660,7 +660,7 @@ class CharacterManagerDialog(ThemedDialog):
             return
         try:
             stored = self.service.remember_fact(self._current, text)
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, LearningAccessError) as error:
             self._status.configure(text=f"Could not remember that: {error}")
             return
         self._fact_var.set("")
@@ -672,7 +672,11 @@ class CharacterManagerDialog(ThemedDialog):
 
     def _on_forget_facts(self) -> None:
         """Clear the chosen character's memory (facts and exchanges)."""
-        self.service.forget_facts(self._current, confirm=True)
+        try:
+            self.service.forget_facts(self._current, confirm=True)
+        except (ValueError, OSError, LearningAccessError) as error:
+            self._status.configure(text=f"Could not clear the memory: {error}")
+            return
         self._show_facts(self.service.facts(self._current))
         self._status.configure(text=f"{self._current}'s memory was cleared.")
 
@@ -680,7 +684,7 @@ class CharacterManagerDialog(ThemedDialog):
         """Seed the character's memory from the project's own authored knowledge."""
         try:
             outcome = self.service.seed(self._current, limit=40, conversations=True)
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, LearningAccessError) as error:
             self._status.configure(text=f"Could not seed: {error}")
             return
         self._show_facts(self.service.facts(self._current))
@@ -893,7 +897,7 @@ class CharacterManagerDialog(ThemedDialog):
     def _on_export(self) -> None:
         try:
             path = self.service.export(self._current)
-        except OSError as error:
+        except (OSError, LearningAccessError) as error:
             self._add_note(f"Could not export: {error}")
             return
         self._add_note(f"Exported to {path}.")
@@ -905,7 +909,11 @@ class CharacterManagerDialog(ThemedDialog):
             parent=self.window,
         ):
             return
-        self.service.reset_learning(self._current, confirm=True)
+        try:
+            self.service.reset_learning(self._current, confirm=True)
+        except (ValueError, OSError, LearningAccessError) as error:
+            self._status.configure(text=f"Could not reset the learning records: {error}")
+            return
         self._rebuild_form()
         self._status.configure(text=f"{self._current}'s learning records were reset.")
 

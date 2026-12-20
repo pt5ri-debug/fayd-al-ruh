@@ -35,8 +35,14 @@ _EXIT_FAILURE = 5
 
 
 def _service(args: argparse.Namespace) -> MaintenanceService:
+    """Build the service without accepting an identity from the process environment.
+
+    A CLI invocation has no authenticated local session here, so owner-scoped
+    memory and learning backup/restore fail closed in :class:`MaintenanceService`.
+    Shared stores (the knowledge base) remain available.
+    """
     root = getattr(args, "data_root", None)
-    return MaintenanceService(root)
+    return MaintenanceService(root, owner="")
 
 
 def _fail(message: str, code: int) -> int:
