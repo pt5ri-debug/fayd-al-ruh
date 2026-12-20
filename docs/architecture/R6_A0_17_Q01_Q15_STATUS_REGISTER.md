@@ -111,17 +111,20 @@
 
 ## Q-12 — Accessibility/localization
 
-- **Decision:** UNDER REVIEW.
+- **Decision:** APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY.
 - **Plan:** PLAN PREPARED.
 - **Execution:** NOT STARTED.
 - **Evidence:** MISSING.
 - **Acceptance:** NOT ASSESSED.
 - **Blocker:** B-18 OPEN.
 - **Mappings:** DA-08, DC-07, P-15; B-18.
+- **Implementation authorization:** NOT GRANTED.
+- **DC-07 execution authorization:** NOT GRANTED.
 - **Policy:** P-15 — Platform Accessibility and Localization Governance is **APPROVED — L1 DESIGN / POLICY ONLY**. P-13 remains a historical cross-reference; original not recovered. Any `APPROVED` status for P-13 refers only to the available historical cross-reference record.
 - **Required:** keyboard, focus, SR, contrast, zoom, bidi, tables/forms, error announcements, native desktop behavior, platform-specific evidence, mandatory N/A workflow, AT review, Arabic/RTL review, evidence governance, fail-closed interim policy, separation of execution and acceptance, regression policy.
 - **Criterion inventory:** `POLICY REQUIREMENT APPROVED — CRITERION INVENTORY NOT PREPARED`.
 - **Conditional acceptance:** `CONDITIONALLY ACCEPTED` is not in effect for DA-08 or DC-07 and cannot bypass fail-closed acceptance.
+- **Approval constraint:** DA-08 approval does not authorize DC-07, establish platform conformance, or establish platform acceptance. DC-07 remains `EXECUTION NOT STARTED`; B-18 remains `OPEN`.
 - **No acceptance claim.**
 
 ## Q-13 — Complex studios

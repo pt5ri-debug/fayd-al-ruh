@@ -29,7 +29,7 @@ Nine DA statements are **not** nine new Q approvals and **not** nine implementat
 | DA-05 | **APPROVED — L1 DESIGN ONLY** |
 | DA-06, DA-09 | Awaiting explicit owner decision |
 | DA-07 | **APPROVED — L1 DESIGN ONLY** |
-| DA-08 | UNDER REVIEW — PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED |
+| DA-08 | **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN |
 | DA-10 | **APPROVED — L1 DESIGN ONLY** |
 | P-15 | **APPROVED — L1 DESIGN / POLICY ONLY** |
 | DC-01–DC-06 | Unchanged conditional status |
@@ -538,7 +538,7 @@ Linux-only checks must not be presented as proof of Windows security.
 
 **DA-01/DA-02/DA-03/DA-04 relationship:** all remain **APPROVED — L1 DESIGN ONLY**. DA-05 does not supersede them, does not resolve the app-profile-to-memory-owner mapping, does not expand the DA-03 allowlist, and does not alter the DA-04 streaming boundary. DA-04 streaming authentication and implementation details remain OPEN.
 
-**DA-06 and DA-09:** remain awaiting separate explicit owner decisions. DA-08 is under review (plan prepared; execution not started; evidence missing; acceptance not assessed). DA-07 and DA-10 are separately approved below; P-15 is separately approved below. Neither alters DA-06/Q-07.
+**DA-06 and DA-09:** remain awaiting separate explicit owner decisions. DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY** (plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open). DA-07 and DA-10 are separately approved below; P-15 is separately approved below. Neither alters DA-06/Q-07.
 
 ### DA-06 — Q-07 own/shareable access and Natasha-private denial policy
 
@@ -635,7 +635,7 @@ These remain design requirements and future verification topics. No tests or run
 
 **Exclusions:** no implementation; no source-code changes; no security verification; no production acceptance; no B-series blocker closure/downgrade/reclassification; no role or permission assignment; no administrative command allowlist; no authentication mechanism, token lifetime, session timeout, or numeric security parameter; no app-profile-to-memory-owner mapping approval; no Natasha-private memory access change; no change to DA-03's allowlist; no change to DA-05's administrative boundary; no retroactive reinterpretation of Q-09.
 
-**Dependencies:** DA-01, DA-02, DA-03, and DA-05 remain mandatory and are not superseded. DA-08 and DC-07 remain separate accessibility decisions/acceptance activities. P-13 remains a historical cross-reference; P-15 is a separate approved platform governance decision. R6-A0.7 remains **NOT ACCEPTED**.
+**Dependencies:** DA-01, DA-02, DA-03, and DA-05 remain mandatory and are not superseded. DA-08 is approved at L1 plan level only; DC-07 remains a separate execution activity. P-13 remains a historical cross-reference; P-15 is a separate approved platform governance decision. R6-A0.7 remains **NOT ACCEPTED**.
 
 ### P-15 — Platform Accessibility and Localization Governance
 
@@ -657,16 +657,24 @@ These remain design requirements and future verification topics. No tests or run
 
 ### DA-08 — Q-12 WCAG 2.2 AA and RTL/LTR acceptance plan
 
-**Status:** `UNDER REVIEW`; Plan `PLAN PREPARED`; Execution `NOT STARTED`; Evidence `MISSING`; Acceptance `NOT ASSESSED`; B-18 `OPEN`.
+**Status:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; Plan `PLAN PREPARED`; Execution `NOT STARTED`; Evidence `MISSING`; Acceptance `NOT ASSESSED`; B-18 `OPEN`; Implementation authorization `NOT GRANTED`; DC-07 execution authorization `NOT GRANTED`.
 
 **Reconciliation:** DA-08 is reconciled against AM-1 through AM-9 and P-15. The plan adopts the requirement to prepare and classify the full WCAG 2.2 A/AA inventory; the criterion inventory itself is `POLICY REQUIREMENT APPROVED — CRITERION INVENTORY NOT PREPARED`. The plan also adopts the mandatory N/A workflow, platform-specific RTL/LTR evidence, keyboard and focus requirements (P-15 §8A), the accessibility coverage framework (P-15 §8B), risk-based AT review, layered evidence, fail-closed failure rules, the `CONDITIONALLY ACCEPTED` guardrail (P-15 §7A), separation from P-15/DC-07/B-18, and the owner-policy decision boundaries. See [`R6_A0_32_DA08_RECONCILIATION.md`](R6_A0_32_DA08_RECONCILIATION.md).
 
-**P-15 status:** `OWNER DECISION RECORDED`. P-15 and its approved platform scope are not part of this DA-08 approval request and must not be requested again.
+**P-15 status:** `OWNER DECISION RECORDED`. P-15 and its approved platform scope were not part of the DA-08 approval request and must not be requested again.
 
-**Recommended approval wording (not yet approved):** "I approve the reconciled accessibility acceptance plan and targets: WCAG 2.2 AA where applicable, Arabic RTL, English LTR, keyboard navigation, focus behavior, screen-reader support, contrast, zoom, bidirectional text, tables and forms, error announcements, native desktop behavior, platform-specific evidence, and the mandatory N/A, AT, Arabic-review, evidence, fail-closed, separation, and regression policies."
+**Owner approval record:** DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**. The approval is subject to all seven owner constraints below.
+
+1. DA-08 approval does not authorize starting DC-07.
+2. DA-08 approval does not establish accessibility conformance or actual acceptance of any platform.
+3. DC-07 remains `EXECUTION NOT STARTED`.
+4. B-18 remains `OPEN`.
+5. AT test combinations, qualified Arabic/RTL reviewers, and evidence-retention duration must be determined before the relevant execution stages specified in the governing documents.
+6. No failed mandatory criterion may be accepted. Missing evidence must never be treated as a successful result.
+7. P-13 must not be reinterpreted as a recovered decision. P-15 remains an independent decision.
 
 - **Scope:** L1 plan.
-- **Exclusions:** no accessibility acceptance is claimed; DA-08 is not finally approved.
+- **Exclusions:** no accessibility acceptance is claimed; no implementation authorization; no DC-07 execution authorization; no platform conformance or platform acceptance established.
 - **Remaining verification:** executed evidence, native review, and the designated DC-07 acceptance authority.
 
 ### DA-09 — Q-13 deferral of complex studios
@@ -727,7 +735,7 @@ The previously discussed categories A–E (read, review, approve, execute, secur
 
 **DA-01/DA-02/DA-03/DA-04/DA-05 relationship:** all remain **APPROVED — L1 DESIGN ONLY** and are not superseded. The app-profile-to-memory-owner mapping remains OPEN; the DA-03 allowlist is unchanged; `memory.search_own` and `memory.read_own` remain deferred; Natasha Relay remains the five approved operations; DA-04 streaming authentication and implementation details remain OPEN; DA-05 administrative IPC and authentication boundaries remain mandatory, with authentication and Windows verification OPEN.
 
-**DA-09:** remains awaiting separate explicit owner decision. DA-08 is under review; P-15 is approved separately above.
+**DA-09:** remains awaiting separate explicit owner decision. DA-08 is approved at L1 plan level only; P-15 is approved separately above.
 
 **Explicit limitations:** L1 design approval only. DA-10 does not authorize source-code implementation, React/Tauri implementation, Broker/Companion implementation, Windows service creation or configuration, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or any change to data, schemas, databases, or existing runtime behavior. Windows verification and independent security review/acceptance remain UNVERIFIED.
 
@@ -747,4 +755,4 @@ Approving any DA item:
 
 ## 5. Status
 
-**DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY. P-15 APPROVED — L1 DESIGN / POLICY ONLY. DA-06 AND DA-09 REMAIN AWAITING OWNER DECISION. DA-08 UNDER REVIEW — PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED.**
+**DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY. P-15 APPROVED — L1 DESIGN / POLICY ONLY. DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN. DA-06 AND DA-09 REMAIN AWAITING OWNER DECISION.**

@@ -1,10 +1,12 @@
 # R6-A0.33 — DA-08 Final Readiness Report
 
+> **Historical snapshot (R6-A0.33):** DA-08 was `UNDER REVIEW` at the time of this report. It was subsequently approved in R6-A0.35 as `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`. The body below records the state at the time and is not rewritten.
+
 ## 1. Final verdict
 
 **COMPLETE — DA-08 READY FOR OWNER DECISION.**
 
-DA-08 remains **UNDER REVIEW** and has **not** been approved by this task. The six consistency corrections C-01 through C-06 are complete. DA-08 is ready for a separate owner decision on DA-08 itself.
+At the time of this report, DA-08 remained **UNDER REVIEW** and had **not** been approved by this task. The six consistency corrections C-01 through C-06 are complete. DA-08 is ready for a separate owner decision on DA-08 itself.
 
 ## 2. Correction matrix — C-01 through C-06
 
@@ -23,7 +25,7 @@ DA-08 remains **UNDER REVIEW** and has **not** been approved by this task. The s
 |---|---|
 | P-15 | APPROVED — L1 DESIGN / POLICY ONLY |
 | P-13 | Historical cross-reference; original decision not recovered |
-| DA-08 | UNDER REVIEW |
+| DA-08 at the time of this report | UNDER REVIEW |
 | DA-08 plan | PLAN PREPARED |
 | DA-08 execution | EXECUTION NOT STARTED |
 | DA-08 evidence | EVIDENCE MISSING |
@@ -133,4 +135,4 @@ Do not reconfirm P-15 or its approved platform scope. The remaining decisions ar
 
 ## 11. Final statement
 
-**C-01 THROUGH C-06 COMPLETE. P-15 OWNER DECISION RECORDED. P-13 HISTORICAL ONLY; ORIGINAL NOT RECOVERED. DA-08 UNDER REVIEW; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED. DA-08 NOT APPROVED. DC-07 NOT STARTED. B-18 OPEN. R6-A0.7 NOT ACCEPTED.**
+**C-01 THROUGH C-06 COMPLETE. P-15 OWNER DECISION RECORDED. P-13 HISTORICAL ONLY; ORIGINAL NOT RECOVERED. DA-08 UNDER REVIEW AT THE TIME OF THIS REPORT; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED. DA-08 NOT APPROVED AT THE TIME OF THIS REPORT. DC-07 NOT STARTED. B-18 OPEN. R6-A0.7 NOT ACCEPTED.**

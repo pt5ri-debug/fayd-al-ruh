@@ -10,7 +10,7 @@
 
 **P-13 relationship:** P-13 remains a historical cross-reference only. Its original decision text and provenance were not recovered. P-15 is not recovered P-13, does not claim historical equivalence, and does not reinterpret P-13. Any `APPROVED` status shown for P-13 in the traceability matrix refers only to the available historical cross-reference record; it does not establish the original decision text, scope, wording, or approval date.
 
-**DA-08 relationship:** P-15 approval does not approve DA-08. DA-08 remains `UNDER REVIEW`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`.
+**DA-08 relationship:** P-15 remains independent. DA-08 is separately **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; that approval does not authorize DC-07, implementation, platform conformance, or platform acceptance. DC-07 remains `EXECUTION NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; B-18 `OPEN`.
 
 ## 2. Identifier validation
 
@@ -153,6 +153,10 @@ Keyboard operability and focus management are mandatory policy requirements for 
 - **Logical and predictable focus order:** focus order must follow the visual and reading order, and must remain stable across rerenders and route/screen changes.
 - **Visible focus indication:** every keyboard-focusable control must show a visible focus indicator with sufficient contrast.
 - **Focus not obscured:** focused controls must not be hidden behind sticky headers, footers, overlays, or other content.
+- **Keyboard trap vs modal focus containment:** an unintended keyboard trap — focus entering a control or region and being unable to leave it by keyboard — is prohibited. Modal focus containment is intentional and temporary: while a modal dialog is open, focus may be constrained to that dialog, but it must remain keyboard-navigable, provide a keyboard-operable close path, and restore focus on close. Containment is not a trap.
+- **Escape behavior:** Escape must dismiss a dialog, overlay, menu, or popup where platform conventions provide it, without silently losing user data. If Escape cannot close a surface, a documented keyboard-operable alternative must be provided.
+- **Skip navigation:** where repeated navigation blocks precede the main content, a keyboard-operable skip mechanism must be available.
+- **Route and screen-change focus:** after a route change, screen change, or major dynamic update, focus must move to a logical heading or control and be positioned predictably; focus must not remain on a removed or hidden element.
 - **Dialogs and overlays:** opening a dialog or overlay must move focus into it, keep focus within it while modal, and provide a keyboard-operable close path.
 - **Focus restoration:** closing a dialog or overlay must restore focus to the control that opened it, or to a documented logical fallback.
 - **Navigation and interactive controls:** menus, tabs, composite widgets, tables, forms, and custom controls must expose keyboard behavior appropriate to their role.
@@ -244,7 +248,7 @@ Developers must not independently approve their own implementation. The actual D
 
 ## 14. DC-07 and B-18
 
-- DA-08: `UNDER REVIEW`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`.
+- DA-08: `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; implementation `NOT GRANTED`.
 - DC-07: `EXECUTION NOT STARTED`.
 - Evidence: `MISSING`.
 - Acceptance: `NOT ASSESSED`.
@@ -267,4 +271,4 @@ No accessibility or RTL/LTR tests are authorized by P-15. No WCAG conformance, d
 
 ## 16. Status
 
-**P-15 APPROVED — L1 DESIGN / POLICY ONLY. P-13 REMAINS HISTORICAL. DA-08 UNDER REVIEW; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED. DC-07 NOT STARTED. B-18 OPEN. NO IMPLEMENTATION OR ACCESSIBILITY ACCEPTANCE AUTHORIZED.**
+**P-15 APPROVED — L1 DESIGN / POLICY ONLY. P-13 REMAINS HISTORICAL. DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; IMPLEMENTATION NOT GRANTED. DC-07 NOT STARTED. B-18 OPEN. NO IMPLEMENTATION OR ACCESSIBILITY ACCEPTANCE AUTHORIZED.**

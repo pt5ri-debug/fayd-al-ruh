@@ -161,10 +161,10 @@ Documents updated for this record: owner approval package, owner response templa
 - **No invented parameters:** no financial thresholds, spending limits, appointment categories, delegation rules, numeric security parameters, or technical mechanisms are approved.
 - **DA-06 relationship:** DA-06 remains the existing Q-07 own/shareable/Natasha-private decision. DA-10 does not alter Q-07, DC-06, B-06, or B-14.
 - **DA-01/DA-02/DA-03/DA-04/DA-05:** remain approved; mapping remains OPEN; DA-03 allowlist unchanged; memory search/read deferred; Natasha Relay five operations unchanged; DA-04 streaming authentication/implementation details OPEN; DA-05 administrative IPC and authentication boundaries mandatory, with authentication and Windows verification OPEN.
-- **DA-08:** under review; plan prepared; execution not started; evidence missing; acceptance not assessed. **DA-09:** remains awaiting owner decision. DA-07 is separately approved and recorded in 4G; P-15 is separately approved and recorded in 4H.
+- **DA-08 at the time of 4F:** under review; plan prepared; execution not started; evidence missing; acceptance not assessed. **DA-09:** remains awaiting owner decision. DA-07 is separately approved and recorded in 4G; P-15 is separately approved and recorded in 4H. DA-08 was subsequently approved in 4K.
 - **No source-code implementation:** DA-10 does not authorize source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change.
 - **Blocker relationship:** B-01 NOT ACCEPTED; B-06/B-14 UNVERIFIED; B-08 POLICY; B-11 OPEN; B-13 UNREVIEWED; B-15 UNVERIFIED; R6-A0.7 NOT ACCEPTED.
-- **Other decisions:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 remain unchanged; DA-07 is recorded in 4G; DA-08 is reconciled but not approved; P-15 is recorded in 4H.
+- **Other decisions:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 remain unchanged; DA-07 is recorded in 4G; DA-08 was subsequently approved in 4K; P-15 is recorded in 4H.
 
 Documents updated for this record: owner approval package, owner response template, traceability matrix, identifier policy, Q status register, authorization boundaries, README, blocker cross-reference, and this provenance document.
 
@@ -188,7 +188,7 @@ Documents updated for this record: owner approval package, owner response templa
 - **B-9 — Navigation Lifecycle and Failure Handling:** design requirements for direct URL/deep-link access, unauthorized navigation requests, stale permissions after profile/session changes, session expiration/reauthentication, cross-profile navigation, and safe error handling without sensitive disclosure; no tests or runtime behavior claimed.
 - **Scope:** L1 design only; no implementation, source-code changes, security verification, production acceptance, or blocker closure.
 - **Dependencies:** DA-01, DA-02, DA-03, and DA-05 remain mandatory; DA-08/DC-07 remain separate; P-15 is a separate approved platform governance decision; R6-A0.7 remains NOT ACCEPTED.
-- **Other decisions:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 remain unchanged; DA-08 is reconciled but not approved; P-15 is recorded in 4H.
+- **Other decisions:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 remain unchanged; DA-08 was subsequently approved in 4K; P-15 is recorded in 4H.
 
 Documents updated for this record: owner approval package, owner response template, traceability matrix, identifier policy, Q status register, authorization boundaries, README, blocker cross-reference, and this provenance document.
 
@@ -201,7 +201,7 @@ Documents updated for this record: owner approval package, owner response templa
 - **P-13 relationship:** P-13 remains a historical cross-reference only; original text and provenance were not recovered. P-15 is a new decision, not recovered P-13.
 - **Identifier validation:** P-15 was unused in the current working tree and the 17 locally available commits. The shallow clone prevents a claim of global identifier uniqueness; P-15 is recorded with that disclosed registration limitation.
 - **Scope:** React + Tauri, Tkinter, and any future browser-based UI formally added to project scope; separate platform acceptance profiles and evidence.
-- **DA-08:** reconciled against AM-1 through AM-9; not approved. Decision `UNDER REVIEW`; Plan `PLAN PREPARED`; Execution `NOT STARTED`; Evidence `MISSING`; Acceptance `NOT ASSESSED`; B-18 `OPEN`.
+- **DA-08 at the time of 4H:** reconciled against AM-1 through AM-9; not approved. Decision `UNDER REVIEW`; Plan `PLAN PREPARED`; Execution `NOT STARTED`; Evidence `MISSING`; Acceptance `NOT ASSESSED`; B-18 `OPEN`. DA-08 was subsequently approved in 4K.
 - **DC-07:** `EXECUTION NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`.
 - **No implementation:** P-15 and DA-08 reconciliation do not authorize source code, tests, accessibility acceptance, WCAG conformance, Windows verification, or B-18 closure.
 - **Documents updated:** owner approval package, owner response template, traceability matrix, identifier policy, Q status register, authorization boundaries, README, blocker cross-reference, and this provenance document. New: `R6_A0_32_P15_ACCESSIBILITY_GOVERNANCE.md` and `R6_A0_32_DA08_RECONCILIATION.md`.
@@ -216,9 +216,47 @@ Documents updated for this record: owner approval package, owner response templa
 - **C-04:** P-15 §8B added as the accessibility coverage framework; DA-08 AM-6 points to it.
 - **C-05:** `CONDITIONALLY ACCEPTED` guardrail added to P-15 §7A and the identifier policy.
 - **C-06:** P-13 `APPROVED` qualified as historical cross-reference only; `ORIGINAL P-13 DECISION NOT RECOVERED` preserved.
-- **Statuses unchanged:** DA-08 `UNDER REVIEW`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; DC-07 `EXECUTION NOT STARTED`; B-18 `OPEN`; R6-A0.7 `NOT ACCEPTED`.
+- **Statuses at the time of 4I:** DA-08 `UNDER REVIEW`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; DC-07 `EXECUTION NOT STARTED`; B-18 `OPEN`; R6-A0.7 `NOT ACCEPTED`. DA-08 was subsequently approved in 4K.
 - **No implementation:** this correction does not approve DA-08, execute DC-07, accept accessibility, claim WCAG conformance, or close B-18.
 - **Report:** `R6_A0_33_DA08_FINAL_READINESS_REPORT.md`.
+
+## 4J. R6-A0.34 — DA-08 final consistency alignment
+
+**Source of change:** documentation-only alignment recommended after R6-A0.33. No approval date invented.
+
+- **Keyboard trap vs modal containment:** P-15 §8A now distinguishes an unintended keyboard trap from intentional modal focus containment.
+- **Escape / skip navigation / route focus:** P-15 §8A now explicitly covers Escape behavior, skip navigation, and route/screen-change focus; DA-08 AM-4 points to those requirements.
+- **Delegated vs deferred:** DA-08 AM-9 records that delegated P-15 governance decisions are approved, while AT combinations, the native Arabic reviewer, and the evidence retention period are deferred operational choices.
+- **P-13:** the traceability row remains historical only; the qualification note states `APPROVED` is not a current decision status.
+- **Statuses at the time of 4J:** P-15 approved; DA-08 `UNDER REVIEW`; DC-07 `EXECUTION NOT STARTED`; B-18 `OPEN`; R6-A0.7 `NOT ACCEPTED`. DA-08 was subsequently approved in 4K.
+- **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
+- **Report:** `R6_A0_34_DA08_FINAL_CONSISTENCY_ALIGNMENT.md`.
+
+## 4K. R6-A0.35 — DA-08 approval integration
+
+**Source of change:** explicit owner approval of DA-08 — Q-12 WCAG 2.2 AA and RTL/LTR acceptance plan. Approval date not specified; no approval date invented.
+
+- **Decision ID:** DA-08.
+- **Decision:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY.**
+- **Scope:** accessibility governance plan and design-level policy only.
+- **Implementation authorization:** `NOT GRANTED`.
+- **DC-07 execution authorization:** `NOT GRANTED`.
+- **Platform conformance or acceptance:** `NOT ESTABLISHED`.
+- **Owner-approved constraints:**
+  1. DA-08 approval does not authorize starting DC-07.
+  2. DA-08 approval does not establish accessibility conformance or actual acceptance of any platform.
+  3. DC-07 remains `EXECUTION NOT STARTED`.
+  4. B-18 remains `OPEN`.
+  5. AT test combinations, qualified Arabic/RTL reviewers, and evidence-retention duration must be determined before the relevant execution stages specified in the governing documents.
+  6. No failed mandatory criterion may be accepted. Missing evidence must never be treated as a successful result.
+  7. P-13 must not be reinterpreted as a recovered decision. P-15 remains an independent decision.
+- **P-13:** remains a historical cross-reference only; original not recovered.
+- **P-15:** remains independent and **APPROVED — L1 DESIGN / POLICY ONLY**.
+- **Deferred operational choices:** concrete AT tool/test combinations, the qualified independent Arabic/RTL reviewer, and evidence-retention duration remain deferred; they are not unapproved P-15 policy decisions.
+- **Fail-closed rules retained:** failed mandatory criterion blocks acceptance; missing evidence is not a pass; unexecuted tests cannot be represented as successful; owner risk acceptance does not establish WCAG conformance; no implicit exception or conditional acceptance may bypass mandatory requirements.
+- **Documents updated:** DA-08 reconciliation, P-15 governance, traceability matrix, Q status register, owner approval package, owner decision response template, authorization boundaries, decision identifier policy, blocker reference, README, historical-snapshot notes on R6-A0.33/R6-A0.34, and this provenance document.
+- **Report:** `R6_A0_35_DA08_APPROVAL_INTEGRATION.md`.
+- **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
 
 ## 5. Repository integration
 
@@ -258,8 +296,8 @@ Modified existing files:
 - `docs/architecture/README.md`
 - this provenance document.
 
-No historical report was edited.
+Historical reports are preserved. `R6_A0_33_DA08_FINAL_READINESS_REPORT.md` and `R6_A0_34_DA08_FINAL_CONSISTENCY_ALIGNMENT.md` carry a historical-snapshot note added in R6-A0.35; their original findings and status-at-the-time statements are not rewritten.
 
 ## 6. Status
 
-**DOCUMENTATION-ONLY; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 UNDER REVIEW; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION; NO ACCESSIBILITY EXECUTION.**
+**DOCUMENTATION-ONLY; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION; NO ACCESSIBILITY EXECUTION.**
