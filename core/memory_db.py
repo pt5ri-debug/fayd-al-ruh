@@ -44,7 +44,8 @@ from core.memory_record import (
     MemoryRecord,
     make_memory_id,
 )
-from core.storage_registry import StorageRegistry
+from core.storage_registry import StorageRegistry, _reject_symlink_components
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: The schema version this build writes and understands.
 SCHEMA_VERSION = 1
@@ -142,31 +143,68 @@ class MemoryDatabase:
         timeout: float = 10.0,
         owner: str = "",
         storage_registry: StorageRegistry | None = None,
+        allow_unmanaged_path: bool = False,
+        authority: TrustedActor | None = None,
     ) -> None:
-        self.owner = owner or ""
+        self.owner = str(owner or "").strip()
+        self._authority = authority
+        if not self.owner:
+            # An empty identity is never an authorization mode. Refuse before
+            # reading, creating a parent, setting a journal mode, or touching a
+            # legacy file; recovery of an unmarked store must be an explicit,
+            # separately audited operation, not the default constructor.
+            raise MemoryDatabaseError(
+                "An explicit memory owner is required; ownerless access is refused."
+            )
+        require_private_authority(self.owner, authority, operation="opening memory")
         self._storage = storage_registry
         raw_path = Path(str(path)).expanduser()
-        if "\x00" in str(raw_path) or ".." in raw_path.parts or raw_path.is_symlink():
+        if "\x00" in str(raw_path) or ".." in raw_path.parts:
             raise MemoryDatabaseError("The memory database path is unsafe.")
+        try:
+            _reject_symlink_components(raw_path, root=raw_path.parent)
+        except ValueError as error:
+            raise MemoryDatabaseError("The memory database path is a symbolic link.") from error
+        if raw_path.is_symlink() or raw_path.parent.is_symlink():
+            raise MemoryDatabaseError("The memory database path has a symbolic link parent.")
         if self.owner:
-            # A managed owner store must be the exact path the registry approved.
-            # A caller cannot point it at another owner's file. The default
-            # registry is used when none was supplied, so a direct constructor is
-            # not a quiet bypass.
-            registry = storage_registry or StorageRegistry()
-            self._storage = registry
-            self.path = registry.validate_memory_path(self.owner, path)
-        else:
-            self.path = Path(path)
+            if storage_registry is not None or not allow_unmanaged_path:
+                # A managed owner store must be the exact path the registry
+                # approved. A direct constructor is not a quiet bypass.
+                registry = storage_registry or StorageRegistry()
+                self._storage = registry
+                self.path = registry.validate_memory_path(self.owner, path)
+            else:
+                # An explicit test/legacy seam: the owner is still named and the
+                # marker is still required for an existing file.
+                self.path = Path(path)
         self.timeout = timeout
+        if self.path.is_file() and self.path.stat().st_nlink > 1:
+            raise MemoryDatabaseError("The memory database path is a hard link.")
         fresh = not self.path.exists()
+
+        # Read the schema version with a read-only connection *before* creating a
+        # parent, setting WAL, or executing schema. A newer store must be rejected
+        # without touching the database or its sidecars.
+        if not fresh:
+            version, reason = self._schema_version_at(self.path)
+            if reason:
+                raise MemoryDatabaseError(
+                    f"The memory database schema cannot be established safely: {reason}."
+                )
+            if version is not None and version > SCHEMA_VERSION:
+                raise MemoryDatabaseError(
+                    f"The memory database was written by a newer build "
+                    f"(schema {version} > {SCHEMA_VERSION}); refusing to read it."
+                )
+
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.owner and not fresh:
+        if not fresh:
             # Never write schema, journal, or metadata into a legacy or foreign
             # file before its ownership is established.
             self._require_owner_marker()
         self._initialize()
-        if self.owner and fresh:
+        if fresh:
             self._set_owner_marker()
 
     def _check_owner(self, owner: str) -> None:
@@ -176,11 +214,34 @@ class MemoryDatabase:
                 "A memory database may only store records belonging to its own owner."
             )
 
+    def _row_consistent(self, row: Any, expected_owner: str | None = None) -> bool:
+        """Whether a row's indexed owner and serialized payload agree.
+
+        An inconsistent row is never returned, counted, searched, or reinforced:
+        the row owner and the payload owner must both name the same owner, and that
+        owner must be the managed store's owner when one is set.
+        """
+        row_owner = str(row["owner"])
+        if expected_owner is not None and row_owner != expected_owner:
+            return False
+        if self.owner and row_owner != self.owner:
+            return False
+        record = _record_from_payload(row["payload"])
+        return record is not None and record.owner == row_owner
+
     @staticmethod
     def _safe_auxiliary(path: str | Path) -> Path:
         raw = Path(str(path)).expanduser()
-        if "\x00" in str(raw) or ".." in raw.parts or raw.is_symlink():
+        if "\x00" in str(raw) or ".." in raw.parts:
             raise MemoryDatabaseError("The memory backup path is unsafe.")
+        try:
+            _reject_symlink_components(raw, root=raw.parent)
+        except ValueError as error:
+            raise MemoryDatabaseError("The memory backup path is a symbolic link.") from error
+        if raw.is_symlink() or raw.parent.is_symlink():
+            raise MemoryDatabaseError("The memory backup path is a symbolic link.")
+        if raw.is_file() and raw.stat().st_nlink > 1:
+            raise MemoryDatabaseError("The memory backup path is a hard link.")
         return raw
 
     @staticmethod
@@ -218,6 +279,43 @@ class MemoryDatabase:
         except sqlite3.Error:
             return ""
         return str(row[0]) if row else ""
+
+    @staticmethod
+    def _schema_version_at(path: str | Path) -> tuple[int | None, str]:
+        """Read schema metadata without a write-capable connection.
+
+        Returns ``(version, reason)``. ``reason`` is non-empty when the file is
+        readable but its schema metadata is missing or malformed; a managed owner
+        store must fail closed in that case, while an ownerless synthetic store may
+        still initialize its own schema.
+        """
+        candidate = Path(path)
+        if not candidate.exists():
+            return None, ""
+        try:
+            connection = MemoryDatabase._readonly_connection(candidate, immutable=True)
+            try:
+                tables = {
+                    str(row[0])
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                if "meta" not in tables:
+                    return None, "the metadata table is missing"
+                row = connection.execute(
+                    "SELECT value FROM meta WHERE key='schema_version'"
+                ).fetchone()
+            finally:
+                connection.close()
+        except sqlite3.Error as error:
+            return None, f"the store is unreadable: {error}"
+        if row is None:
+            return None, "the schema version is missing"
+        try:
+            return int(row[0]), ""
+        except (TypeError, ValueError):
+            return None, "the schema version is malformed"
 
     def _require_owner_marker(self) -> None:
         marker = self._read_owner_marker(self.path)
@@ -397,14 +495,13 @@ class MemoryDatabase:
         payload = json.dumps(record.to_primitive(), ensure_ascii=False, sort_keys=True)
         terms = sorted(record.terms)
         with self._transaction() as connection:
-            if self.owner:
-                existing = connection.execute(
-                    "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
-                ).fetchone()
-                if existing is not None and str(existing[0]) != self.owner:
-                    raise MemoryDatabaseError(
-                        "A record id already belongs to another owner; refusing to overwrite it."
-                    )
+            existing = connection.execute(
+                "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
+            ).fetchone()
+            if existing is not None and str(existing[0]) != record.owner:
+                raise MemoryDatabaseError(
+                    "A record id already belongs to another owner; refusing to overwrite it."
+                )
             connection.execute(
                 """
                 INSERT INTO memories(
@@ -465,14 +562,13 @@ class MemoryDatabase:
         ]
         with self._transaction() as connection:
             for record, payload, terms in payloads:
-                if self.owner:
-                    existing = connection.execute(
-                        "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
-                    ).fetchone()
-                    if existing is not None and str(existing[0]) != self.owner:
-                        raise MemoryDatabaseError(
-                            "A record id already belongs to another owner; refusing to overwrite it."
-                        )
+                existing = connection.execute(
+                    "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
+                ).fetchone()
+                if existing is not None and str(existing[0]) != record.owner:
+                    raise MemoryDatabaseError(
+                        "A record id already belongs to another owner; refusing to overwrite it."
+                    )
                 connection.execute(
                     """
                     INSERT INTO memories(
@@ -525,23 +621,38 @@ class MemoryDatabase:
         """
         if not record_ids:
             return 0
+        wanted = tuple(str(record_id) for record_id in record_ids)
+        placeholders = ",".join("?" for _ in wanted)
+        connection = self._connect()
+        try:
+            owner_clause = " AND owner=?" if self.owner else ""
+            params: list[Any] = [*wanted]
+            if self.owner:
+                params.append(self.owner)
+            rows = connection.execute(
+                f"SELECT record_id, owner, payload FROM memories WHERE record_id IN ({placeholders})"
+                f"{owner_clause}",
+                params,
+            ).fetchall()
+        finally:
+            connection.close()
+        valid = {
+            str(row["record_id"])
+            for row in rows
+            if self._row_consistent(row, self.owner or None)
+        }
+        if not valid:
+            return 0
         stamp = (moment or datetime.now(UTC)).isoformat()
         with self._transaction() as connection:
-            if self.owner:
-                connection.executemany(
-                    "UPDATE memories SET access_count=access_count+1, last_accessed=? "
-                    "WHERE record_id=? AND owner=?",
-                    [(stamp, record_id, self.owner) for record_id in record_ids],
-                )
-            else:
-                connection.executemany(
-                    "UPDATE memories SET access_count=access_count+1, last_accessed=? "
-                    "WHERE record_id=?",
-                    [(stamp, record_id) for record_id in record_ids],
-                )
-        # The indexed columns are authoritative for the counters; a read overlays
-        # them onto the payload, so no per-record read/write is needed here (F-12).
-        return len(record_ids)
+            connection.executemany(
+                "UPDATE memories SET access_count=access_count+1, last_accessed=? "
+                "WHERE record_id=? AND owner=?",
+                [(stamp, record_id, self.owner or next(
+                    str(row["owner"]) for row in rows if str(row["record_id"]) == record_id
+                )) for record_id in valid],
+            )
+        return len(valid)
 
     def archive(self, record_id: str) -> bool:
         """Mark a record archived (kept, never deleted). Returns whether it existed."""
@@ -571,6 +682,10 @@ class MemoryDatabase:
             raise MemoryDatabaseError(
                 "A record row belongs to another owner; refusing to publish it."
             )
+        if not self._row_consistent(row):
+            raise MemoryDatabaseError(
+                "A record row and its payload disagree about ownership; refusing to publish it."
+            )
         record = _record_from_payload(row["payload"])
         if record is None:
             return None
@@ -578,21 +693,21 @@ class MemoryDatabase:
         return _with_counters(record, row["access_count"], row["last_accessed"])
 
     def exists(self, record_id: str) -> bool:
-        """Whether a record id is present (cheap, no payload parse)."""
+        """Whether a consistent record id is present for this owner."""
         connection = self._connect()
         try:
             if self.owner:
                 row = connection.execute(
-                    "SELECT 1 FROM memories WHERE record_id=? AND owner=? LIMIT 1",
+                    "SELECT owner, payload FROM memories WHERE record_id=? AND owner=? LIMIT 1",
                     (record_id, self.owner),
                 ).fetchone()
             else:
                 row = connection.execute(
-                    "SELECT 1 FROM memories WHERE record_id=? LIMIT 1", (record_id,)
+                    "SELECT owner, payload FROM memories WHERE record_id=? LIMIT 1", (record_id,)
                 ).fetchone()
         finally:
             connection.close()
-        return row is not None
+        return row is not None and self._row_consistent(row, self.owner or None)
 
     def list_records(
         self,
@@ -655,7 +770,7 @@ class MemoryDatabase:
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         order = "DESC" if newest_first else "ASC"
         query = (
-            f"SELECT payload, access_count, last_accessed FROM memories{where} "
+            f"SELECT owner, payload, access_count, last_accessed FROM memories{where} "
             f"ORDER BY created_at {order}, record_id ASC LIMIT ? OFFSET ?"
         )
         params.extend([limit, offset])
@@ -667,6 +782,11 @@ class MemoryDatabase:
         records: list[MemoryRecord] = []
         report = MemoryLoadReport()
         for row in rows:
+            if not self._row_consistent(row, self.owner or None):
+                report.skipped += 1
+                if len(report.reasons) < 10:
+                    report.reasons.append("a row has inconsistent ownership or payload")
+                continue
             record = _record_from_payload(row["payload"])
             if record is None:
                 report.skipped += 1
@@ -715,22 +835,25 @@ class MemoryDatabase:
             parameters: list[Any] = [*cleaned]
             if self.owner:
                 parameters.append(self.owner)
-            parameters.append(limit)
             rows = connection.execute(
                 f"""
-                SELECT t.record_id AS record_id, COUNT(*) AS hits
+                SELECT t.record_id AS record_id, m.owner AS owner, m.payload AS payload,
+                       COUNT(*) AS hits
                 FROM memory_terms t
                 JOIN memories m ON m.record_id = t.record_id
                 WHERE t.term IN ({placeholders}){owner_clause}
-                GROUP BY t.record_id
+                GROUP BY t.record_id, m.owner, m.payload
                 ORDER BY hits DESC, t.record_id ASC
-                LIMIT ?
                 """,
                 parameters,
             ).fetchall()
         finally:
             connection.close()
-        return [row["record_id"] for row in rows]
+        hits = [
+            row for row in rows if self._row_consistent(row, self.owner or None)
+        ]
+        hits.sort(key=lambda row: (-int(row["hits"]), str(row["record_id"])))
+        return [str(row["record_id"]) for row in hits[:limit]]
 
     def count(self, *, kind: MemoryKind | str | None = None, include_archived: bool = True) -> int:
         """How many records match -- used by the status line and the gate."""
@@ -747,12 +870,12 @@ class MemoryDatabase:
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         connection = self._connect()
         try:
-            row = connection.execute(
-                f"SELECT COUNT(*) AS n FROM memories{where}", params
-            ).fetchone()
+            rows = connection.execute(
+                f"SELECT owner, payload FROM memories{where}", params
+            ).fetchall()
         finally:
             connection.close()
-        return int(row["n"]) if row is not None else 0
+        return sum(1 for row in rows if self._row_consistent(row, self.owner or None))
 
     def counts_by_kind(self, *, include_archived: bool = True) -> dict[str, int]:
         """A per-category count, so a status line reports every category."""
@@ -768,13 +891,15 @@ class MemoryDatabase:
         connection = self._connect()
         try:
             rows = connection.execute(
-                f"SELECT kind, COUNT(*) AS n FROM memories{where} GROUP BY kind",
-                params,
+                f"SELECT kind, owner, payload FROM memories{where}", params
             ).fetchall()
         finally:
             connection.close()
         for row in rows:
-            result[str(row["kind"])] = int(row["n"])
+            if not self._row_consistent(row, self.owner or None):
+                continue
+            kind = str(row["kind"])
+            result[kind] = result.get(kind, 0) + 1
         return result
 
     def duplicates(self, *, kind: MemoryKind | str | None = None) -> list[tuple[str, ...]]:
@@ -795,16 +920,18 @@ class MemoryDatabase:
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         try:
             rows = connection.execute(
-                "SELECT t.record_id AS record_id, "
+                "SELECT t.record_id AS record_id, m.owner AS owner, m.payload AS payload, "
                 "GROUP_CONCAT(t.term, ' ') AS signature "
                 "FROM memory_terms t JOIN memories m ON m.record_id = t.record_id"
-                f"{where} GROUP BY t.record_id",
+                f"{where} GROUP BY t.record_id, m.owner, m.payload",
                 params,
             ).fetchall()
         finally:
             connection.close()
         buckets: dict[str, list[str]] = {}
         for row in rows:
+            if not self._row_consistent(row, self.owner or None):
+                continue
             signature = " ".join(sorted(set(str(row["signature"]).split())))
             buckets.setdefault(signature, []).append(str(row["record_id"]))
         return [tuple(sorted(ids)) for ids in buckets.values() if len(ids) > 1]
@@ -843,18 +970,15 @@ class MemoryDatabase:
                 return BackupReport(False, str(target), 0, "a database cannot back up onto itself")
         if target.resolve() == self.path.resolve():
             return BackupReport(False, str(target), 0, "a database cannot back up onto itself")
-        if self.owner and target.exists():
-            existing = self._read_owner_marker(target, immutable=True)
-            if existing != self.owner:
-                return BackupReport(
-                    False,
-                    str(target),
-                    0,
-                    "backup refused: the destination belongs to another owner or is unmarked.",
-                )
-            ok, reason = self._owner_integrity(target, self.owner, immutable=True)
-            if not ok:
-                return BackupReport(False, str(target), 0, f"backup refused: {reason}.")
+        if target.exists():
+            # A backup is a new recovery point. Overwriting an existing one (even a
+            # same-owner backup) could destroy the only copy of an older state.
+            return BackupReport(
+                False,
+                str(target),
+                0,
+                "backup refused: the destination already exists; choose a new path.",
+            )
         if self.owner:
             ok, reason = self._owner_integrity(self.path, self.owner)
             if not ok:
@@ -877,7 +1001,6 @@ class MemoryDatabase:
                 temporary.unlink(missing_ok=True)
                 return BackupReport(False, str(target), 0, message)
             for suffix in ("-wal", "-shm"):
-                Path(str(target) + suffix).unlink(missing_ok=True)
                 Path(str(temporary) + suffix).unlink(missing_ok=True)
             os.replace(temporary, target)
             return BackupReport(True, str(target), records, message)
@@ -907,6 +1030,13 @@ class MemoryDatabase:
             return BackupReport(False, str(candidate), 0, "a database cannot restore from itself")
         if not candidate.exists():
             return BackupReport(False, str(candidate), 0, "the backup file does not exist.")
+        if not self.owner and self.path.exists() and self._read_owner_marker(self.path):
+            return BackupReport(
+                False,
+                str(candidate),
+                0,
+                "restore refused: the destination is a managed owner store.",
+            )
         if self.owner:
             if self._read_owner_marker(self.path) != self.owner:
                 return BackupReport(
@@ -929,6 +1059,10 @@ class MemoryDatabase:
         temporary = self.path.with_name(f".{self.path.name}.{secrets.token_hex(8)}.restore")
         try:
             if self.path.exists():
+                # Keep an older safety copy under a unique name rather than
+                # destroying the previous recovery point.
+                if safety.exists():
+                    safety.replace(safety.with_name(f"{safety.name}.{secrets.token_hex(4)}"))
                 source_connection = self._connect()
                 try:
                     safety_connection = sqlite3.connect(safety)
@@ -939,6 +1073,11 @@ class MemoryDatabase:
                         safety_connection.close()
                 finally:
                     source_connection.close()
+                ok, reason, _ = self._inspect_backup(safety)
+                if not ok:
+                    return BackupReport(
+                        False, str(candidate), 0, f"restore refused: safety copy failed: {reason}"
+                    )
             candidate_connection = MemoryDatabase._readonly_connection(
                 candidate, immutable=True
             )
@@ -951,10 +1090,24 @@ class MemoryDatabase:
                     temporary_connection.close()
             finally:
                 candidate_connection.close()
+            ok, reason, _ = self._inspect_backup(temporary)
+            if not ok:
+                return BackupReport(
+                    False, str(candidate), 0, f"restore refused: staged copy failed: {reason}"
+                )
             for suffix in ("-wal", "-shm"):
                 Path(str(self.path) + suffix).unlink(missing_ok=True)
                 Path(str(temporary) + suffix).unlink(missing_ok=True)
-            os.replace(temporary, self.path)
+            try:
+                os.replace(temporary, self.path)
+            except OSError:
+                # The live destination may now have no main file. The verified
+                # safety copy is the rollback source.
+                for suffix in ("-wal", "-shm"):
+                    Path(str(self.path) + suffix).unlink(missing_ok=True)
+                if safety.exists():
+                    os.replace(safety, self.path)
+                raise
         except (OSError, sqlite3.Error) as error:
             temporary.unlink(missing_ok=True)
             return BackupReport(False, str(candidate), 0, f"restore failed: {error}")

@@ -34,6 +34,7 @@ the GUI. :func:`seed_report` reports exactly what each character gained.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,7 +45,9 @@ from core.character_learning import (
     CharacterLearning,
     persona_for,
 )
+from core.learning_isolation import PRIVATE_OWNERS
 from core.learning_records import SOURCE_SYSTEM
+from core.trusted_identity import TrustedActor, TrustedIdentityError
 
 #: Which slice of the project's own knowledge each character is seeded with.
 #: ``petroleum`` -- the corpus's definitions and facts; ``general`` -- a small
@@ -453,6 +456,7 @@ def seed_conversations(
     key: str,
     *,
     root: str | Path | None = None,
+    authority: TrustedActor | None = None,
 ) -> SeedOutcome:
     """Seed one character's *exchanges* from the project's own cited answers.
 
@@ -466,7 +470,12 @@ def seed_conversations(
 
     owner = _seed_owner(key)
     mouth = mouth_key(owner)
-    learning = CharacterLearning(owner, root=root, reader=owner)
+    learning = CharacterLearning(
+        owner,
+        root=root,
+        reader=owner,
+        authority=authority,
+    )
     questions = PROJECT_QUESTIONS
     if CHARACTER_QUESTION_DOMAIN.get(owner) == DOMAIN_PETROLEUM:
         questions = (*PETROLEUM_QUESTIONS, *PROJECT_QUESTIONS)
@@ -494,6 +503,7 @@ def seed_records(
     *,
     limit: int = DEFAULT_SEED_RECORDS,
     root: str | Path | None = None,
+    authority: TrustedActor | None = None,
 ) -> int:
     """Seed one character's *durable learning records* from the project's knowledge.
 
@@ -524,7 +534,12 @@ def seed_records(
         from core.character_learning_store import CharacterLearningStore
         from core.learning_pipeline import LearningPipeline
 
-        store = CharacterLearningStore(owner, root=Path(root) if root is not None else None, reader=owner)
+        store = CharacterLearningStore(
+            owner,
+            root=Path(root) if root is not None else None,
+            reader=owner,
+            authority=authority,
+        )
         pipeline = LearningPipeline(owner, store=store)
     except Exception:
         return 0
@@ -554,6 +569,7 @@ def seed_character(
     root: str | Path | None = None,
     conversations: bool = False,
     records: bool = False,
+    authority: TrustedActor | None = None,
 ) -> SeedOutcome:
     """Teach one character the slice of the project's knowledge that fits it.
 
@@ -566,7 +582,12 @@ def seed_character(
 
     owner = _seed_owner(key)
     mouth = mouth_key(owner)
-    learning = CharacterLearning(owner, root=root, reader=owner)
+    learning = CharacterLearning(
+        owner,
+        root=root,
+        reader=owner,
+        authority=authority,
+    )
     domain = CHARACTER_SEED_DOMAIN.get(owner, DOMAIN_GENERAL)
     facts = _facts_for(mouth, domain, max(1, min(limit, MAX_FACTS)))
     facts_added = 0
@@ -575,9 +596,9 @@ def seed_character(
             facts_added += 1
     added = facts_added
     if conversations:
-        added += seed_conversations(owner, root=root).added
+        added += seed_conversations(owner, root=root, authority=authority).added
     if records:
-        added += seed_records(owner, root=root)
+        added += seed_records(owner, root=root, authority=authority)
     return SeedOutcome(
         key=owner,
         name=persona_for(mouth).name,
@@ -595,14 +616,35 @@ def seed_all(
     root: str | Path | None = None,
     conversations: bool = False,
     records: bool = False,
+    authority_for: Callable[[str], TrustedActor | None] | None = None,
 ) -> SeedReport:
-    """Seed every character (or the given ones) from the project's own knowledge."""
+    """Seed every character (or the given ones) from the project's own knowledge.
+
+    A private owner is seeded only when ``authority_for`` supplies its explicit
+    capability. An ordinary call without one skips the private character rather
+    than minting a capability or touching her store.
+    """
     chosen = keys if keys is not None else (*CHARACTER_KEYS, PROJECT_MODEL_KEY)
-    outcomes = tuple(
-        seed_character(key, limit=limit, root=root, conversations=conversations, records=records)
-        for key in chosen
-    )
-    return SeedReport(outcomes=outcomes)
+    outcomes: list[SeedOutcome] = []
+    for key in chosen:
+        owner = _seed_owner(key)
+        try:
+            authority = authority_for(key) if authority_for is not None else None
+            outcomes.append(
+                seed_character(
+                    key,
+                    limit=limit,
+                    root=root,
+                    conversations=conversations,
+                    records=records,
+                    authority=authority,
+                )
+            )
+        except TrustedIdentityError:
+            if owner in PRIVATE_OWNERS:
+                continue
+            raise
+    return SeedReport(outcomes=tuple(outcomes))
 
 
 __all__ = [

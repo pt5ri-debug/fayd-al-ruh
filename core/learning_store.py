@@ -49,7 +49,8 @@ from core.learning_events import (
     LearningEvent,
     now_utc,
 )
-from core.storage_registry import StorageRegistry
+from core.storage_registry import StorageRegistry, _reject_symlink_components
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: The schema version this build writes and understands.
 SCHEMA_VERSION = 1
@@ -148,18 +149,31 @@ class LearningStore:
         path: str | Path,
         *,
         storage_registry: StorageRegistry | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
-        self.owner = owner
+        self.owner = str(owner or "").strip()
+        self._authority = authority
+        if not self.owner:
+            raise LearningStoreError(
+                "An explicit learning owner is required; ownerless access is refused."
+            )
+        require_private_authority(self.owner, authority, operation="opening learning")
         self.storage_registry = storage_registry
         raw_path = Path(path)
         if "\x00" in str(raw_path) or ".." in raw_path.parts:
             raise LearningStoreError("The learning store path is unsafe.")
-        if raw_path.is_symlink():
+        try:
+            _reject_symlink_components(raw_path, root=raw_path.parent)
+        except ValueError as error:
+            raise LearningStoreError("The learning store path is a symbolic link.") from error
+        if raw_path.is_symlink() or raw_path.parent.is_symlink():
             raise LearningStoreError("The learning store path is a symbolic link.")
         if storage_registry is not None:
             self.path = storage_registry.validate_learning_path(owner, path)
         else:
             self.path = Path(path)
+        if self.path.is_file() and self.path.stat().st_nlink > 1:
+            raise LearningStoreError("The learning store path is a hard link.")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fresh = not self.path.exists()
         # A newly created file may be unmarked until this constructor writes the
@@ -180,30 +194,34 @@ class LearningStore:
         marker that matches ``self.owner``; a missing marker is a legacy store
         requiring owner-assisted recovery, not an invitation to claim it.
         """
-        self._connection = sqlite3.connect(str(self.path))
-        self._connection.row_factory = sqlite3.Row
-        self._connection.execute("PRAGMA foreign_keys=ON")
-        # Check the marker *before* any schema or journal write. Opening a legacy
-        # or foreign file must leave it byte-for-byte untouched.
+        # Inspect ownership and schema with read-only connections *before* opening
+        # a write-capable connection, setting WAL, or executing schema. A newer or
+        # foreign store must remain byte-for-byte untouched.
         if require_owner_marker:
-            try:
-                row = self._connection.execute(
-                    "SELECT value FROM meta WHERE key=?", (STORE_OWNER_KEY,)
-                ).fetchone()
-            except sqlite3.OperationalError:
-                row = None
-            stored_owner = str(row[0]) if row else ""
+            stored_owner = self._owner_marker_at(self.path)
             if not stored_owner:
-                self._connection.close()
                 raise LearningStoreError(
                     "The learning store has no owner marker. It may be a legacy store; "
                     "owner-assisted recovery is required before it can be opened."
                 )
             if stored_owner != self.owner:
-                self._connection.close()
                 raise LearningStoreError(
                     "The learning store belongs to another owner; refusing to open it."
                 )
+            version, reason = self._schema_version_at(self.path)
+            if reason:
+                raise LearningStoreError(
+                    f"The learning store schema cannot be established safely: {reason}."
+                )
+            if version is not None and version > SCHEMA_VERSION:
+                raise LearningStoreError(
+                    f"The learning store at {self.path} was written by a newer build "
+                    f"(schema {version} > {SCHEMA_VERSION}); refusing to read it."
+                )
+
+        self._connection = sqlite3.connect(str(self.path))
+        self._connection.row_factory = sqlite3.Row
+        self._connection.execute("PRAGMA foreign_keys=ON")
         self._connection.execute("PRAGMA journal_mode=WAL")
         self._connection.executescript(_SCHEMA)
         self._connection.commit()
@@ -276,6 +294,36 @@ class LearningStore:
         return str(row["value"]) if row is not None else ""
 
     @staticmethod
+    def _schema_version_at(path: Path) -> tuple[int | None, str]:
+        """Read schema metadata without opening a write-capable connection."""
+        if not path.exists():
+            return None, ""
+        try:
+            connection = LearningStore._readonly_connection(path)
+            try:
+                tables = {
+                    str(row[0])
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                if "meta" not in tables:
+                    return None, "the metadata table is missing"
+                row = connection.execute(
+                    "SELECT value FROM meta WHERE key='schema_version'"
+                ).fetchone()
+            finally:
+                connection.close()
+        except sqlite3.Error as error:
+            return None, f"the store is unreadable: {error}"
+        if row is None:
+            return None, "the schema version is missing"
+        try:
+            return int(row[0]), ""
+        except (TypeError, ValueError):
+            return None, "the schema version is malformed"
+
+    @staticmethod
     def _readonly_connection(path: Path) -> sqlite3.Connection:
         """Read a store/backup without creating sidecars when that is safe.
 
@@ -294,7 +342,11 @@ class LearningStore:
             raise LearningStoreError("The backup destination contains a NUL byte.")
         if ".." in raw.parts:
             raise LearningStoreError("The backup destination contains a parent traversal.")
-        if raw.is_symlink():
+        try:
+            _reject_symlink_components(raw, root=raw.parent)
+        except ValueError as error:
+            raise LearningStoreError("The backup destination is a symbolic link.") from error
+        if raw.is_symlink() or raw.parent.is_symlink():
             raise LearningStoreError("The backup destination is a symbolic link.")
         if self.storage_registry is not None:
             target = self.storage_registry.validate_auxiliary_path(raw)
@@ -316,34 +368,37 @@ class LearningStore:
             ) from error
 
     def _check_destination(self, target: Path) -> None:
-        """Refuse to overwrite anything except a same-owner marked store."""
-        if target.resolve() == self.path.resolve():
+        """Refuse to overwrite any existing backup destination.
+
+        A backup is a new recovery point. Replacing an existing one -- even one
+        belonging to the same owner -- could destroy the only copy of an older
+        state, so the caller must choose a new path.
+        """
+        resolved = target.resolve(strict=False)
+        if resolved == self.path.resolve():
             raise LearningStoreError("a store cannot write over itself")
-        owner = self._owner_marker_at(target)
-        if owner is None:
-            return
-        if not owner:
-            raise LearningStoreError(
-                "The destination is not an owner-marked learning store; refusing to "
-                "overwrite it."
-            )
-        if owner != self.owner:
-            raise LearningStoreError(
-                "The destination belongs to another owner; refusing to overwrite it."
-            )
-        try:
-            connection = LearningStore._readonly_connection(target)
+        if target.is_file() and target.stat().st_nlink > 1:
+            raise LearningStoreError("The backup destination is a hard link.")
+        if self.storage_registry is not None:
+            self.storage_registry.validate_auxiliary_path(resolved)
+            learning_root = self.storage_registry.root("learning").resolve(strict=False)
+            own_dir = self.storage_registry.learning_dir(self.owner).resolve(strict=False)
             try:
-                connection.row_factory = sqlite3.Row
-                self._validate_owner_connection(
-                    connection, source="destination", require_owner_metadata=True
-                )
-            finally:
-                connection.close()
-        except (LearningStoreError, sqlite3.Error) as error:
+                resolved.relative_to(learning_root)
+                inside = True
+            except ValueError:
+                inside = False
+            if inside:
+                try:
+                    resolved.relative_to(own_dir)
+                except ValueError as error:
+                    raise LearningStoreError(
+                        "A backup cannot target another owner's learning store."
+                    ) from error
+        if target.exists():
             raise LearningStoreError(
-                f"The destination store failed its owner check: {error}"
-            ) from error
+                "The backup destination already exists; choose a new path."
+            )
 
     def _validate_owner_connection(
         self,
@@ -458,6 +513,26 @@ class LearningStore:
         if str(data.get("owner")) != self.owner:
             raise StoreIntegrityError("A learned-item payload belongs to another owner.")
         return dict(data)
+
+    def _event_row_consistent(self, row: Any) -> bool:
+        """Whether an event row and its payload agree with this store's owner."""
+        if str(row["owner"]) != self.owner:
+            return False
+        try:
+            event = self._decode_event_payload(row["payload"])
+        except (ValueError, TypeError, KeyError, StoreIntegrityError):
+            return False
+        return event.owner == self.owner
+
+    def _item_row_consistent(self, row: Any) -> bool:
+        """Whether an item row and its payload agree with this store's owner."""
+        if str(row["owner"]) != self.owner:
+            return False
+        try:
+            item = self._decode_item_payload(row["payload"])
+        except (ValueError, TypeError, KeyError, StoreIntegrityError):
+            return False
+        return str(item.get("owner", "")) == self.owner
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -648,19 +723,21 @@ class LearningStore:
             clauses.append("outcome=?")
             params.append(outcome)
         where = f" WHERE {' AND '.join(clauses)}"
-        row = self._connection.execute(
-            f"SELECT COUNT(*) AS n FROM learning_events{where}", params
-        ).fetchone()
-        return int(row["n"]) if row else 0
+        rows = self._connection.execute(
+            f"SELECT owner, payload FROM learning_events{where}", params
+        ).fetchall()
+        return sum(1 for row in rows if self._event_row_consistent(row))
 
     def counts_by_kind(self) -> dict[str, int]:
         rows = self._connection.execute(
-            "SELECT kind, COUNT(*) AS n FROM learning_events WHERE owner=? GROUP BY kind",
+            "SELECT kind, owner, payload FROM learning_events WHERE owner=?",
             (self.owner,),
         ).fetchall()
         counts = dict.fromkeys(LEARNING_KINDS, 0)
         for row in rows:
-            counts[str(row["kind"])] = int(row["n"])
+            if not self._event_row_consistent(row):
+                continue
+            counts[str(row["kind"])] = counts.get(str(row["kind"]), 0) + 1
         return counts
 
     # -- learned items (patterns and procedures) ---------------------------
@@ -757,10 +834,10 @@ class LearningStore:
             clauses.append("kind=?")
             params.append(kind)
         where = f" WHERE {' AND '.join(clauses)}"
-        row = self._connection.execute(
-            f"SELECT COUNT(*) AS n FROM learned_items{where}", params
-        ).fetchone()
-        return int(row["n"]) if row else 0
+        rows = self._connection.execute(
+            f"SELECT owner, payload FROM learned_items{where}", params
+        ).fetchall()
+        return sum(1 for row in rows if self._item_row_consistent(row))
 
     # -- rollback ----------------------------------------------------------
     def rollback(self, version: int, *, reason: str = "") -> list[LearningEvent]:
@@ -849,7 +926,7 @@ class LearningStore:
             target = self._destination_path(destination)
             self._check_destination(target)
             self._validate_own_connection()
-        except (LearningStoreError, sqlite3.Error, OSError) as error:
+        except (LearningStoreError, sqlite3.Error, OSError, ValueError) as error:
             return StoreBackupReport(False, str(destination), 0, f"backup refused: {error}")
 
         try:
@@ -870,7 +947,6 @@ class LearningStore:
                 if check is None or str(check[0]).lower() != "ok":
                     raise LearningStoreError("the backup failed its integrity check")
             for suffix in ("-wal", "-shm"):
-                Path(str(target) + suffix).unlink(missing_ok=True)
                 Path(str(temporary) + suffix).unlink(missing_ok=True)
             os.replace(temporary, target)
         except (sqlite3.Error, OSError, LearningStoreError) as error:
@@ -891,6 +967,12 @@ class LearningStore:
         origin = Path(source).expanduser()
         if "\x00" in str(origin) or ".." in origin.parts or origin.is_symlink():
             return StoreBackupReport(False, str(origin), 0, "backup path is unsafe")
+        try:
+            _reject_symlink_components(origin, root=origin.parent)
+        except ValueError:
+            return StoreBackupReport(False, str(origin), 0, "backup path is a symbolic link")
+        if origin.is_file() and origin.stat().st_nlink > 1:
+            return StoreBackupReport(False, str(origin), 0, "backup path is a hard link")
         if not origin.is_file():
             return StoreBackupReport(False, str(origin), 0, "backup file does not exist")
         try:
@@ -908,6 +990,7 @@ class LearningStore:
             return StoreBackupReport(False, str(origin), 0, f"restore refused: {error}")
 
         temporary = self.path.with_name(f".{self.path.name}.{secrets.token_hex(8)}.restore")
+        safety = self.path.with_suffix(self.path.suffix + ".pre-restore")
         candidate: sqlite3.Connection | None = None
         closed_destination = False
         try:
@@ -925,6 +1008,17 @@ class LearningStore:
                 source=str(origin),
                 require_owner_metadata=True,
             )
+
+            # A verified pre-restore snapshot of the live store. It includes
+            # committed WAL data through SQLite's online backup API.
+            if safety.exists():
+                safety.replace(safety.with_name(f"{safety.name}.{secrets.token_hex(4)}"))
+            with sqlite3.connect(str(safety)) as safety_connection:
+                self._connection.backup(safety_connection)
+                safety_connection.commit()
+                check = safety_connection.execute("PRAGMA integrity_check").fetchone()
+                if check is None or str(check[0]).lower() != "ok":
+                    raise LearningStoreError("the pre-restore safety copy failed its check")
 
             with sqlite3.connect(str(temporary)) as destination_connection:
                 candidate.backup(destination_connection)
@@ -945,17 +1039,28 @@ class LearningStore:
             for suffix in ("-wal", "-shm"):
                 Path(str(self.path) + suffix).unlink(missing_ok=True)
                 Path(str(temporary) + suffix).unlink(missing_ok=True)
-            os.replace(temporary, self.path)
+            try:
+                os.replace(temporary, self.path)
+            except OSError:
+                for suffix in ("-wal", "-shm"):
+                    Path(str(self.path) + suffix).unlink(missing_ok=True)
+                if safety.exists():
+                    os.replace(safety, self.path)
+                raise
             self._open()
         except (sqlite3.Error, OSError, LearningStoreError) as error:
             temporary.unlink(missing_ok=True)
             if candidate is not None:
                 candidate.close()
             # A failed validation happens before the destination is touched. A
-            # failed rename is atomic, so re-open the original store if the
-            # destination connection had already been closed.
+            # failed replacement is rolled back from the verified safety copy.
             if closed_destination:
-                self._open()
+                try:
+                    if not self.path.exists() and safety.exists():
+                        os.replace(safety, self.path)
+                    self._open()
+                except (sqlite3.Error, OSError, LearningStoreError):
+                    pass
             return StoreBackupReport(False, str(origin), 0, f"restore refused: {error}")
         return StoreBackupReport(True, str(origin), self.count(), "restored")
 

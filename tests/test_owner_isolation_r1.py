@@ -10,18 +10,21 @@ import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
-
 from core.agents.memory_access import PersonalityMemoryAccess
 from core.character_learning import CharacterLearning, ReadOnlyCharacterLearning
 from core.character_memory_view import CharacterMemoryView
 from core.learning_events import KIND_KNOWLEDGE, LearningEvent
 from core.learning_isolation import LearningAccessError
 from core.learning_store import LearningStore, LearningStoreError
+from core.long_term_memory import LongTermMemory
 from core.memory_management import ReadOnlyMemory
 from core.pattern_learning import LearnedProcedure
 from core.storage_registry import StorageRegistry
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 
 def _event(owner: str, target: str) -> LearningEvent:
@@ -268,12 +271,13 @@ def test_pruning_is_owner_only_and_preview_is_allowed(tmp_path: Path) -> None:
     assert CharacterLearning("jarvis", root=tmp_path).facts() == ()
 
 
-def test_cli_pruning_uses_the_named_owner_and_applies(
+def test_cli_pruning_refuses_an_environment_claimed_owner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import cli.characters as characters_cli
 
     monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FAYD_ACTING_OWNER", "jarvis")
     learning = CharacterLearning("jarvis")
     assert learning.add_fact("faded fact")
     learning.record.fact_ages["faded fact"] = (
@@ -283,8 +287,8 @@ def test_cli_pruning_uses_the_named_owner_and_applies(
 
     code = characters_cli.main(["decay", "jarvis", "--apply", "--floor", "0.5"])
 
-    assert code == 0
-    assert CharacterLearning("jarvis").facts() == ()
+    assert code == 4
+    assert CharacterLearning("jarvis").facts() == ("faded fact",)
 
 
 def test_cli_cross_owner_pruning_is_denied_without_changing_data(
@@ -293,6 +297,7 @@ def test_cli_cross_owner_pruning_is_denied_without_changing_data(
     import cli.characters as characters_cli
 
     monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FAYD_ACTING_OWNER", "fayd_al_ruh")
     learning = CharacterLearning("jarvis")
     assert learning.add_fact("faded fact")
     learning.record.fact_ages["faded fact"] = (
@@ -300,11 +305,9 @@ def test_cli_cross_owner_pruning_is_denied_without_changing_data(
     ).isoformat()
     learning._save(merge=False)
 
-    code = characters_cli.main(
-        ["decay", "jarvis", "--apply", "--floor", "0.5", "--reader", "fayd_al_ruh"]
-    )
+    code = characters_cli.main(["decay", "jarvis", "--apply", "--floor", "0.5"])
 
-    assert code == 3
+    assert code == 4
     assert CharacterLearning("jarvis").facts() == ("faded fact",)
 
 
@@ -409,11 +412,15 @@ def test_both_registries_return_read_only_cross_owner_memory(tmp_path: Path) -> 
     from core.memory_management import PersonalityMemoryRegistry
 
     direct = PersonalityMemoryRegistry(data_root=tmp_path)
-    direct.owner_memory("jarvis", reader="jarvis").capture("direct fact", kind="episodic")
+    cast(LongTermMemory, direct.owner_memory("jarvis", reader="jarvis")).capture(
+        "direct fact", kind="episodic"
+    )
     assert isinstance(direct.owner_memory("jarvis", reader="fayd_al_ruh"), ReadOnlyMemory)
 
     unified = MemoryStoreRegistry(data_root=tmp_path)
-    unified.owner_memory("jarvis", reader="jarvis").capture("unified fact", kind="episodic")
+    cast(LongTermMemory, unified.owner_memory("jarvis", reader="jarvis")).capture(
+        "unified fact", kind="episodic"
+    )
     shared = unified.owner_memory("jarvis", reader="fayd_al_ruh")
     assert isinstance(shared, ReadOnlyMemory)
     assert not hasattr(shared, "_memory")
@@ -439,11 +446,14 @@ def test_direct_private_character_learning_is_refused_and_owner_path_works(
     with pytest.raises(LearningAccessError):
         CharacterLearning("natasha", root=tmp_path)
 
-    natasha = CharacterLearning("natasha", root=tmp_path, reader="natasha")
-    assert natasha.add_fact("her own fact")
-    assert CharacterLearning("natasha", root=tmp_path, reader="natasha").facts() == (
-        "her own fact",
+    authority = issue_trusted_actor("natasha", source="test-owner-isolation", issuer=trusted_test_issuer())
+    natasha = CharacterLearning(
+        "natasha", root=tmp_path, reader="natasha", authority=authority
     )
+    assert natasha.add_fact("her own fact")
+    assert CharacterLearning(
+        "natasha", root=tmp_path, reader="natasha", authority=authority
+    ).facts() == ("her own fact",)
 
 
 def test_memory_view_learning_helper_is_a_snapshot_and_pruning_stays_owner_only(

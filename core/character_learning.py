@@ -41,7 +41,8 @@ from pathlib import Path
 from typing import Any
 
 from core.best_effort import best_effort
-from core.paths import character_learning_dir
+from core.paths import character_learning_dir, data_dir
+from core.trusted_identity import TrustedActor, require_private_authority
 
 # --------------------------------------------------------------- characters
 
@@ -463,6 +464,7 @@ class CharacterLearning:
         in_memory: bool = False,
         storage_registry: Any | None = None,
         reader: str | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         # One identity per character: a mouth key ("sources") and its owner name
         # ("jarvis") name the *same* character, so the record is keyed on the
@@ -481,21 +483,32 @@ class CharacterLearning:
         )
 
         self.owner = owner_for(key)
+        self._authority = authority
         # F-16: an unknown key is rejected here, so no alternate construction
         # path can create a record outside the approved owner matrix.
         assert_owner(self.owner)
-        # The actor is explicit. A missing reader is the legacy owner-self
-        # convention for a shareable character, but a private character defaults
-        # to the main model and is therefore refused: `CharacterLearning("natasha")`
-        # cannot open her private record. Callers that legitimately act as the
-        # owner pass ``reader=owner``; cross-owner readers receive a read-only
-        # object (and the facade snapshots it).
-        self.reader = owner_for(reader or (MAIN_MODEL_OWNER if is_private(self.owner) else self.owner))
+        require_private_authority(
+            self.owner, authority, operation="opening character learning"
+        )
+        # A missing reader is the legacy owner-self convention for a shareable
+        # character, but a private character defaults to the main model and is
+        # therefore refused: `CharacterLearning("natasha")` cannot open her
+        # private record. Callers that legitimately act as the owner pass
+        # ``reader=owner``; a permitted cross-owner read goes through
+        # ``read_for`` and receives a read-only snapshot.
+        self.reader = owner_for(
+            reader or (MAIN_MODEL_OWNER if is_private(self.owner) else self.owner)
+        )
         assert_owner(self.reader)
         decision = decide(self.reader, self.owner)
         if not decision.allowed:
             raise LearningAccessError(decision.reason)
-        self._writable = self.reader == self.owner
+        if self.reader != self.owner:
+            raise LearningAccessError(
+                "A cross-owner CharacterLearning is read-only; use "
+                "CharacterLearning.read_for(...) to receive a snapshot."
+            )
+        self._writable = True
         self.mouth = mouth_key(self.owner)
         self.key = self.owner
         # A record written before the keys were unified lives under the mouth key;
@@ -514,7 +527,85 @@ class CharacterLearning:
             self._root = storage_registry.character_learning_root()
         else:
             self._root = character_learning_dir()
+        if self._root is not None:
+            if self._root.is_symlink():
+                raise OSError(f"Refusing a symlinked character learning folder: {self._root}")
+            if storage_registry is not None:
+                store_root = storage_registry.data_root
+            else:
+                store_root = Path(root) if root is not None else data_dir()
+            if store_root.is_symlink():
+                raise OSError(f"Refusing a symlinked character learning data root: {store_root}")
+            try:
+                relative = self._root.relative_to(store_root)
+            except ValueError as error:
+                raise OSError("The character learning folder escapes the data root.") from error
+            current = store_root
+            for part in relative.parts:
+                current = current / part
+                if current.is_symlink():
+                    raise OSError("The character learning path contains a symlink.")
+            try:
+                self._root.resolve(strict=False).relative_to(store_root.resolve(strict=False))
+            except ValueError as error:
+                raise OSError("The character learning folder escapes the data root.") from error
         self.record = self._load()
+
+    @classmethod
+    def read_for(
+        cls,
+        key: str,
+        *,
+        root: str | Path | None = None,
+        reader: str = "",
+        in_memory: bool = False,
+        storage_registry: Any | None = None,
+        authority: TrustedActor | None = None,
+    ) -> ReadOnlyCharacterLearning | CharacterLearning:
+        """Open ``key``'s record as read by ``reader``.
+
+        An owner reading its own record receives the writable object. A permitted
+        cross-owner read receives a :class:`ReadOnlyCharacterLearning` snapshot,
+        which has no filesystem root, no store handle, and no write method. A
+        denied read raises before a path is resolved.
+        """
+        from core.learning_isolation import (
+            LearningAccessError,
+            assert_owner,
+            decide,
+            owner_for,
+        )
+
+        owner = owner_for(key)
+        assert_owner(owner)
+        if not reader:
+            raise LearningAccessError(
+                "A cross-owner read requires an authenticated actor; "
+                "read_for() does not infer one from the requested owner."
+            )
+        actor = owner_for(reader)
+        assert_owner(actor)
+        decision = decide(actor, owner)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+        if actor == owner:
+            return cls(
+                owner,
+                root=root,
+                in_memory=in_memory,
+                storage_registry=storage_registry,
+                reader=owner,
+                authority=authority,
+            )
+        learning = cls(
+            owner,
+            root=root,
+            in_memory=in_memory,
+            storage_registry=storage_registry,
+            reader=owner,
+            authority=authority,
+        )
+        return ReadOnlyCharacterLearning(learning)
 
     # ------------------------------------------------------------ persistence
 
@@ -542,11 +633,26 @@ class CharacterLearning:
 
         return JsonStore(self._root)
 
+    @staticmethod
+    def _assert_managed_path(path: Path) -> None:
+        if path.is_symlink() or path.parent.is_symlink():
+            raise OSError(f"Refusing a symlinked character learning file: {path}")
+        if path.is_file() and path.stat().st_nlink > 1:
+            raise OSError(f"Refusing a hard-linked character learning file: {path}")
+
+    def _assert_record_paths(self, store) -> None:
+        self._assert_managed_path(store._path(_NAMESPACE, self.key))
+        self._assert_managed_path(store._legacy_path(_NAMESPACE, self.key))
+        if self._legacy_key:
+            self._assert_managed_path(store._path(_NAMESPACE, self._legacy_key))
+            self._assert_managed_path(store._legacy_path(_NAMESPACE, self._legacy_key))
+
     def _load(self) -> CharacterRecord:
         if self._in_memory:
             return CharacterRecord(key=self.key)
+        store = self._store()
+        self._assert_record_paths(store)
         try:
-            store = self._store()
             data = store.load(_NAMESPACE, self.key)
             if data is None and self._legacy_key:
                 # A record written before the keys were unified (under the mouth
@@ -576,15 +682,21 @@ class CharacterLearning:
         self._require_writable()
         if self._in_memory:
             return
+        store = self._store()
+        self._assert_record_paths(store)
         if merge:
             self._merge_from_disk()
         with best_effort(f"save {self.key}'s learning"):
-            self._store().save(_NAMESPACE, self.key, self.record.to_primitive())
+            store.save(_NAMESPACE, self.key, self.record.to_primitive())
 
     def _merge_from_disk(self) -> None:
         """Fold whatever is already stored into this record (union, order kept)."""
+        if self._in_memory:
+            return
+        store = self._store()
+        self._assert_record_paths(store)
         try:
-            data = self._store().load(_NAMESPACE, self.key)
+            data = store.load(_NAMESPACE, self.key)
         except Exception:  # a broken store must never stop a chat
             return
         stored = CharacterRecord.from_primitive(self.key, data)
@@ -879,15 +991,13 @@ def character_learning_sentences(
     """
     from collections import OrderedDict
 
-    from core.learning_isolation import MAIN_MODEL_OWNER, mouth_key
-
-    from core.learning_isolation import is_private, owner_for
+    from core.learning_isolation import MAIN_MODEL_OWNER, is_private, mouth_key, owner_for
 
     chosen = training_keys() if keys is None else tuple(keys)
     chosen = tuple(key for key in chosen if not is_private(owner_for(key)))
     spoken: list[str] = []
     for key in chosen:
-        learning = CharacterLearning(key, root=root, reader=MAIN_MODEL_OWNER)
+        learning = CharacterLearning.read_for(key, root=root, reader=MAIN_MODEL_OWNER)
         persona = persona_for(mouth_key(learning.owner))
         for fact in learning.facts():
             spoken.append(f"{persona.name} learned that {fact}.")
@@ -912,15 +1022,13 @@ def character_learning_units(
     shareable characters (:func:`training_keys`), so Natasha's private learning is
     never a unit of an aggregated dataset.
     """
-    from core.learning_isolation import MAIN_MODEL_OWNER, mouth_key
-
-    from core.learning_isolation import is_private, owner_for
+    from core.learning_isolation import MAIN_MODEL_OWNER, is_private, mouth_key, owner_for
 
     chosen = training_keys() if keys is None else tuple(keys)
     chosen = tuple(key for key in chosen if not is_private(owner_for(key)))
     units: list[str] = []
     for key in chosen:
-        learning = CharacterLearning(key, root=root, reader=MAIN_MODEL_OWNER)
+        learning = CharacterLearning.read_for(key, root=root, reader=MAIN_MODEL_OWNER)
         persona = persona_for(mouth_key(learning.owner))
         parts: list[str] = []
         parts.extend(f"{persona.name} learned that {fact}." for fact in learning.facts())
@@ -939,7 +1047,7 @@ def character_learning_available(*, root: str | Path | None = None) -> bool:
     from core.learning_isolation import MAIN_MODEL_OWNER
 
     return any(
-        (learning := CharacterLearning(key, root=root, reader=MAIN_MODEL_OWNER)).facts()
+        (learning := CharacterLearning.read_for(key, root=root, reader=MAIN_MODEL_OWNER)).facts()
         or learning.exchanges()
         for key in training_keys()
     )

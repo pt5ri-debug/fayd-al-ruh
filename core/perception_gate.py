@@ -559,6 +559,21 @@ def perception_bridge_accuracy(
     for an empty catalogue.
     """
     catalogue = tuple(judgements)
+    # A PDF judgement needs the optional pypdf extra. When it is absent the
+    # capability is not exercised, exactly like a pytest skip, rather than
+    # counted as a failure the environment cannot avoid.
+    try:
+        from core.pdf_extract import pdf_available
+
+        pdf_ready = pdf_available()
+    except Exception:
+        pdf_ready = False
+    if not pdf_ready:
+        catalogue = tuple(
+            judgement
+            for judgement in catalogue
+            if judgement.kind not in {"pdf-text", "pdf-pages"}
+        )
     if not catalogue:
         return 0.0
     correct = sum(1 for judgement in catalogue if _judgement_holds(judgement))

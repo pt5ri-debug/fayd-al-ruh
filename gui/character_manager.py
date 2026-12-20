@@ -57,6 +57,7 @@ from core.learning_isolation import (
 )
 from core.learning_records import STATUS_LABELS, LearningRecord
 from core.paths import data_dir
+from core.trusted_identity import TrustedActor, TrustedIdentityError
 
 #: What each owner is, in one honest line, for the Characters list.
 OWNER_BLURBS: dict[str, str] = {
@@ -124,8 +125,10 @@ class CharacterManagerService:
         registry: CharacterRegistry | None = None,
         sharing: KnowledgeSharing | None = None,
         audit: LearningAudit | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         self._data_root = data_root
+        self._authority = authority
         self._registry = registry if registry is not None else CharacterRegistry(data_root=data_root)
         self._audit = audit if audit is not None else self._build_audit()
         self._sharing = (
@@ -144,6 +147,23 @@ class CharacterManagerService:
         #: a live reader was found and updated, so APPLY can report the voice as
         #: activated honestly rather than claiming it for a window that is not there.
         self._live_voice: Callable[[str], bool] | None = None
+
+    def _authority_for(self, key: str) -> TrustedActor | None:
+        """The explicitly injected capability for ``key``, or ``None``.
+
+        The manager is an ordinary application surface. It never mints a private
+        capability from an owner string. A private owner therefore needs a
+        capability supplied by a trusted composition boundary; without one every
+        storage operation fails closed. Public owners keep their existing path.
+        """
+        owner = owner_for(key)
+        if self._authority is not None and self._authority.actor == owner:
+            return self._authority
+        if is_private(owner):
+            raise TrustedIdentityError(
+                f"Managing {owner!r} requires an explicitly injected trusted authority."
+            )
+        return None
 
     def set_live_lookup(self, lookup: Callable[[str], Any] | None) -> None:
         """Provide a lookup for a character's *currently loaded* mouth, or ``None``.
@@ -185,7 +205,7 @@ class CharacterManagerService:
                     role=config.general.role,
                     active=config.general.active,
                     private=is_private(key),
-                    records=self.store(key).stats().total,
+                    records=_private_safe_records(self.store, key),
                     blurb=OWNER_BLURBS.get(key, ""),
                 )
             )
@@ -375,23 +395,41 @@ class CharacterManagerService:
 
     def store(self, key: str) -> CharacterLearningStore:
         """The owner's own learning store (never another's)."""
-        return CharacterLearningStore(key, root=self._data_root, audit=self._audit, reader=key)
+        return CharacterLearningStore(
+            key,
+            root=self._data_root,
+            audit=self._audit,
+            reader=key,
+            authority=self._authority_for(key),
+        )
 
     def stats(self, key: str) -> LearningStats:
-        """The owner's learning statistics."""
-        return self.store(key).stats()
+        """The owner's learning statistics (empty when no authority is injected)."""
+        try:
+            return self.store(key).stats()
+        except TrustedIdentityError:
+            return LearningStats(owner=owner_for(key))
 
     def records(self, key: str, *, limit: int = 100) -> tuple[LearningRecord, ...]:
-        """The owner's most recent learning records."""
-        return self.store(key).recent(limit=limit)
+        """The owner's most recent learning records (empty when denied)."""
+        try:
+            return self.store(key).recent(limit=limit)
+        except TrustedIdentityError:
+            return ()
 
     def search(self, key: str, query: str, *, limit: int = 50) -> tuple[LearningRecord, ...]:
-        """Search the owner's own records (never another character's)."""
-        return self.store(key).search(query, limit=limit)
+        """Search the owner's own records (empty when no authority is injected)."""
+        try:
+            return self.store(key).search(query, limit=limit)
+        except TrustedIdentityError:
+            return ()
 
     def history(self, key: str, *, limit: int = 50) -> tuple[str, ...]:
         """The owner's learning history as readable lines, newest first."""
-        rows = self.store(key).recent(limit=limit)
+        try:
+            rows = self.store(key).recent(limit=limit)
+        except TrustedIdentityError:
+            return ()
         return tuple(record.describe() for record in reversed(rows))
 
     def remember_fact(self, key: str, text: str) -> bool:
@@ -409,13 +447,26 @@ class CharacterManagerService:
         fact = (text or "").strip()
         if not fact:
             return False
-        return CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key)).add_fact(fact)
+        return CharacterLearning(
+            owner_for(key),
+            root=self._data_root,
+            reader=owner_for(key),
+            authority=self._authority_for(key),
+        ).add_fact(fact)
 
     def facts(self, key: str) -> tuple[str, ...]:
-        """The durable facts a character has been told, oldest first."""
+        """The durable facts a character has been told, oldest first (empty when denied)."""
         from core.character_learning import CharacterLearning
 
-        return CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key)).facts()
+        try:
+            return CharacterLearning(
+                owner_for(key),
+                root=self._data_root,
+                reader=owner_for(key),
+                authority=self._authority_for(key),
+            ).facts()
+        except TrustedIdentityError:
+            return ()
 
     def memory_fill(self, key: str) -> tuple[int, int, float]:
         """How full a character's memory is: ``(facts, exchanges, ratio)``.
@@ -425,7 +476,15 @@ class CharacterManagerService:
         """
         from core.character_learning import MAX_EXCHANGES, MAX_FACTS, CharacterLearning
 
-        learning = CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key))
+        try:
+            learning = CharacterLearning(
+                owner_for(key),
+                root=self._data_root,
+                reader=owner_for(key),
+                authority=self._authority_for(key),
+            )
+        except TrustedIdentityError:
+            return 0, 0, 0.0
         facts = len(learning.facts())
         exchanges = len(learning.exchanges())
         used = 0.5 * (facts / MAX_FACTS) + 0.5 * (exchanges / MAX_EXCHANGES)
@@ -442,8 +501,12 @@ class CharacterManagerService:
         from core.learning_isolation import owner_for
 
         try:
-            return CharacterKnowledge(owner_for(key), root=self._data_root).stats()
-        except (ValueError, OSError):
+            return CharacterKnowledge(
+                owner_for(key),
+                root=self._data_root,
+                authority=self._authority_for(key),
+            ).stats()
+        except (ValueError, OSError, LearningAccessError):
             return {}
 
     def seed(
@@ -471,6 +534,7 @@ class CharacterManagerService:
             root=self._data_root,
             conversations=conversations,
             records=records,
+            authority=self._authority_for(key),
         )
 
     def seed_all(
@@ -488,6 +552,7 @@ class CharacterManagerService:
             root=self._data_root,
             conversations=conversations,
             records=records,
+            authority_for=self._authority_for,
         )
 
     def forget_facts(self, key: str, *, confirm: bool = False) -> bool:
@@ -500,7 +565,12 @@ class CharacterManagerService:
             return False
         from core.character_learning import CharacterLearning
 
-        CharacterLearning(owner_for(key), root=self._data_root, reader=owner_for(key)).clear()
+        CharacterLearning(
+            owner_for(key),
+            root=self._data_root,
+            reader=owner_for(key),
+            authority=self._authority_for(key),
+        ).clear()
         return True
 
     def verify(self, key: str, record_id: str, *, note: str = "") -> LearningRecord | None:
@@ -680,6 +750,14 @@ def _stamp() -> str:
     from datetime import UTC, datetime
 
     return datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+
+
+def _private_safe_records(store: Any, key: str) -> int:
+    """A private store's record count, or 0 when no trusted authority was injected."""
+    try:
+        return store(key).stats().total
+    except (TrustedIdentityError, LearningAccessError):
+        return 0
 
 
 def default_service() -> CharacterManagerService:

@@ -58,6 +58,7 @@ from core.long_term_memory import LongTermMemory
 from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import promote_memory_records
 from core.pattern_learning import PatternLearning, PatternReport
+from core.trusted_identity import TrustedActor
 
 #: The file name the durable learning store uses inside an owner's folder.
 LEARNING_DB_NAME = "learning.sqlite3"
@@ -120,18 +121,28 @@ class LearningCoordinator:
         store: LearningStore | None = None,
         data_root: str | Path | None = None,
         registry: PersonalityMemoryRegistry | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         self.owner = owner_for(owner)
         assert_owner(self.owner)
-        self._registry = registry or PersonalityMemoryRegistry(data_root=data_root)
+        self._authority = authority
+        self._registry = registry or PersonalityMemoryRegistry(
+            data_root=data_root, authority=authority
+        )
         base = self._base_dir(data_root)
-        self.memory = memory or self._registry.owner_memory(
+        resolved_memory = memory or self._registry.owner_memory(
             self.owner, reader=self.owner
         )
+        if not isinstance(resolved_memory, LongTermMemory):
+            raise LearningAccessError(
+                "A learning coordinator requires its own writable memory store."
+            )
+        self.memory = resolved_memory
         self.store = store or LearningStore(
             self.owner,
             base / LEARNING_DB_NAME,
             storage_registry=self._registry.storage_registry,
+            authority=authority,
         )
         self.knowledge = KnowledgeLearningPipeline(
             graph if graph is not None else KnowledgeGraph(),
@@ -354,6 +365,7 @@ def coordinator_for(
     learner: Any = None,
     data_root: str | Path | None = None,
     store: LearningStore | None = None,
+    authority: TrustedActor | None = None,
 ) -> LearningCoordinator:
     """Build one owner's coordinator (its own store and memory, resolved safely)."""
     return LearningCoordinator(
@@ -363,6 +375,7 @@ def coordinator_for(
         learner=learner,
         data_root=data_root,
         store=store,
+        authority=authority,
     )
 
 

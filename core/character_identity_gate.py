@@ -51,6 +51,8 @@ from core.character_learning import (
     CharacterLearning,
     persona_for,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 #: The owner keys, in the project's order, that every identity judgement walks.
 _ALL_OWNERS: tuple[str, ...] = (*CHARACTER_KEYS, PROJECT_MODEL_KEY)
@@ -203,7 +205,10 @@ def _instruction_for(character: str, root: Path) -> str:
     from ai.characters import wrap_character
 
     mouth = _EchoMouth()
-    character_mouth = wrap_character(character, mouth, root=root)
+    character_mouth = wrap_character(
+                character, mouth, root=root,
+                authority=issue_trusted_actor(character, source="character-identity-gate", issuer=trusted_test_issuer()),
+            )
     written = str(getattr(mouth.engine, "system_prompt", "") or "")
     if written:
         return written
@@ -240,7 +245,10 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
             from ai.characters import wrap_character
 
             mouth = _EchoMouth()
-            character_mouth = wrap_character(judgement.character, mouth, root=root)
+            character_mouth = wrap_character(
+                judgement.character, mouth, root=root,
+                authority=issue_trusted_actor(judgement.character, source="character-identity-gate", issuer=trusted_test_issuer()),
+            )
             answer = character_mouth.ask("tell me about yourself")
         persona = persona_for(judgement.character)
         text = str(getattr(answer, "text", "") or "")
@@ -250,9 +258,21 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
         with _temp_root() as root:
             from ai.characters import wrap_character
 
-            CharacterLearning(judgement.character, root=root, reader=judgement.character).add_fact("the field is in the north")
+            CharacterLearning(
+                judgement.character,
+                root=root,
+                reader=judgement.character,
+                authority=issue_trusted_actor(
+                    judgement.character,
+                    source="character-identity-gate",
+                    issuer=trusted_test_issuer(),
+                ),
+            ).add_fact("the field is in the north")
             mouth = _EchoMouth()
-            character_mouth = wrap_character(judgement.character, mouth, root=root)
+            character_mouth = wrap_character(
+                judgement.character, mouth, root=root,
+                authority=issue_trusted_actor(judgement.character, source="character-identity-gate", issuer=trusted_test_issuer()),
+            )
             character_mouth.ask("where is the field?")
             instruction = str(mouth.engine.system_prompt or "")
         return "the field is in the north" in instruction
@@ -282,7 +302,12 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
     if kind == "unify-memory":
         with _temp_root() as root:
             # Write under the owner name (the Characters surface's vocabulary)...
-            CharacterLearning("jarvis", root=root, reader="jarvis").add_fact("the user works offshore")
+            CharacterLearning(
+                "jarvis",
+                root=root,
+                reader="jarvis",
+                authority=issue_trusted_actor("jarvis", source="character-identity-gate", issuer=trusted_test_issuer()),
+            ).add_fact("the user works offshore")
             # ...and read it back under the mouth key (the chat's vocabulary).
             seen = CharacterLearning("sources", root=root, reader="sources").facts()
         return "the user works offshore" in seen
@@ -301,8 +326,23 @@ def _judgement_holds(judgement: IdentityJudgement) -> bool:
 
     if kind == "unify-concurrent":
         with _temp_root() as root:
-            first = CharacterLearning(judgement.character, root=root, reader=judgement.character)
-            second = CharacterLearning(judgement.character, root=root, reader=judgement.character)
+            authority = issue_trusted_actor(
+                judgement.character,
+                source="character-identity-gate",
+                issuer=trusted_test_issuer(),
+            )
+            first = CharacterLearning(
+                judgement.character,
+                root=root,
+                reader=judgement.character,
+                authority=authority,
+            )
+            second = CharacterLearning(
+                judgement.character,
+                root=root,
+                reader=judgement.character,
+                authority=authority,
+            )
             first.add_fact("fact from the first window")
             second.add_fact("fact from the second window")
             first.reload()

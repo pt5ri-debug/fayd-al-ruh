@@ -844,7 +844,9 @@ def aggregate_examples(
     for owner in owners:
         if owner == MAIN_MODEL_OWNER or is_private(owner):
             continue
-        learning = CharacterLearning(mouth_key(owner), root=root, reader=MAIN_MODEL_OWNER)
+        learning = CharacterLearning.read_for(
+            mouth_key(owner), root=root, reader=MAIN_MODEL_OWNER
+        )
         for fact in learning.facts():
             examples.append(
                 TrainingExample(

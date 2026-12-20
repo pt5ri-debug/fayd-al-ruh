@@ -20,6 +20,8 @@ from typing import Any
 import pytest
 from core import character_learning as cl
 from core.paths import character_learning_dir
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_actor, trusted_test_issuer
 
 
 @pytest.fixture
@@ -168,7 +170,12 @@ def test_corrupt_record_reads_as_empty(data_root) -> None:
     path.mkdir(parents=True)
     (path / "character_learning.json").write_text("{ not json", encoding="utf-8")
     # A broken store must never stop a chat: it reads as an empty record.
-    learning = cl.CharacterLearning("natasha", root=data_root, reader="natasha")
+    learning = cl.CharacterLearning(
+        "natasha",
+        root=data_root,
+        reader="natasha",
+        authority=issue_trusted_actor("natasha", source="test-character-learning", issuer=trusted_test_issuer()),
+    )
     assert learning.facts() == ()
 
 
@@ -433,7 +440,9 @@ def test_private_character_learning_never_enters_the_training_corpus(data_root) 
     from ml.llm import corpus
 
     mouth = _FakeMouth()
-    natasha = wrap_character("natasha", mouth, root=data_root)
+    natasha = wrap_character(
+        "natasha", mouth, root=data_root, authority=trusted_test_actor("natasha")
+    )
     natasha.ask("a private question")
 
     text = corpus.build_corpus(include_characters=True)
@@ -547,7 +556,9 @@ def test_wrapper_supplies_a_prompt_for_a_mouth_that_exposes_none(data_root) -> N
     from ai.characters import wrap_character
 
     mouth = _natasha_like()
-    wrap_character("natasha", mouth, root=data_root)
+    wrap_character(
+        "natasha", mouth, root=data_root, authority=trusted_test_actor("natasha")
+    )
 
     assert cl.PERSONAS["natasha"].identity in (mouth.agent.system_prompt or "")
 

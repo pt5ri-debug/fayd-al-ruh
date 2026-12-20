@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import cast
 
 import pytest
 from core.learning_isolation import LearningAccessError
 from core.learning_store import LearningStore
+from core.long_term_memory import LongTermMemory
 from core.memory_api import LegacyStoreAdapter, MemoryStoreRegistry, open_session
 from core.memory_db import MemoryDatabase, MemoryDatabaseError
 from core.memory_management import PersonalityMemoryRegistry
@@ -17,6 +19,8 @@ from core.storage_registry import (
     StoragePathError,
     StorageRegistry,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 
 def _registry(tmp_path: Path) -> StorageRegistry:
@@ -222,7 +226,11 @@ def test_legacy_adapter_still_works_at_its_registered_path(tmp_path: Path) -> No
     connection.commit()
     connection.close()
 
-    unified = MemoryStoreRegistry(data_root=tmp_path / "data", storage_registry=registry)
+    unified = MemoryStoreRegistry(
+        data_root=tmp_path / "data",
+        storage_registry=registry,
+        authority=issue_trusted_actor("natasha", source="test-storage-registry", issuer=trusted_test_issuer()),
+    )
     adapter = unified.legacy("companion")
     assert adapter.stats(reader="natasha")["companion_settings"] == 1
     with pytest.raises(LearningAccessError):
@@ -239,7 +247,11 @@ def test_natasha_remains_private_and_shareable_reads_still_work(tmp_path: Path) 
     with pytest.raises(LearningAccessError):
         main.recall("anything", owner="natasha")
 
-    natasha = open_session("natasha", data_root=tmp_path)
+    natasha = open_session(
+        "natasha",
+        data_root=tmp_path,
+        authority=issue_trusted_actor("natasha", source="test-storage-registry", issuer=trusted_test_issuer()),
+    )
     assert natasha.count() == 0
     with pytest.raises(LearningAccessError):
         natasha.recall("anything", owner="vision")
@@ -247,9 +259,12 @@ def test_natasha_remains_private_and_shareable_reads_still_work(tmp_path: Path) 
 
 def test_memory_backup_cannot_target_another_owner(tmp_path: Path) -> None:
     registry = _registry(tmp_path)
-    memory = PersonalityMemoryRegistry(
-        data_root=tmp_path / "data", storage_registry=registry
-    ).owner_memory("jarvis", reader="jarvis")
+    memory = cast(
+        LongTermMemory,
+        PersonalityMemoryRegistry(
+            data_root=tmp_path / "data", storage_registry=registry
+        ).owner_memory("jarvis", reader="jarvis"),
+    )
     memory.capture("a fact")
     with pytest.raises(StoragePathError):
         memory.backup(registry.memory_path("vision"))

@@ -77,6 +77,8 @@ from core.pattern_learning import (
     LearnedProcedure,
     PatternLearning,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 
 @pytest.fixture
@@ -548,12 +550,20 @@ class TestLearningCoordinator:
 
     def test_owners_have_distinct_stores(self, data_root):
         jarvis = coordinator_for("jarvis", data_root=data_root)
-        natasha = coordinator_for("natasha", data_root=data_root)
+        natasha = coordinator_for(
+            "natasha",
+            data_root=data_root,
+            authority=issue_trusted_actor("natasha", source="test-learning-phase3", issuer=trusted_test_issuer()),
+        )
         assert jarvis.store.path != natasha.store.path
 
     def test_main_model_may_not_learn_from_natasha(self, data_root):
         main = coordinator_for("fayd_al_ruh", data_root=data_root)
-        coordinator_for("natasha", data_root=data_root)
+        coordinator_for(
+            "natasha",
+            data_root=data_root,
+            authority=issue_trusted_actor("natasha", source="test-learning-phase3", issuer=trusted_test_issuer()),
+        )
         with pytest.raises(LearningAccessError):
             main.learn_from("natasha")
 

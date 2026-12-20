@@ -34,6 +34,7 @@ from core.learning_isolation import (
     is_private,
     owner_for,
 )
+from core.trusted_identity import TrustedActor, TrustedIdentityError
 
 
 @dataclass(frozen=True)
@@ -103,12 +104,17 @@ class AgentLearningScope:
 
     owner: str
     data_root: str | Path | None = None
+    authority: TrustedActor | None = None
     _coordinator: Any | None = None
 
     def __post_init__(self) -> None:
         self.owner = owner_for(self.owner)
         if not is_owner(self.owner):
             raise ValueError(f"{self.owner!r} is not a known personality.")
+        if self.owner in PRIVATE_OWNERS and self.authority is None:
+            raise TrustedIdentityError(
+                "A private learning scope requires an explicitly injected authority."
+            )
 
     @property
     def scope(self) -> LearningScope:
@@ -119,7 +125,11 @@ class AgentLearningScope:
         if self._coordinator is None:
             from core.learning_coordinator import LearningCoordinator
 
-            self._coordinator = LearningCoordinator(self.owner, data_root=self.data_root)
+            self._coordinator = LearningCoordinator(
+                self.owner,
+                data_root=self.data_root,
+                authority=self.authority,
+            )
         return self._coordinator
 
     def may_learn_from(self, other: str) -> bool:

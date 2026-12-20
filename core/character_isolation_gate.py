@@ -37,6 +37,8 @@ from core.learning_isolation import (
 )
 from core.learning_pipeline import LearningPipeline
 from core.learning_records import SOURCE_LANGUAGE_MODEL
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 
 @dataclass(frozen=True)
@@ -132,7 +134,12 @@ def _temp_root() -> Iterator[Path]:
 
 def _seed(owner: str, root: Path, text: str) -> CharacterLearningStore:
     """Put one trusted record into ``owner``'s own store."""
-    store = CharacterLearningStore(owner, root=root, reader=owner)
+    store = CharacterLearningStore(
+        owner,
+        root=root,
+        reader=owner,
+        authority=issue_trusted_actor(owner, source="character-isolation-gate", issuer=trusted_test_issuer()),
+    )
     pipeline = LearningPipeline(owner, store=store)
     pipeline.learn(
         source_type=SOURCE_LANGUAGE_MODEL,

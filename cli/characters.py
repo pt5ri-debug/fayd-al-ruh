@@ -57,6 +57,25 @@ def _fail(message: str, code: int = 2) -> int:
     return code
 
 
+def _trusted_owner(*, required: bool = False) -> str:
+    """Return no acting owner from the CLI's process environment.
+
+    An environment variable or command-line flag is caller-controlled and cannot
+    prove an identity. A mutating character-memory operation therefore fails
+    closed unless the caller reaches the authenticated local API. Read-only
+    commands use the main model's policy-checked view.
+    """
+    from core.learning_isolation import LearningAccessError
+
+    if required:
+        raise LearningAccessError(
+            "This operation needs an authenticated acting owner. Run it through "
+            "the authenticated local API; an environment variable or CLI flag is "
+            "not an identity."
+        )
+    return ""
+
+
 # ------------------------------------------------------------------ commands
 
 
@@ -135,6 +154,7 @@ def _cmd_knowledge(args: argparse.Namespace) -> int:
         config = _service().config(args.character)
         knowledge = CharacterKnowledge(
             owner,
+            reader=owner,
             limit=config.knowledge.limit,
             max_chars=config.knowledge.max_chars,
             passage_chars=config.knowledge.passage_chars,
@@ -311,8 +331,12 @@ def _cmd_fill(args: argparse.Namespace) -> int:
 def _cmd_memory(args: argparse.Namespace) -> int:
     """The unified, read-only view of one character's whole memory."""
     from core.character_memory_view import CharacterMemoryView
+    from core.learning_isolation import MAIN_MODEL_OWNER
 
-    reader = args.reader or args.character
+    try:
+        reader = _trusted_owner() or MAIN_MODEL_OWNER
+    except LearningAccessError as error:
+        return _fail(str(error), 4)
     view = CharacterMemoryView(args.character, reader=reader)
     if args.search:
         hits = view.search(args.search, limit=args.limit)
@@ -367,15 +391,28 @@ def _cmd_memory(args: argparse.Namespace) -> int:
 def _cmd_decay(args: argparse.Namespace) -> int:
     """Report (or apply) the gradual forgetting of faded character facts."""
     from core.character_memory_view import CharacterMemoryView
+    from core.learning_isolation import MAIN_MODEL_OWNER, owner_for
 
+    try:
+        actor = _trusted_owner(required=args.apply)
+    except LearningAccessError as error:
+        return _fail(str(error), 4)
     keys = (args.character,) if args.character else _service().character_keys()
     rows = []
     for key in keys:
-        reader = args.reader or key
+        if args.apply and actor and owner_for(key) != actor:
+            return _fail(
+                f"Refusing to prune {key} as {actor}; an owner may prune only its own memory.",
+                4,
+            )
+        reader = actor or MAIN_MODEL_OWNER
         view = CharacterMemoryView(key, reader=reader)
         if args.apply and not view.allowed:
-            raise LearningAccessError(view.denied_reason)
-        faded = view.prune_faded(floor=args.floor, rate=args.rate, apply=args.apply)
+            return _fail(view.denied_reason, 4)
+        try:
+            faded = view.prune_faded(floor=args.floor, rate=args.rate, apply=args.apply)
+        except LearningAccessError as error:
+            return _fail(str(error), 4)
         rows.append((key, faded))
     if args.json:
         print(
@@ -953,9 +990,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_memory.add_argument("--rate", type=float, default=0.01, help="decay rate for --decay")
     p_memory.add_argument("--floor", type=float, default=0.05, help="faded-below floor")
     p_memory.add_argument("--limit", type=int, default=5)
-    p_memory.add_argument(
-        "--reader", default="", help="the acting owner (defaults to the named character)"
-    )
     p_memory.add_argument("--json", action="store_true")
     p_memory.set_defaults(func=_cmd_memory)
 
@@ -967,9 +1001,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_decay.add_argument("--rate", type=float, default=0.01)
     p_decay.add_argument("--floor", type=float, default=0.05)
     p_decay.add_argument("--limit", type=int, default=10)
-    p_decay.add_argument(
-        "--reader", default="", help="the acting owner (defaults to the named character)"
-    )
     p_decay.add_argument("--json", action="store_true")
     p_decay.set_defaults(func=_cmd_decay)
 

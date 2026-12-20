@@ -36,8 +36,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.character_learning import PROJECT_MODEL_KEY
 from core.paths import character_learning_store_dir, main_model_learning_dir
+
+#: The chat's mouth key for the project's own model. Kept as a local constant so
+#: this policy module does not import the character layer (which imports the
+#: trusted-identity guard, which imports this module's error type).
+PROJECT_MODEL_KEY = "model"
 
 #: The directory/owner name of the project's own model -- the one that learns
 #: *from* the characters. The task names its directory ``fayd_al_ruh``.

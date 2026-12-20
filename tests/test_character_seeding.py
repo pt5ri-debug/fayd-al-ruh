@@ -25,6 +25,8 @@ from core.character_learning import (
     CharacterLearning,
     persona_for,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_actor, trusted_test_issuer
 
 
 @pytest.fixture
@@ -169,7 +171,17 @@ def test_seeding_records_stays_in_the_character_own_store(data_root) -> None:
     from core.character_learning_store import character_store, main_model_store
 
     seeding.seed_records("natasha", limit=20, root=data_root)
-    assert character_store("natasha", root=data_root, reader="natasha").stats().total > 0
+    assert (
+        character_store(
+            "natasha",
+            root=data_root,
+            reader="natasha",
+            authority=issue_trusted_actor("natasha", source="test-character-seeding", issuer=trusted_test_issuer()),
+        )
+        .stats()
+        .total
+        > 0
+    )
     # The private character's seeding never leaks into the main model's store.
     assert main_model_store(root=data_root).stats().total == 0
 
@@ -189,7 +201,9 @@ def test_seed_character_with_records_adds_all_three(data_root) -> None:
 
 
 def test_seed_all_covers_every_character(data_root) -> None:
-    report = seeding.seed_all(limit=12)
+    report = seeding.seed_all(
+        limit=12, authority_for=lambda key: trusted_test_actor(key)
+    )
     assert len(report.outcomes) == len(CHARACTER_KEYS) + 1
     assert report.total_added > 0
     assert "Seeded" in report.describe()
@@ -198,8 +212,13 @@ def test_seed_all_covers_every_character(data_root) -> None:
 def test_seed_all_never_seeds_natasha_into_an_unreachable_state(data_root) -> None:
     # Natasha's records are private; seeding writes only into her *own* store and
     # never touches the main model's.
-    seeding.seed_all(limit=12)
-    natasha = CharacterLearning("natasha", root=data_root, reader="natasha")
+    seeding.seed_all(limit=12, authority_for=lambda key: trusted_test_actor(key))
+    natasha = CharacterLearning(
+        "natasha",
+        root=data_root,
+        reader="natasha",
+        authority=issue_trusted_actor("natasha", source="test-character-seeding", issuer=trusted_test_issuer()),
+    )
     assert natasha.facts()
 
 

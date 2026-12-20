@@ -22,13 +22,19 @@ in the returned report.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from core.best_effort import best_effort
-from core.learning_isolation import LearningAccessError, assert_read
+from core.learning_isolation import (
+    MAIN_MODEL_OWNER,
+    PRIVATE_OWNERS,
+    LearningAccessError,
+    assert_read,
+    owner_for,
+)
 from core.paths import learning_audit_dir
 from core.storage_registry import StorageRegistry
 
@@ -196,6 +202,52 @@ class LearningAudit:
                         continue
                     if isinstance(data, dict):
                         window.append(AuditEvent.from_primitive(data))
+        return tuple(window)
+
+    def visible_events(
+        self, reader: str, *, limit: int = DEFAULT_LIMIT
+    ) -> tuple[AuditEvent, ...]:
+        """The recent events ``reader`` may see, with private details redacted.
+
+        The filter runs **before** the bounded window, so pagination cannot
+        reveal an event the reader is not allowed to see. A non-main reader sees
+        only events it acted in or that concern its own store. A private owner's
+        record id and detail are redacted for every other reader, while the
+        event kind, actor, owner, and time remain so the trail is still visible.
+        """
+        if limit <= 0 or not self.path.is_file():
+            return ()
+        from collections import deque
+
+        resolved = owner_for(reader)
+        window: deque[AuditEvent] = deque(maxlen=limit)
+        with best_effort("read the learning audit"):
+            with self.path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        data = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(data, dict):
+                        continue
+                    try:
+                        event = AuditEvent.from_primitive(data)
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if resolved != MAIN_MODEL_OWNER and (
+                        event.actor != resolved and event.owner != resolved
+                    ):
+                        continue
+                    if event.owner in PRIVATE_OWNERS and resolved != event.owner:
+                        event = replace(
+                            event,
+                            record_id="",
+                            detail="activity in a private store",
+                        )
+                    window.append(event)
         return tuple(window)
 
     def denials(self, *, limit: int = DEFAULT_LIMIT) -> tuple[AuditEvent, ...]:

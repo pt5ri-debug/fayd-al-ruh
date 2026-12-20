@@ -57,6 +57,8 @@ from core.learning_store import LearningStore
 from core.long_term_memory import LongTermMemory
 from core.memory_record import MemoryKind
 from core.pattern_learning import STATUS_TRUSTED, PatternLearning
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 #: A judgement: a name and the real check that must hold.
 Judgement = tuple[str, Callable[[Path], bool]]
@@ -343,14 +345,22 @@ def _rejected_act_is_recorded(root: Path) -> bool:
 # -- isolation --------------------------------------------------------------
 def _isolation_of_stores(root: Path) -> bool:
     jarvis = coordinator_for("jarvis", data_root=root)
-    natasha = coordinator_for("natasha", data_root=root)
+    natasha = coordinator_for(
+        "natasha",
+        data_root=root,
+        authority=issue_trusted_actor("natasha", source="learning-gate", issuer=trusted_test_issuer()),
+    )
     return jarvis.store.path != natasha.store.path and jarvis.store.path.parent != natasha.store.path.parent
 
 
 def _natasha_is_excluded(root: Path) -> bool:
     """Negative control: the main model may not learn from Natasha."""
     main = coordinator_for("fayd_al_ruh", data_root=root)
-    coordinator_for("natasha", data_root=root)  # her store exists
+    coordinator_for(
+        "natasha",
+        data_root=root,
+        authority=issue_trusted_actor("natasha", source="learning-gate", issuer=trusted_test_issuer()),
+    )  # her store exists
     if "natasha" in main.dataset_owners():
         return False
     try:

@@ -146,6 +146,60 @@ def _within(path: Path, root: Path) -> bool:
     return True
 
 
+def _reject_hardlink(path: Path, *, what: str) -> None:
+    """Reject a managed *file* that has another directory entry (a hardlink).
+
+    A hardlink makes the same inode reachable through a path the registry did not
+    approve. Directories normally have multiple links and are not rejected here;
+    the managed files this project opens are regular files. A platform that does
+    not expose ``st_nlink`` simply cannot make this check, which is documented.
+    """
+    try:
+        stat_result = path.stat()
+    except OSError:
+        return
+    if path.is_file() and getattr(stat_result, "st_nlink", 1) > 1:
+        raise StoragePathError(
+            f"The {what} is a hardlink alias; managed files must have one directory entry."
+        )
+
+
+def _reject_symlink_path(path: Path) -> None:
+    """Reject a symlink at any component of ``path`` itself.
+
+    Checking only the final path or its immediate parent leaves an intermediate
+    component free to redirect a backup outside the approved root.  Walk every
+    component from the filesystem anchor so a path such as
+    ``root/backups/link/sub/file`` is refused when ``link`` is a symlink.
+    """
+    raw = Path(path).expanduser()
+    if not raw.is_absolute():
+        raw = Path.cwd() / raw
+    current = Path(raw.anchor)
+    for part in raw.parts[1:]:
+        if part in ("", "."):
+            continue
+        current = current / part
+        if current.is_symlink():
+            raise StoragePathError("The storage path contains a symlink component.")
+
+
+def _reject_symlink_components(path: Path, *, root: Path) -> None:
+    """Reject a symlink anywhere between the approved root and ``path``."""
+    _reject_symlink_path(Path(root))
+    _reject_symlink_path(Path(path))
+    try:
+        relative = path.relative_to(root)
+    except ValueError:
+        return
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise StoragePathError("The storage path contains a symlink component.")
+
+
+
 class StorageRegistry:
     """Resolve and validate application storage paths in one place."""
 
@@ -156,6 +210,7 @@ class StorageRegistry:
     def data_root(self) -> Path:
         root = self._data_root if self._data_root is not None else data_dir()
         _reject_unsafe(root, what="data root")
+        _reject_symlink_path(root)
         try:
             return root.resolve(strict=False)
         except OSError as error:  # pragma: no cover
@@ -267,6 +322,7 @@ class StorageRegistry:
         if not root_path.is_absolute():
             root_path = self.data_root / root_path
         _reject_unsafe(root_path, what="storage root")
+        _reject_symlink_path(root_path)
         try:
             root_resolved = root_path.resolve(strict=False)
         except OSError as error:  # pragma: no cover
@@ -276,6 +332,7 @@ class StorageRegistry:
         if not raw.is_absolute():
             raw = root_resolved / raw
         _reject_unsafe(raw, what="storage")
+        _reject_symlink_components(raw, root=root_resolved)
         try:
             resolved = raw.resolve(strict=False)
         except OSError as error:  # pragma: no cover
@@ -291,10 +348,13 @@ class StorageRegistry:
             raise StoragePathError("The storage path does not exist.")
         if require_file and resolved.exists() and not resolved.is_file():
             raise StoragePathError("The storage path is not a regular file.")
+        if resolved.exists():
+            _reject_hardlink(resolved, what="storage path")
         return resolved
 
     def validate_memory_path(self, owner: str, path: str | Path) -> Path:
         expected = self.memory_path(owner)
+        _reject_symlink_components(self.memory_dir(owner), root=self.data_root)
         resolved = self.validate_path(path, root=expected.parent, require_file=True)
         if resolved != expected:
             raise StoragePathError("The memory database path is not the approved owner path.")
@@ -302,6 +362,7 @@ class StorageRegistry:
 
     def validate_learning_path(self, owner: str, path: str | Path) -> Path:
         expected = self.learning_path(owner)
+        _reject_symlink_components(self.owner_root(CATEGORY_LEARNING, owner), root=self.data_root)
         resolved = self.validate_path(path, root=expected.parent, require_file=True)
         if resolved != expected:
             raise StoragePathError("The learning database path is not the approved owner path.")
@@ -309,6 +370,9 @@ class StorageRegistry:
 
     def validate_legacy_path(self, name: str, path: str | Path) -> Path:
         expected = self.legacy_path(name)
+        raw = Path(path).expanduser()
+        if raw.is_symlink() or raw.parent.is_symlink():
+            raise StoragePathError("The legacy store path is a symlink.")
         resolved = self.validate_path(path, root=expected.parent, require_file=True)
         if resolved != expected:
             raise StoragePathError("The legacy database path is not its registered location.")
@@ -316,6 +380,7 @@ class StorageRegistry:
 
     def validate_character_knowledge_dir(self, owner: str, path: str | Path) -> Path:
         expected = self.character_knowledge_dir(owner)
+        _reject_symlink_components(expected, root=self.data_root)
         resolved = self.validate_path(path, root=expected, allow_root=True)
         if resolved != expected:
             raise StoragePathError("The character knowledge path is not the approved owner path.")
@@ -333,10 +398,16 @@ class StorageRegistry:
         if not raw.is_absolute():
             raw = self.data_root / raw
         _reject_unsafe(raw, what="backup or export")
+        _reject_symlink_path(raw)
+        if raw.is_symlink() or raw.parent.is_symlink():
+            raise StoragePathError("The backup or export path is a symbolic link.")
         try:
-            return raw.resolve(strict=False)
+            resolved = raw.resolve(strict=False)
         except OSError as error:  # pragma: no cover
             raise StoragePathError("The backup or export path could not be resolved.") from error
+        if resolved.exists():
+            _reject_hardlink(resolved, what="backup or export path")
+        return resolved
 
     def validate_memory_auxiliary_path(self, owner: str, path: str | Path) -> Path:
         """Keep a memory backup/restore away from another owner's memory folder."""

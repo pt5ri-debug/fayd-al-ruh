@@ -23,7 +23,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.character_learning import persona_for
-from core.character_learning_store import CharacterLearningStore, main_model_store
+from core.character_learning_store import (
+    CharacterLearningStore,
+    ReadOnlyCharacterLearningStore,
+    main_model_store,
+)
 from core.learning_audit import (
     EVENT_MEMORY_PROMOTION,
     EVENT_SHARED,
@@ -114,8 +118,12 @@ class KnowledgeSharing:
 
     # ---------------------------------------------------------------- helpers
 
-    def _store(self, owner: str) -> CharacterLearningStore:
-        return CharacterLearningStore(owner, root=self._root, audit=self._audit, reader=MAIN_MODEL_OWNER)
+    def _store(
+        self, owner: str
+    ) -> CharacterLearningStore | ReadOnlyCharacterLearningStore:
+        return CharacterLearningStore.read_for(
+            owner, root=self._root, audit=self._audit, reader=MAIN_MODEL_OWNER
+        )
 
     @property
     def main_store(self) -> CharacterLearningStore:

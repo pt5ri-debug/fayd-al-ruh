@@ -35,6 +35,8 @@ from core.character_learning import (
     CharacterLearning,
     persona_for,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 from core.character_seeding import (
     CHARACTER_SEED_DOMAIN,
     DOMAIN_GENERAL,
@@ -117,7 +119,12 @@ def _facts(character: str, root: Path) -> tuple[str, ...]:
     from core.learning_isolation import owner_for
 
     owner = owner_for(character)
-    return CharacterLearning(owner, root=root, reader=owner).facts()
+    return CharacterLearning(
+        owner,
+        root=root,
+        reader=owner,
+        authority=issue_trusted_actor(owner, source="character-memory-gate", issuer=trusted_test_issuer()),
+    ).facts()
 
 
 def _judgement_holds(judgement: SeedJudgement) -> bool:
@@ -135,10 +142,15 @@ def _judgement_holds(judgement: SeedJudgement) -> bool:
 
             return CHARACTER_SEED_DOMAIN.get(owner_for(character)) == DOMAIN_GENERAL
         if kind == "seed-all":
-            report = seed_all(limit=12, root=root)
+            from core.trusted_identity_bootstrap import trusted_test_actor
+
+            report = seed_all(
+                limit=12, root=root,
+                authority_for=lambda key: trusted_test_actor(key, source="character-memory-gate"),
+            )
             return all(o.added > 0 for o in report.outcomes)
         if kind == "fact-from-corpus":
-            seed_character(character, limit=40, root=root)
+            seed_character(character, limit=40, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
             from core.petroleum_corpus import entries
 
             definitions = [entry.definition for entry in entries()]
@@ -146,36 +158,41 @@ def _judgement_holds(judgement: SeedJudgement) -> bool:
                 any(d[:40] in fact for d in definitions) for fact in _facts(character, root)
             )
         if kind == "persona-first":
-            seed_character(character, limit=20, root=root)
+            seed_character(character, limit=20, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
             facts = _facts(character, root)
             return bool(facts) and persona_for(character).name in facts[0]
         if kind == "conversations-cited":
-            seed_conversations(character, root=root)
-            exchanges = CharacterLearning(character, root=root, reader=character).exchanges()
+            seed_conversations(character, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
+            exchanges = CharacterLearning(
+                character,
+                root=root,
+                reader=character,
+                authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()),
+            ).exchanges()
             return bool(exchanges) and any(e.citations for e in exchanges)
         if kind == "conversations-scoped":
-            seed_conversations("vision", root=root)
-            seed_conversations("ultron", root=root)
+            seed_conversations("vision", root=root, authority=issue_trusted_actor("vision", source="character-memory-gate", issuer=trusted_test_issuer()))
+            seed_conversations("ultron", root=root, authority=issue_trusted_actor("ultron", source="character-memory-gate", issuer=trusted_test_issuer()))
             petroleum = len(CharacterLearning("vision", root=root, reader="vision").exchanges())
             general = len(CharacterLearning("ultron", root=root, reader="ultron").exchanges())
             return petroleum > general
         if kind == "unknown-resolves":
-            outcome = seed_character("nobody-at-all", limit=5, root=root)
+            outcome = seed_character("nobody-at-all", limit=5, root=root, authority=issue_trusted_actor("fayd_al_ruh", source="character-memory-gate", issuer=trusted_test_issuer()))
             return bool(outcome.key)
         if kind == "no-invented-religion":
-            seed_character(character, limit=40, root=root)
+            seed_character(character, limit=40, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
             joined = " ".join(_facts(character, root)).lower()
             # No scripture, no invented verse: only the project's own orientation.
             return "quran" not in joined and "bible" not in joined and "hadith" not in joined
         if kind == "ceiling":
-            seed_character(character, limit=10_000, root=root)
+            seed_character(character, limit=10_000, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
             return len(_facts(character, root)) <= MAX_FACTS
         if kind == "idempotent":
-            seed_character(character, limit=20, root=root)
-            second = seed_character(character, limit=20, root=root)
+            seed_character(character, limit=20, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
+            second = seed_character(character, limit=20, root=root, authority=issue_trusted_actor(character, source="character-memory-gate", issuer=trusted_test_issuer()))
             return second.added == 0
         if kind == "model-persona":
-            outcome = seed_character("fayd_al_ruh", limit=5, root=root)
+            outcome = seed_character("fayd_al_ruh", limit=5, root=root, authority=issue_trusted_actor("fayd_al_ruh", source="character-memory-gate", issuer=trusted_test_issuer()))
             return outcome.name == persona_for("model").name
     return False
 

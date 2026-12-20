@@ -33,6 +33,8 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from core.learning_isolation import LearningAccessError
+from core.trusted_identity import TrustedIdentityError
 from gui.kb_manager import KnowledgeBaseManagerService
 
 
@@ -116,6 +118,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _service(args: argparse.Namespace) -> KnowledgeBaseManagerService:
+    # The CLI is an ordinary application surface. It never mints a private
+    # capability; selecting a private owner without an explicitly injected
+    # authority fails closed in the service.
     return KnowledgeBaseManagerService(data_root=args.data_root)
 
 
@@ -333,6 +338,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _COMMANDS[args.command](args, service)
     except SystemExit:
         raise
+    except (LearningAccessError, TrustedIdentityError) as error:
+        # A private owner without a trusted capability is a gate refusal, not an
+        # unexpected crash. The message names the owner, never a path.
+        print(f"refused: {error}", file=sys.stderr)
+        return 4
     except Exception as error:  # an unexpected failure is reported, not a traceback
         print(f"error: {error}", file=sys.stderr)
         return 5

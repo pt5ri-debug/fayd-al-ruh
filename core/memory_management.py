@@ -47,6 +47,7 @@ from core.memory_record import (
 )
 from core.memory_retrieval import DEFAULT_LIMIT, MemoryRetriever, RetrievalReport
 from core.storage_registry import StorageRegistry
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: The file name the durable memory database uses inside an owner's folder.
 MEMORY_DB_NAME = "memory.sqlite3"
@@ -502,9 +503,11 @@ class PersonalityMemoryRegistry:
         *,
         data_root: str | Path | None = None,
         storage_registry: StorageRegistry | None = None,
+        authority: TrustedActor | None = None,
     ) -> None:
         self._storage = storage_registry or StorageRegistry(data_root=data_root)
         self._data_root = self._storage.data_root if data_root is not None else None
+        self._authority = authority
         self._stores: dict[str, LongTermMemory] = {}
 
     @property
@@ -527,16 +530,21 @@ class PersonalityMemoryRegistry:
         """Public path resolution for the unified registry (F-07)."""
         return self._db_path(owner)
 
-    def _owner_memory(self, owner: str) -> LongTermMemory:
+    def _owner_memory(
+        self, owner: str, *, authority: TrustedActor | None = None
+    ) -> LongTermMemory:
         """Open (or reuse) one owner's store -- the internal, already-checked path."""
         resolved = owner_for(owner)
         if not is_owner(resolved):
             raise LearningAccessError(f"{owner!r} is not a known memory owner.")
+        trusted = authority or self._authority
+        require_private_authority(resolved, trusted, operation="opening memory")
         if resolved not in self._stores:
             self._stores[resolved] = LongTermMemory(
                 resolved,
                 self._db_path(resolved),
                 storage_registry=self._storage,
+                authority=trusted,
             )
         return self._stores[resolved]
 
@@ -553,10 +561,13 @@ class PersonalityMemoryRegistry:
         reader_owner = owner_for(reader)
         assert_owner(resolved)
         assert_owner(reader_owner)
+        require_private_authority(
+            resolved, self._authority, operation="reading memory"
+        )
         decision = decide(reader_owner, resolved)
         if not decision.allowed:
             raise LearningAccessError(decision.reason)
-        memory = self._owner_memory(resolved)
+        memory = self._owner_memory(resolved, authority=self._authority)
         return memory if reader_owner == resolved else ReadOnlyMemory(memory)
 
     def read_memory(self, reader: str, owner: str) -> LongTermMemory | ReadOnlyMemory:
@@ -598,7 +609,7 @@ class PersonalityMemoryRegistry:
         decision = decide(reader_owner, resolved)
         if not decision.allowed:
             raise LearningAccessError(decision.reason)
-        return MemoryManager(self._owner_memory(resolved))
+        return MemoryManager(self._owner_memory(resolved, authority=self._authority))
 
     def close(self) -> None:
         """Drop the cached stores (the databases hold no open connection)."""

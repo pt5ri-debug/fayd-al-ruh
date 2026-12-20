@@ -492,7 +492,12 @@ class CharacterEvaluator:
         signals: list[float] = []
         facts: list[str] = []
         try:
-            learning = CharacterLearning(key, root=self._data_root, reader=key)
+            learning = CharacterLearning(
+                key,
+                root=self._data_root,
+                reader=key,
+                authority=None,
+            )
             learning.facts()
             signals.append(1.0)
             facts.append("durable character-learning store: reachable")
@@ -503,7 +508,12 @@ class CharacterEvaluator:
             store = (
                 main_model_store(root=self._data_root)
                 if key == MAIN_MODEL_OWNER
-                else character_store(key, root=self._data_root, reader=key)
+                else character_store(
+                    key,
+                    root=self._data_root,
+                    reader=key,
+                    authority=None,
+                )
             )
             store.stats()
             signals.append(1.0)
@@ -642,7 +652,12 @@ class CharacterEvaluator:
 
     def _learning_counts(self, key: str) -> tuple[int, int]:
         try:
-            learning = CharacterLearning(key, root=self._data_root, reader=key)
+            learning = CharacterLearning(
+                key,
+                root=self._data_root,
+                reader=key,
+                authority=None,
+            )
         except Exception:
             return 0, 0
         return len(learning.facts()), len(learning.exchanges())
@@ -652,7 +667,12 @@ class CharacterEvaluator:
             store = (
                 main_model_store(root=self._data_root)
                 if key == MAIN_MODEL_OWNER
-                else character_store(key, root=self._data_root, reader=key)
+                else character_store(
+                    key,
+                    root=self._data_root,
+                    reader=key,
+                    authority=None,
+                )
             )
             return store.stats().total
         except Exception:
