@@ -54,3 +54,57 @@ B-01, B-02, B-03, B-04, B-05, B-06, B-07, B-09, B-10, B-11, B-12, B-13, B-14, B-
 ## 6. Status
 
 **20 BLOCKERS REFERENCED; NONE CLOSED.**
+
+## 7. DA-05 cross-reference
+
+DA-05 is **APPROVED — L1 DESIGN ONLY**. It does not change any blocker status.
+
+- B-11 (administrative authentication) remains **OPEN**.
+- B-13 (Tauri command surface) remains **UNREVIEWED**.
+- B-15 (audit integrity) remains **UNVERIFIED**.
+- B-02, B-03, B-04, B-07, and B-20 remain unchanged.
+- R6-A0.7 remains **NOT ACCEPTED**.
+- No blocker is closed, downgraded, merged, reclassified, or technically resolved by DA-05.
+
+## 8. DA-10 cross-reference
+
+DA-10 is **APPROVED — L1 DESIGN ONLY**. It does not change any blocker status.
+
+- B-01 remains **NOT ACCEPTED**.
+- B-06 and B-14 remain **UNVERIFIED**.
+- B-08 remains **POLICY**.
+- B-11 remains **OPEN**.
+- B-13 remains **UNREVIEWED**.
+- B-15 remains **UNVERIFIED**.
+- R6-A0.7 remains **NOT ACCEPTED**.
+- No blocker is closed, downgraded, merged, reclassified, or technically resolved by DA-10.
+
+## 9. DA-07 cross-reference
+
+DA-07 is **APPROVED — L1 DESIGN ONLY** under Option B.
+
+- DA-07’s traceability matrix B mapping is `—`; no B-series blocker is mapped to DA-07.
+- The DA-07 amendment labels **B-1 through B-9** are local decision-amendment labels. They are **not** B-series security blocker identifiers and must not be confused with B-01 through B-20.
+- DA-07 does not change any blocker status.
+- B-01 remains **NOT ACCEPTED**.
+- B-06 and B-14 remain **UNVERIFIED**.
+- B-08 remains **POLICY**.
+- B-09 remains **OPEN**.
+- B-11 remains **OPEN**.
+- B-13 remains **UNREVIEWED**.
+- B-15 remains **UNVERIFIED**.
+- B-17 remains **OPEN**.
+- B-18 remains **OPEN**.
+- R6-A0.7 remains **NOT ACCEPTED**.
+- No blocker is closed, downgraded, merged, reclassified, or technically resolved by DA-07.
+
+## 10. P-15 cross-reference
+
+P-15 is **APPROVED — L1 DESIGN / POLICY ONLY**.
+
+- P-15 does not change any blocker status.
+- B-18 remains **OPEN**.
+- DC-07 remains `EXECUTION NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`.
+- No accessibility test, WCAG conformance, or desktop accessibility acceptance is claimed.
+- P-13 remains a historical cross-reference; original not recovered.
+- No blocker is closed, downgraded, merged, reclassified, or technically resolved by P-15.

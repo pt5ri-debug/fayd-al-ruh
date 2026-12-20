@@ -118,9 +118,19 @@ Each delivered phase has its own implementation report beside these documents:
 
 The corrected, current owner-review package is documentation-only. It separates design approval (L1), implementation authorization (L2), and independent security acceptance (L3). It does not authorize implementation or production release.
 
-**Owner decisions recorded 2026-12-18:** DA-01 — Identity Model Separation and DA-02 — Q-01 Actor/Owner Separation are **APPROVED — L1 DESIGN ONLY**. The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. DA-03–DA-09 remain awaiting owner decision.
+**Owner decisions recorded 2026-12-18:** DA-01 — Identity Model Separation, DA-02 — Q-01 Actor/Owner Separation, and DA-03 — Q-04 Initial Restricted Regular UI Allowlist are **APPROVED — L1 DESIGN ONLY**.
 
-- [`R6_A0_17_OWNER_APPROVAL_PACKAGE.md`](R6_A0_17_OWNER_APPROVAL_PACKAGE.md) — corrected `DA-01`–`DA-09` design decisions.
+**DA-04 — Q-05 Tauri-Mediated Streaming:** **APPROVED — L1 DESIGN ONLY** (approval date not stated).
+
+**DA-05 — Q-06 separate administrative IPC and identity boundary:** **APPROVED — L1 DESIGN ONLY** (approval date not stated).
+
+**DA-07 — Q-09 Home-first navigation:** **APPROVED — L1 DESIGN ONLY** under Option B (approval date not stated).
+
+**DA-10 — Group Owner Approval Authority & Approval/Execution Separation:** **APPROVED — L1 DESIGN ONLY** (approval date not stated).
+
+The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. DA-06 and DA-09 remain awaiting owner decision. DA-08 is under review: plan prepared; execution not started; evidence missing; acceptance not assessed. P-15 — Platform Accessibility and Localization Governance is **APPROVED — L1 DESIGN / POLICY ONLY**; P-13 remains a historical cross-reference. DA-07 and DA-10 are separately approved; DA-10 does not alter DA-06/Q-07. DC-01–DC-07 and DO-01–DO-09 remain unchanged.
+
+- [`R6_A0_17_OWNER_APPROVAL_PACKAGE.md`](R6_A0_17_OWNER_APPROVAL_PACKAGE.md) — corrected `DA-01`–`DA-10` design decisions.
 - [`R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md`](R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md) — individually selectable owner response template.
 - [`R6_A0_17_DECISION_IDENTIFIER_POLICY.md`](R6_A0_17_DECISION_IDENTIFIER_POLICY.md) — `DA`/`DC`/`DO`/`Q`/`B`/`P`/`D` namespaces.
 - [`R6_A0_17_DECISION_TRACEABILITY_MATRIX.md`](R6_A0_17_DECISION_TRACEABILITY_MATRIX.md) — decision, question, and blocker mapping.
@@ -128,6 +138,9 @@ The corrected, current owner-review package is documentation-only. It separates 
 - [`R6_A0_17_B01_B20_BLOCKER_REFERENCE.md`](R6_A0_17_B01_B20_BLOCKER_REFERENCE.md) — B-01–B-20 reference; none closed.
 - [`R6_A0_17_AUTHORIZATION_BOUNDARIES.md`](R6_A0_17_AUTHORIZATION_BOUNDARIES.md) — L1/L2/L3 boundaries.
 - [`R6_A0_17_CHANGE_AND_SOURCE_PROVENANCE.md`](R6_A0_17_CHANGE_AND_SOURCE_PROVENANCE.md) — corrections, source availability, and repository integration.
+- [`R6_A0_32_P15_ACCESSIBILITY_GOVERNANCE.md`](R6_A0_32_P15_ACCESSIBILITY_GOVERNANCE.md) — P-15 platform accessibility and localization governance.
+- [`R6_A0_32_DA08_RECONCILIATION.md`](R6_A0_32_DA08_RECONCILIATION.md) — DA-08 reconciliation against AM-1 through AM-9.
+- [`R6_A0_33_DA08_FINAL_READINESS_REPORT.md`](R6_A0_33_DA08_FINAL_READINESS_REPORT.md) — DA-08 consistency corrections C-01 through C-06 and final owner-decision readiness.
 
 **R6-A0.7 remains NOT ACCEPTED.** Historical R6-A0.7–R6-A0.16 reports are preserved and were not rewritten.
 
