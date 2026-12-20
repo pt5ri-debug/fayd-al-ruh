@@ -258,6 +258,35 @@ Documents updated for this record: owner approval package, owner response templa
 - **Report:** `R6_A0_35_DA08_APPROVAL_INTEGRATION.md`.
 - **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
 
+## 4L. R6-A0.36 — accessibility execution readiness planning
+
+**Source of change:** documentation-only planning for DA-08 execution readiness. No approval date invented.
+
+- **Artifact:** `R6_A0_36_ACCESSIBILITY_EXECUTION_READINESS_PLAN.md`.
+- **Scope:** separate AT readiness matrices for React + TypeScript + Tauri 2, Tkinter, and future browser UI; AT selection framework; independent Arabic/RTL reviewer qualification; evidence retention and protection; RACI; DC-07 entry checklist; fail-closed rules; open decisions.
+- **Status:** `READINESS PLAN PREPARED — EXECUTION NOT AUTHORIZED`; overall readiness `NOT READY FOR DC-07 EXECUTION`.
+- **Verified baseline:** branch `main`; HEAD `0ed02383f1676906327fa7bd6979b89a3a0ed20b`; working tree clean at start.
+- **Verified repository facts:** Python/Tkinter UI exists; no React/Tauri implementation found in this checkout; no AT/accessibility-tree evidence; B-18 `OPEN`; DC-07 `EXECUTION NOT STARTED`.
+- **Unresolved:** exact OS/webview/Tk/browser/AT versions; AT combinations; Arabic/RTL reviewer; acceptance authority; evidence-retention period; residual-risk policy; regression thresholds; evidence storage; test environment and data rules; defect severity details.
+- **Retention:** `RETENTION PERIOD — PROPOSED, OWNER APPROVAL REQUIRED BEFORE EVIDENCE COLLECTION`; no duration invented.
+- **No change to approved scope:** DA-08 remains `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`; P-15 remains `APPROVED — L1 DESIGN / POLICY ONLY`; P-13 remains historical; B-18 remains `OPEN`.
+- **No execution:** no tests, AT checks, implementation, tool installs, VM/ISO creation, or accessibility acceptance.
+- **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
+
+## 4M. R6-A0.37 — DC-07 gap closure and decision planning
+
+**Source of change:** documentation-only review and planning for the R6-A0.36 readiness gaps. No approval date invented.
+
+- **Artifact:** `R6_A0_37_GAP_CLOSURE_AND_DECISION_PLAN.md`.
+- **Scope:** closure register for the 13 `NOT MET` items, the 1 `PARTIAL` item, and the 1 `REVIEWED — OPEN` decision; requirement traceability; functional owners and approval authorities; pre-DC-07 versus pre-platform-acceptance gates; AT source register; Arabic/RTL and independent reviewer criteria; evidence-retention proposal; React/Tauri presence review.
+- **React/Tauri finding:** `REACT/TAURI PRESENCE — NOT PROVEN`. No React, TypeScript, Tauri, or Rust application files were found in the current tree or any available local/remote ref. The shallow clone is a disclosed limitation; current presence is not proven.
+- **Retention proposal:** 3 years for operational evidence and 5 years for final acceptance/exception/independence records, after the stated events; `PROPOSED — OWNER APPROVAL REQUIRED BEFORE EVIDENCE COLLECTION`. This is an operational proposal, not a legal conclusion.
+- **Reviewer selection:** practical scoring rubrics proposed; no individual nominated or identified.
+- **Status:** `GAP-CLOSURE PLAN PREPARED — DC-07 NOT READY — EXECUTION NOT AUTHORIZED`.
+- **No change to approved scope:** DA-08 remains `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`; P-15 remains `APPROVED — L1 DESIGN / POLICY ONLY`; P-13 remains historical; B-18 remains `OPEN`.
+- **No execution:** no tests, AT checks, implementation, tool installs, VM/ISO creation, or accessibility acceptance.
+- **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
+
 ## 5. Repository integration
 
 Destination: `docs/architecture/` (existing architecture/governance convention).
@@ -300,4 +329,4 @@ Historical reports are preserved. `R6_A0_33_DA08_FINAL_READINESS_REPORT.md` and 
 
 ## 6. Status
 
-**DOCUMENTATION-ONLY; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION; NO ACCESSIBILITY EXECUTION.**
+**DOCUMENTATION-ONLY; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; R6-A0.36 READINESS PLAN PREPARED; R6-A0.37 GAP-CLOSURE PLAN PREPARED — DC-07 NOT READY; REACT/TAURI PRESENCE NOT PROVEN; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION; NO ACCESSIBILITY EXECUTION.**
