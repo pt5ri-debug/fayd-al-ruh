@@ -12,7 +12,7 @@
 
 Eligible for L1 approval:
 
-- DA-01–DA-09 design statements. Only DA-01 is currently approved; DA-02–DA-09 remain awaiting owner decision.
+- DA-01–DA-09 design statements. Only DA-01 and DA-02 are currently approved; DA-03–DA-09 remain awaiting owner decision.
 - Conditional design direction DC-01–DC-07.
 - Open/deferred DO-01–DO-09 status.
 
