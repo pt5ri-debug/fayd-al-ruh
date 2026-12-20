@@ -60,7 +60,7 @@
 - **Unresolved:** app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`.
 - **DA-01/DA-02/DA-03:** remain approved; DA-04 does not supersede them, does not resolve the mapping, and does not expand the DA-03 allowlist.
 - **B-13:** remains **UNREVIEWED**; DA-04 does not close or reduce B-13 or any R6-A0.7 finding.
-- **No effect:** DA-06, DA-08–DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-05 is recorded in 2E; DA-10 is recorded in 2F; DA-07 is recorded in 2G.
+- **No effect at that time:** DA-06, DA-08–DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 were unchanged; DA-08 was subsequently approved in 2I; DA-05 is recorded in 2E; DA-10 is recorded in 2F; DA-07 is recorded in 2G.
 
 ## 2E. DA-05 approval provenance
 
@@ -76,7 +76,7 @@
 - **Windows:** not implemented or verified on Windows; Linux-only checks are not proof.
 - **B-11:** remains **OPEN**; B-13 **UNREVIEWED**; B-15 **UNVERIFIED**; R6-A0.7 remains **NOT ACCEPTED**.
 - **DA-01/DA-02/DA-03/DA-04:** remain approved; mapping remains OPEN; DA-03 allowlist unchanged; `memory.search_own`/`memory.read_own` deferred; Natasha Relay five operations unchanged; DA-04 streaming authentication/implementation details OPEN.
-- **No effect:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 2G; DA-08 is reconciled but not approved; P-15 is recorded in 2H.
+- **No effect:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 2G; DA-08 is recorded in 2I; P-15 is recorded in 2H.
 
 ## 2F. DA-10 — Group Owner Approval Authority & Approval/Execution Separation — approval provenance
 
@@ -90,10 +90,10 @@
 - **No invented parameters:** no financial thresholds, spending limits, appointment categories, delegation rules, numeric security parameters, or technical mechanisms are approved.
 - **DA-06 relationship:** DA-06 remains the existing Q-07 own/shareable/Natasha-private decision. DA-10 does not alter Q-07, DC-06, B-06, or B-14.
 - **DA-01/DA-02/DA-03/DA-04/DA-05:** remain approved; mapping remains OPEN; DA-03 allowlist unchanged; memory search/read deferred; Natasha Relay five operations unchanged; DA-04 streaming authentication/implementation details OPEN; DA-05 administrative IPC and authentication boundaries mandatory, with authentication and Windows verification OPEN.
-- **DA-08:** under review; plan prepared; execution not started; evidence missing; acceptance not assessed. **DA-09:** remains awaiting owner decision. DA-07 is separately approved and recorded in 2G; P-15 is separately approved and recorded in 2H.
+- **DA-08:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open. **DA-09:** remains awaiting owner decision. DA-07 is separately approved and recorded in 2G; P-15 is separately approved and recorded in 2H.
 - **No source-code implementation:** DA-10 does not authorize source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change.
 - **Blocker relationship:** B-01 NOT ACCEPTED; B-06/B-14 UNVERIFIED; B-08 POLICY; B-11 OPEN; B-13 UNREVIEWED; B-15 UNVERIFIED; R6-A0.7 NOT ACCEPTED.
-- **No effect:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 2G; DA-08 is reconciled but not approved; P-15 is recorded in 2H.
+- **No effect:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 2G; DA-08 is recorded in 2I; P-15 is recorded in 2H.
 
 ## 2G. DA-07 — Q-09 Home-first navigation — approval provenance
 
@@ -112,7 +112,7 @@
 - **B-9 — Navigation Lifecycle and Failure Handling:** design requirements for direct URL/deep-link access, unauthorized navigation requests, stale permissions after profile/session changes, session expiration/reauthentication, cross-profile navigation, and safe error handling without sensitive disclosure; no tests or runtime behavior claimed.
 - **Scope:** L1 design only; no implementation, source-code changes, security verification, production acceptance, or blocker closure.
 - **Dependencies:** DA-01, DA-02, DA-03, and DA-05 remain mandatory; DA-08/DC-07 remain separate; R6-A0.7 remains NOT ACCEPTED.
-- **No effect:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-08 is reconciled but not approved; P-15 is recorded in 2H.
+- **No effect:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-08 is recorded in 2I; P-15 is recorded in 2H.
 
 ## 2H. P-15 — Platform Accessibility and Localization Governance — approval provenance
 
@@ -157,7 +157,7 @@ For accessibility decisions, the following independent dimensions are used inste
 - **Acceptance:** `NOT ASSESSED`, `ACCEPTED`, `REJECTED`, `CONDITIONALLY ACCEPTED`.
 - **Blocker:** `OPEN`, `RESOLVED`, `DEFERRED`.
 
-`Plan only` is not an authorized status. For DA-08 it maps to Decision `UNDER REVIEW`, Plan `PLAN PREPARED`, Execution `NOT STARTED`, Evidence `MISSING`, Acceptance `NOT ASSESSED`, and B-18 `OPEN`.
+`Plan only` is not an authorized status. For DA-08 it maps to Decision `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`, Plan `PLAN PREPARED`, Execution `NOT STARTED`, Evidence `MISSING`, Acceptance `NOT ASSESSED`, and B-18 `OPEN`.
 
 `CONDITIONALLY ACCEPTED` is not currently in effect for DA-08 or DC-07. It cannot override a failed mandatory criterion, replace missing evidence, convert an unexecuted test into a pass, claim WCAG conformance, or bypass the fail-closed acceptance rules. Any future exception or conditional-acceptance mechanism requires a separately defined, reviewed, and approved governance policy.
 
@@ -170,4 +170,4 @@ For accessibility decisions, the following independent dimensions are used inste
 
 ## 6. Status
 
-**POLICY DEFINED; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 UNDER REVIEW; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION AUTHORIZED.**
+**POLICY DEFINED; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION AUTHORIZED.**

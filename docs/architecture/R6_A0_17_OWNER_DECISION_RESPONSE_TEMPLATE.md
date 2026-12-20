@@ -62,7 +62,7 @@ This is a recorded decision appended for provenance. It does not fill or alter t
 - **No numeric decisions:** no authentication protocol, token lifetime, buffer size, timeout, or numeric performance budget is selected.
 - **DA-01/DA-02/DA-03:** remain **APPROVED — L1 DESIGN ONLY**; DA-04 does not supersede them, does not resolve the mapping, and does not expand the DA-03 allowlist.
 - **B-13:** remains **UNREVIEWED**; DA-04 does not close or reduce B-13 or any R6-A0.7 finding.
-- **Other decisions:** DA-06, DA-08–DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-05 is recorded in 1E; DA-10 is recorded in 1F; DA-07 is recorded in 1G.
+- **Other decisions:** DA-06 and DA-09 remain unchanged; DA-08 is recorded in 1I; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-05 is recorded in 1E; DA-10 is recorded in 1F; DA-07 is recorded in 1G.
 
 ## 1E. Recorded owner decision — DA-05 (approval date not stated)
 
@@ -81,7 +81,7 @@ This is a recorded decision appended for provenance. It does not fill or alter t
 - **Limitations:** no source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change.
 - **DA-01/DA-02/DA-03/DA-04:** remain **APPROVED — L1 DESIGN ONLY**; the app-profile-to-memory-owner mapping remains OPEN; DA-03 allowlist is unchanged; `memory.search_own` and `memory.read_own` remain deferred; Natasha Relay remains its five operations; DA-04 streaming authentication and implementation details remain OPEN.
 - **B-11:** remains **OPEN**; B-13 remains **UNREVIEWED**; B-15 remains **UNVERIFIED**; R6-A0.7 remains **NOT ACCEPTED**.
-- **Other decisions:** DA-06, DA-08–DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 1G.
+- **Other decisions:** DA-06 and DA-09 remain unchanged; DA-08 is recorded in 1I; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 1G.
 
 ## 1F. Recorded owner decision — DA-10 (approval date not specified)
 
@@ -98,10 +98,10 @@ This is a recorded decision appended for provenance. It does not fill or alter t
 - **No invented parameters:** no financial thresholds, spending limits, appointment categories, delegation rules, numeric security parameters, or technical mechanisms are approved.
 - **DA-06:** remains the existing Q-07 own/shareable/Natasha-private decision; DA-10 does not alter Q-07, DC-06, B-06, or B-14.
 - **DA-01/DA-02/DA-03/DA-04/DA-05:** remain approved; mapping remains OPEN; DA-03 allowlist unchanged; memory search/read deferred; Natasha Relay five operations unchanged; DA-04 streaming authentication/implementation details OPEN; DA-05 administrative IPC and authentication boundaries mandatory, with authentication and Windows verification OPEN.
-- **DA-08:** under review; plan prepared; execution not started; evidence missing; acceptance not assessed. **DA-09:** remains awaiting owner decision. DA-07 is separately approved and recorded in 1G; P-15 is separately approved and recorded in 1H.
+- **DA-08:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open. **DA-09:** remains awaiting owner decision. DA-07 is separately approved and recorded in 1G; P-15 is separately approved and recorded in 1H.
 - **No source-code implementation:** no source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change.
 - **Blocker relationship:** B-01 NOT ACCEPTED; B-06/B-14 UNVERIFIED; B-08 POLICY; B-11 OPEN; B-13 UNREVIEWED; B-15 UNVERIFIED; R6-A0.7 NOT ACCEPTED.
-- **Other decisions:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 1G; DA-08 is reconciled but not approved; P-15 is recorded in 1H.
+- **Other decisions:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-07 is recorded in 1G; DA-08 is recorded in 1I; P-15 is recorded in 1H.
 
 ## 1G. Recorded owner decision — DA-07 (approval date not specified)
 
@@ -124,7 +124,7 @@ This is a recorded decision appended for provenance. It does not fill or alter t
 - **B-9 — Navigation Lifecycle and Failure Handling:** document design requirements for direct URL/deep-link access, unauthorized navigation requests, stale permissions after profile/session changes, session expiration/reauthentication, cross-profile navigation, and safe error handling without sensitive disclosure; no tests or runtime behavior are claimed.
 - **Scope:** L1 design only; no implementation, source-code changes, security verification, production acceptance, or blocker closure.
 - **Dependencies:** DA-01, DA-02, DA-03, and DA-05 remain mandatory; DA-08/DC-07 remain separate; P-15 is a separate approved platform governance decision; R6-A0.7 remains NOT ACCEPTED.
-- **Other decisions:** DA-06, DA-09, DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-08 is reconciled but not approved; P-15 is recorded in 1H.
+- **Other decisions:** DA-06 and DA-09 remain unchanged; DC-01–DC-07, DO-01–DO-09, and B-01–B-20 are unchanged; DA-08 is recorded in 1I; P-15 is recorded in 1H.
 
 ## 1H. Recorded owner decision — P-15 (approval date not specified)
 
@@ -139,6 +139,29 @@ This is a recorded decision appended for provenance. It does not fill or alter t
 - **No execution or acceptance:** DC-07 remains `EXECUTION NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; B-18 `OPEN`.
 - **No implementation:** P-15 does not authorize source code, tests, accessibility acceptance, WCAG conformance, or B-18 closure.
 - **Canonical policy document:** `R6_A0_32_P15_ACCESSIBILITY_GOVERNANCE.md`.
+
+## 1I. Recorded owner decision — DA-08 (approval date not specified)
+
+This is a recorded decision appended for provenance. It does not fill or alter the reusable blank template below.
+
+- **Decision:** DA-08 — Q-12 WCAG 2.2 AA and RTL/LTR acceptance plan.
+- **Owner decision:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY.**
+- **Approval level:** L1 design / accessibility governance plan only.
+- **Scope:** accessibility governance plan and design-level policy only.
+- **Implementation authorization:** **NOT GRANTED.**
+- **DC-07 execution authorization:** **NOT GRANTED.**
+- **Platform conformance or acceptance:** **NOT ESTABLISHED.**
+- **Owner-approved constraints:**
+  1. DA-08 approval does not authorize starting DC-07.
+  2. DA-08 approval does not establish accessibility conformance or actual acceptance of any platform.
+  3. DC-07 remains `EXECUTION NOT STARTED`.
+  4. B-18 remains `OPEN`.
+  5. AT test combinations, qualified Arabic/RTL reviewers, and evidence-retention duration must be determined before the relevant execution stages specified in the governing documents.
+  6. No failed mandatory criterion may be accepted. Missing evidence must never be treated as a successful result.
+  7. P-13 must not be reinterpreted as a recovered decision. P-15 remains an independent decision.
+- **P-13:** remains a historical cross-reference only; original not recovered.
+- **P-15:** remains an independent **APPROVED — L1 DESIGN / POLICY ONLY** decision.
+- **Canonical records:** `R6_A0_32_DA08_RECONCILIATION.md`; `R6_A0_17_OWNER_APPROVAL_PACKAGE.md`.
 
 ## 1. Owner identity and date
 
@@ -162,7 +185,7 @@ Select one: APPROVE / REJECT / REVISE / DEFER.
 | DA-08 | Q-12 WCAG/RTL acceptance plan | [ ] | [ ] | [ ] | [ ] | |
 | DA-09 | Q-13 defer complex studios | [ ] | [ ] | [ ] | [ ] | |
 
-Recorded decisions: DA-01, DA-02, DA-03, DA-04, and DA-05 are **APPROVED — L1 DESIGN ONLY** (see 1A–1E). DA-10 is separately **APPROVED — L1 DESIGN ONLY** (see 1F). DA-07 is separately **APPROVED — L1 DESIGN ONLY** under Option B (see 1G). P-15 is separately **APPROVED — L1 DESIGN / POLICY ONLY** (see 1H). DA-06 and DA-09 remain awaiting owner decision. DA-08 is under review; plan prepared; execution not started; evidence missing; acceptance not assessed. This table is the reusable blank response form, not a status record.
+Recorded decisions: DA-01, DA-02, DA-03, DA-04, and DA-05 are **APPROVED — L1 DESIGN ONLY** (see 1A–1E). DA-10 is separately **APPROVED — L1 DESIGN ONLY** (see 1F). DA-07 is separately **APPROVED — L1 DESIGN ONLY** under Option B (see 1G). P-15 is separately **APPROVED — L1 DESIGN / POLICY ONLY** (see 1H). DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY** (see 1I); DC-07 remains execution not started; B-18 remains open. DA-06 and DA-09 remain awaiting owner decision. This table is the reusable blank response form, not a status record.
 
 ## 3. Category B — Conditional design decisions (`DC-01`–`DC-07`)
 

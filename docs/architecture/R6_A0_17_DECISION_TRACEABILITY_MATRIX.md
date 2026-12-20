@@ -21,11 +21,11 @@
 | DA-05 | Separate admin boundary | Q-06 partial | B-11 | Direct | **APPROVED — L1 DESIGN ONLY** |
 | DA-06 | Own/shareable/Natasha policy | Q-07 direct | B-06, B-14 | Direct | Design eligible |
 | DA-07 | Home-first navigation | Q-09 direct | — | Direct | **APPROVED — L1 DESIGN ONLY** |
-| DA-08 | WCAG/RTL plan | Q-12 partial | B-18 | Direct | UNDER REVIEW; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED |
+| DA-08 | WCAG/RTL plan | Q-12 partial | B-18 | Direct | APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN |
 | DA-09 | Defer complex studios | Q-13 direct | — | Direct | Deferred |
 | DA-10 | Group Owner Approval Authority & Approval/Execution Separation | New identifier; no Q reassignment | — | Direct | **APPROVED — L1 DESIGN ONLY** |
 
-**Historical note:** the status sentences inside the DA-01–DA-10 approval traces record the state at the time of that approval. The current status is the table above. DA-08 is now under review, not awaiting decision; P-15 is separately approved in §7.
+**Historical note:** the status sentences inside the DA-01–DA-10 approval traces record the state at the time of that approval. The current status is the table above. DA-08 was subsequently approved in R6-A0.35 as `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`; P-15 remains separately approved in §7.
 
 ### DA-01 owner approval trace
 
@@ -43,7 +43,7 @@
 - **Unresolved:** app-profile-to-memory-owner mapping (`B-09` remains **OPEN**): `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`.
 - **No implementation, Gateway-enforcement proof, isolation proof, Natasha access, security acceptance, or blocker closure.**
 - **DA-01 remains approved and is not superseded.**
-- **DA-03, DA-04, and DA-05 are now separately recorded below; DA-06, DA-08–DA-09 remain awaiting owner decision; DA-07 is separately approved below.**
+- **DA-03, DA-04, and DA-05 are now separately recorded below; DA-06 and DA-09 remained awaiting owner decision at that time; DA-08 was subsequently approved in R6-A0.35; DA-07 is separately approved below.**
 
 ### DA-03 owner approval trace
 
@@ -54,7 +54,7 @@
 - **Unresolved:** app-profile-to-memory-owner mapping (`B-09` remains **OPEN**): `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`.
 - **No implementation, runtime change, Gateway-enforcement proof, security acceptance, or blocker closure.**
 - **DA-01 and DA-02 remain approved and are not superseded.**
-- **DA-04 and DA-05 are now separately recorded below; DA-06, DA-08–DA-09 remain awaiting owner decision; DA-07 is separately approved below.**
+- **DA-04 and DA-05 are now separately recorded below; DA-06 and DA-09 remained awaiting owner decision at that time; DA-08 was subsequently approved in R6-A0.35; DA-07 is separately approved below.**
 
 ### DA-04 owner approval trace
 
@@ -71,7 +71,7 @@
 - **No implementation; no authorization to modify project files; no authentication-mechanism approval; no blocker closure; no security acceptance; no production acceptance.**
 - **DA-01, DA-02, and DA-03 remain approved and are not superseded.**
 - **DA-03 allowlist:** not expanded by DA-04; `memory.search_own` and `memory.read_own` remain deferred.
-- **DA-06, DA-08–DA-09 remain awaiting owner decision; DA-07 is separately approved below; DA-05 is now recorded below.**
+- **DA-06 and DA-09 remained awaiting owner decision at that time; DA-08 was subsequently approved in R6-A0.35; DA-07 is separately approved below; DA-05 is now recorded below.**
 
 ### DA-05 owner approval trace
 
@@ -89,7 +89,7 @@
 - **DA-01/DA-02/DA-03/DA-04:** remain approved; mapping remains OPEN; DA-03 allowlist unchanged; `memory.search_own`/`memory.read_own` deferred; Natasha Relay five operations unchanged; DA-04 streaming authentication/implementation details OPEN.
 - **No source-code implementation:** DA-05 does not authorize source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change.
 - **DC/DO:** DC-01–DC-07 and DO-01–DO-09 remain unchanged.
-- **DA-06, DA-08–DA-09:** remain awaiting owner decision. DA-07 is separately approved above; DA-10 is separately approved and recorded below; neither alters DA-06/Q-07.
+- **DA-06 and DA-09:** remained awaiting owner decision at that time; DA-08 was subsequently approved in R6-A0.35. DA-07 is separately approved above; DA-10 is separately approved and recorded below; neither alters DA-06/Q-07.
 
 ### DA-07 owner approval trace
 
@@ -127,7 +127,7 @@
 - **No invented parameters:** no financial thresholds, spending limits, appointment categories, delegation rules, numeric security parameters, or technical mechanisms are approved.
 - **DA-06 relationship:** DA-06 remains the existing Q-07 own/shareable/Natasha-private decision; DA-10 does not alter Q-07, DC-06, B-06, or B-14.
 - **DA-01/DA-02/DA-03/DA-04/DA-05:** remain approved; mapping remains OPEN; DA-03 allowlist unchanged; memory search/read deferred; Natasha Relay five operations unchanged; DA-04 streaming authentication/implementation details OPEN; DA-05 administrative IPC and authentication boundaries mandatory, with authentication and Windows verification OPEN.
-- **DA-08–DA-09:** remain awaiting owner decision. DA-07 is separately approved above.
+- **DA-09:** remained awaiting owner decision at that time; DA-08 was subsequently approved in R6-A0.35. DA-07 is separately approved above.
 - **No source-code implementation:** DA-10 does not authorize source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change.
 - **Blocker relationship:** B-01 NOT ACCEPTED; B-06/B-14 UNVERIFIED; B-08 POLICY; B-11 OPEN; B-13 UNREVIEWED; B-15 UNVERIFIED; R6-A0.7 NOT ACCEPTED.
 
@@ -172,7 +172,7 @@
 | Q-09 | Navigation | DA-07 | — | Design only |
 | Q-10 | Tkinter parity | DO-03 | B-17 | Open |
 | Q-11 | Performance | DO-04 | B-16 | Open/unmeasured |
-| Q-12 | Accessibility | DA-08, DC-07, P-15 | B-18 | UNDER REVIEW; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED |
+| Q-12 | Accessibility | DA-08, DC-07, P-15 | B-18 | APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED |
 | Q-13 | Studios | DA-09 | — | Deferred |
 | Q-14 | Windows env | DO-05 | B-19 | Open |
 | Q-15 | Tkinter retirement | DO-06 | B-17 | Open |
@@ -226,7 +226,7 @@ Q-09 remains `Design only` (historical design-direction status). DA-07 is separa
 | P-14 | Installer recovery/rollback | B-05 cross-reference | Cross-reference | APPROVED |
 | P-15 | Platform Accessibility and Localization Governance | DA-08/DC-07 | Policy | APPROVED — L1 DESIGN / POLICY ONLY |
 
-**P-13 qualification:** the `APPROVED` status for P-13 refers only to the available historical cross-reference record. It does not establish that the original P-13 decision text, scope, wording, or approval date was recovered. P-15 is an independent approved L1 policy decision and is not recovered P-13 content.
+**P-13 qualification:** the `APPROVED` token in the P-13 row is a historical-record qualifier, not a current decision status. It refers only to the available historical cross-reference record. It does not establish that the original P-13 decision text, scope, wording, or approval date was recovered. P-15 is an independent approved L1 policy decision and is not recovered P-13 content.
 
 ### P-15 owner approval trace
 
@@ -237,7 +237,7 @@ Q-09 remains `Design only` (historical design-direction status). DA-07 is separa
 - **Scope:** React + Tauri, Tkinter, and any future browser-based UI formally added to project scope; separate platform acceptance profiles and evidence.
 - **No execution or acceptance:** DC-07 remains `EXECUTION NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; B-18 `OPEN`.
 - **No implementation:** P-15 does not authorize source code, tests, accessibility acceptance, WCAG conformance, or B-18 closure.
-- **DA-08 relationship:** P-15 does not approve DA-08. DA-08 remains `UNDER REVIEW`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`.
+- **DA-08 relationship:** P-15 remains independent. DA-08 is separately `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`; plan `PLAN PREPARED`; execution `NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`; implementation `NOT GRANTED`.
 
 ### D-A1 to D-A10
 
@@ -272,4 +272,4 @@ Q-09 remains `Design only` (historical design-direction status). DA-07 is separa
 
 ## 8. Status
 
-**TRACEABILITY COMPLETE; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 UNDER REVIEW; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION AUTHORIZED.**
+**TRACEABILITY COMPLETE; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION AUTHORIZED.**

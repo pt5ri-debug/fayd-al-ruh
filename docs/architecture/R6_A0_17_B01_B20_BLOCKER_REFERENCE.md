@@ -108,3 +108,15 @@ P-15 is **APPROVED — L1 DESIGN / POLICY ONLY**.
 - No accessibility test, WCAG conformance, or desktop accessibility acceptance is claimed.
 - P-13 remains a historical cross-reference; original not recovered.
 - No blocker is closed, downgraded, merged, reclassified, or technically resolved by P-15.
+
+## 11. DA-08 cross-reference
+
+DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**.
+
+- DA-08 does not change any blocker status.
+- B-18 remains **OPEN**.
+- DC-07 remains `EXECUTION NOT STARTED`; evidence `MISSING`; acceptance `NOT ASSESSED`.
+- Implementation authorization remains `NOT GRANTED`.
+- No accessibility test, WCAG conformance, or desktop accessibility acceptance is claimed.
+- P-13 remains a historical cross-reference; original not recovered. P-15 remains an independent decision.
+- No blocker is closed, downgraded, merged, reclassified, or technically resolved by DA-08.

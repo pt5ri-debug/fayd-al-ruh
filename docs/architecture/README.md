@@ -128,7 +128,7 @@ The corrected, current owner-review package is documentation-only. It separates 
 
 **DA-10 — Group Owner Approval Authority & Approval/Execution Separation:** **APPROVED — L1 DESIGN ONLY** (approval date not stated).
 
-The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. DA-06 and DA-09 remain awaiting owner decision. DA-08 is under review: plan prepared; execution not started; evidence missing; acceptance not assessed. P-15 — Platform Accessibility and Localization Governance is **APPROVED — L1 DESIGN / POLICY ONLY**; P-13 remains a historical cross-reference. DA-07 and DA-10 are separately approved; DA-10 does not alter DA-06/Q-07. DC-01–DC-07 and DO-01–DO-09 remain unchanged.
+The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. DA-06 and DA-09 remain awaiting owner decision. DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**: plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open; implementation and DC-07 execution not authorized. P-15 — Platform Accessibility and Localization Governance is **APPROVED — L1 DESIGN / POLICY ONLY**; P-13 remains a historical cross-reference. DA-07 and DA-10 are separately approved; DA-10 does not alter DA-06/Q-07. DC-01–DC-07 and DO-01–DO-09 remain unchanged.
 
 - [`R6_A0_17_OWNER_APPROVAL_PACKAGE.md`](R6_A0_17_OWNER_APPROVAL_PACKAGE.md) — corrected `DA-01`–`DA-10` design decisions.
 - [`R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md`](R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md) — individually selectable owner response template.
@@ -141,6 +141,8 @@ The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED,
 - [`R6_A0_32_P15_ACCESSIBILITY_GOVERNANCE.md`](R6_A0_32_P15_ACCESSIBILITY_GOVERNANCE.md) — P-15 platform accessibility and localization governance.
 - [`R6_A0_32_DA08_RECONCILIATION.md`](R6_A0_32_DA08_RECONCILIATION.md) — DA-08 reconciliation against AM-1 through AM-9.
 - [`R6_A0_33_DA08_FINAL_READINESS_REPORT.md`](R6_A0_33_DA08_FINAL_READINESS_REPORT.md) — DA-08 consistency corrections C-01 through C-06 and final owner-decision readiness.
+- [`R6_A0_34_DA08_FINAL_CONSISTENCY_ALIGNMENT.md`](R6_A0_34_DA08_FINAL_CONSISTENCY_ALIGNMENT.md) — final DA-08 wording alignment for keyboard traps, modal containment, Escape, skip navigation, route focus, and delegated decisions.
+- [`R6_A0_35_DA08_APPROVAL_INTEGRATION.md`](R6_A0_35_DA08_APPROVAL_INTEGRATION.md) — owner approval of DA-08 at L1 design / accessibility governance plan only, with all seven constraints.
 
 **R6-A0.7 remains NOT ACCEPTED.** Historical R6-A0.7–R6-A0.16 reports are preserved and were not rewritten.
 

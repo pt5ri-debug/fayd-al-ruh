@@ -4,13 +4,15 @@
 
 Reconcile the DA-08 accessibility acceptance plan with AM-1 through AM-9 and the approved P-15 platform governance decision.
 
-DA-08 is **not approved** by this document. It is reconciled and ready for a separate owner approval review.
+**Owner decision recorded:** **DA-08 — APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY.**
+
+This document remains the reconciliation record. It does not authorize implementation, DC-07 execution, platform conformance, or platform acceptance.
 
 ## 2. Status
 
 | Dimension | Status |
 |---|---|
-| Decision | `UNDER REVIEW` |
+| Decision | `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY` |
 | Plan | `PLAN PREPARED` |
 | Execution | `NOT STARTED` |
 | Evidence | `MISSING` |
@@ -24,8 +26,8 @@ DC-07 is `EXECUTION NOT STARTED`; evidence is `MISSING`; acceptance is `NOT ASSE
 | Item | Status |
 |---|---|
 | P-15 | `OWNER DECISION RECORDED` |
+| DA-08 | `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY` |
 | AM-1 through AM-9 | `DOCUMENTATION RECONCILED` |
-| DA-08 | `UNDER REVIEW` |
 | DA-08 plan | `PLAN PREPARED` |
 | DA-08 execution | `EXECUTION NOT STARTED` |
 | DA-08 evidence | `EVIDENCE MISSING` |
@@ -33,7 +35,7 @@ DC-07 is `EXECUTION NOT STARTED`; evidence is `MISSING`; acceptance is `NOT ASSE
 | DC-07 | `EXECUTION NOT STARTED` |
 | B-18 | `OPEN` |
 
-`OWNER DECISION RECORDED` applies to P-15 only. `DOCUMENTATION RECONCILED` applies to AM-1 through AM-9. Neither means DA-08 is approved, executed, evidenced, or accepted.
+`OWNER DECISION RECORDED` applies to P-15 and DA-08. `DOCUMENTATION RECONCILED` applies to AM-1 through AM-9. DA-08 approval is L1 design/accessibility governance plan only; it does not mean execution, evidence, conformance, or acceptance.
 
 ## 3. AM-1 — Criterion-level scope
 
@@ -65,7 +67,7 @@ The criterion-level inventory itself is future work. No criterion classification
 
 ## 6. AM-4 — Keyboard accessibility
 
-**Reconciled requirement:** Complete keyboard operation, logical focus order, visible focus, no traps, dialog focus entry/restoration, Escape behavior, menus/composite widgets, skip navigation where applicable, route/screen-change focus, and RTL/LTR consistency.
+**Reconciled requirement:** Complete keyboard operation, logical focus order, visible focus, no unintended keyboard traps, intentional modal focus containment, dialog focus entry/restoration, Escape behavior, menus/composite widgets, skip navigation where applicable, route/screen-change focus, and RTL/LTR consistency. The distinction between a keyboard trap and modal focus containment is defined in P-15 §8A: containment is temporary, keyboard-navigable, closable, and restores focus; an unintended trap is prohibited.
 
 **P-15 link:** P-15 §8A — Keyboard and focus management.
 
@@ -104,11 +106,11 @@ The criterion-level inventory itself is future work. No criterion classification
 - P-13 remains a historical cross-reference; original not recovered. Any `APPROVED` status for P-13 in the traceability matrix refers only to the available historical cross-reference record and does not establish the original text, scope, wording, or approval date.
 - P-15 is a new approved platform governance decision; it is not recovered P-13 content.
 - DA-07 remains independently approved with B-1 through B-9 unchanged.
-- DA-08 is the acceptance plan, not approved.
+- DA-08 is the acceptance plan, now **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**.
 - DC-07 is executed acceptance, not started.
 - B-18 remains OPEN.
 
-No decision closes another. P-15 does not approve DA-08. DA-08 approval would not close B-18. DC-07 cannot be complete from a plan.
+No decision closes another. P-15 remains independent. DA-08 approval does not close B-18. DC-07 cannot be complete from a plan.
 
 **P-15 link:** P-15 §1 and §14.
 
@@ -129,14 +131,16 @@ No decision closes another. P-15 does not approve DA-08. DA-08 approval would no
 
 These are `OWNER DECISION RECORDED`. They must not be requested again as if they were undecided.
 
+**Delegated decisions vs deferred operational choices:** the delegated P-15 governance decisions are approved. The three operational choices below — AT combinations, native Arabic reviewer, and evidence retention period — are deferred operational choices, not unapproved P-15 policy decisions.
+
 **Documentation status:** AM-1 through AM-9 are `DOCUMENTATION RECONCILED` in this document.
 
 **Not yet decided by the owner:**
 
-- DA-08 approval itself. DA-08 remains `UNDER REVIEW`.
 - DC-07 execution authorization. DC-07 remains `EXECUTION NOT STARTED`.
+- Any implementation authorization. Implementation remains `NOT GRANTED`.
 
-**Deferred to before DC-07 execution:**
+**Deferred operational choices (not unapproved P-15 decisions):**
 
 - AT combinations.
 - Native Arabic reviewer.
@@ -150,15 +154,15 @@ These are `OWNER DECISION RECORDED`. They must not be requested again as if they
 
 **P-15 link:** P-15 §2–§13.
 
-**Status:** `DOCUMENTATION RECONCILED`; P-15 decisions recorded; DA-08 owner decision not made.
+**Status:** `DOCUMENTATION RECONCILED`; P-15 decisions recorded; DA-08 approved at L1 plan level only; DC-07 not started.
 
 ## 12. DA-08 readiness
 
-DA-08 is **reconciled but not approved**.
+DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**.
 
-**Already recorded — no reconfirmation requested:** P-15 and its approved platform scope, WCAG 2.2 A/AA browser target, separate desktop assessment, Tkinter mapping requirement, N/A governance, multi-dimensional status model, approved delegated P-15 governance decisions, and fail-closed principles.
+**Already recorded — no reconfirmation requested:** P-15 and its approved platform scope, WCAG 2.2 A/AA browser target, separate desktop assessment, Tkinter mapping requirement, N/A governance, multi-dimensional status model, approved delegated P-15 governance decisions, and fail-closed principles. The three operational choices listed below are deferred, not unapproved P-15 decisions.
 
-**Owner decision requested:** whether to approve DA-08 as the accessibility acceptance plan, based on the reconciled AM-1 through AM-9.
+**Owner decision recorded:** DA-08 is approved as the accessibility governance plan at L1 design level only. DC-07 execution authorization is not granted.
 
 **May be deferred to before DC-07 execution:**
 
@@ -174,16 +178,27 @@ DA-08 is **reconciled but not approved**.
 
 ## 13. What this reconciliation does not do
 
-- It does not approve DA-08.
+- It does not authorize implementation.
 - It does not request reconfirmation of P-15 or its approved scope.
 - It does not execute DC-07.
 - It does not accept accessibility.
 - It does not claim WCAG conformance.
 - It does not close B-18.
-- It does not authorize implementation.
 - It does not change DA-01/DA-02/DA-03/DA-04/DA-05/DA-06/DA-07/DA-10.
 - It does not change any B-series blocker.
 
-## 14. Status
+## 14. Owner approval constraints
 
-**P-15 OWNER DECISION RECORDED. AM-1 THROUGH AM-9 DOCUMENTATION RECONCILED. DA-08 UNDER REVIEW; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN. DA-08 OWNER DECISION NOT MADE. DC-07 NOT STARTED.**
+DA-08 is approved subject to all seven owner constraints:
+
+1. DA-08 approval does not authorize starting DC-07.
+2. DA-08 approval does not establish accessibility conformance or actual acceptance of any platform.
+3. DC-07 remains `EXECUTION NOT STARTED`.
+4. B-18 remains `OPEN`.
+5. AT test combinations, qualified Arabic/RTL reviewers, and evidence-retention duration must be determined before the relevant execution stages specified in the governing documents.
+6. No failed mandatory criterion may be accepted. Missing evidence must never be treated as a successful result.
+7. P-13 must not be reinterpreted as a recovered decision. P-15 remains an independent decision.
+
+## 15. Status
+
+**P-15 OWNER DECISION RECORDED. DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY. AM-1 THROUGH AM-9 DOCUMENTATION RECONCILED. PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN. IMPLEMENTATION NOT GRANTED. DC-07 NOT STARTED.**
