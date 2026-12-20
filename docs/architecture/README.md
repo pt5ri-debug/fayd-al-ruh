@@ -114,6 +114,23 @@ Each delivered phase has its own implementation report beside these documents:
   binding contract compatibility rules and the mandatory Phase 3-M security
   requirements. Documentation only; no schema or runtime change.
 
+## R6-A0.17 governance package
+
+The corrected, current owner-review package is documentation-only. It separates design approval (L1), implementation authorization (L2), and independent security acceptance (L3). It does not authorize implementation or production release.
+
+**Owner decisions recorded 2026-12-18:** DA-01 — Identity Model Separation and DA-02 — Q-01 Actor/Owner Separation are **APPROVED — L1 DESIGN ONLY**. The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. DA-03–DA-09 remain awaiting owner decision.
+
+- [`R6_A0_17_OWNER_APPROVAL_PACKAGE.md`](R6_A0_17_OWNER_APPROVAL_PACKAGE.md) — corrected `DA-01`–`DA-09` design decisions.
+- [`R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md`](R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md) — individually selectable owner response template.
+- [`R6_A0_17_DECISION_IDENTIFIER_POLICY.md`](R6_A0_17_DECISION_IDENTIFIER_POLICY.md) — `DA`/`DC`/`DO`/`Q`/`B`/`P`/`D` namespaces.
+- [`R6_A0_17_DECISION_TRACEABILITY_MATRIX.md`](R6_A0_17_DECISION_TRACEABILITY_MATRIX.md) — decision, question, and blocker mapping.
+- [`R6_A0_17_Q01_Q15_STATUS_REGISTER.md`](R6_A0_17_Q01_Q15_STATUS_REGISTER.md) — current Q-01–Q-15 status.
+- [`R6_A0_17_B01_B20_BLOCKER_REFERENCE.md`](R6_A0_17_B01_B20_BLOCKER_REFERENCE.md) — B-01–B-20 reference; none closed.
+- [`R6_A0_17_AUTHORIZATION_BOUNDARIES.md`](R6_A0_17_AUTHORIZATION_BOUNDARIES.md) — L1/L2/L3 boundaries.
+- [`R6_A0_17_CHANGE_AND_SOURCE_PROVENANCE.md`](R6_A0_17_CHANGE_AND_SOURCE_PROVENANCE.md) — corrections, source availability, and repository integration.
+
+**R6-A0.7 remains NOT ACCEPTED.** Historical R6-A0.7–R6-A0.16 reports are preserved and were not rewritten.
+
 ## First task for Phase 1
 
 > Implement `core/event_bus.py` and publish the controller's lifecycle events
