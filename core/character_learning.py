@@ -35,12 +35,18 @@ model, and importing it is free.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from core.best_effort import best_effort
+from core.owner_file_lock import (
+    OwnerFileLock,
+    character_learning_lock_path,
+    lock_path_is_managed,
+)
 from core.trusted_identity import TrustedActor, require_private_authority
 
 # --------------------------------------------------------------- characters
@@ -514,6 +520,7 @@ class CharacterLearning:
         # it is still read once, so an upgrade loses nothing.
         self._legacy_key = self.mouth if self.mouth != self.owner else ""
         self._in_memory = in_memory
+        self._lock_path: Path | None = None
         store_root: Path | None = None
         if in_memory:
             self._root: Path | None = None
@@ -530,6 +537,11 @@ class CharacterLearning:
             else:
                 self._root = registry.character_learning_root()
             store_root = registry.data_root
+            self._lock_path = lock_path_is_managed(
+                character_learning_lock_path(self._root, self.key),
+                root=self._root,
+                storage_registry=registry,
+            )
         if self._root is not None:
             if self._root.is_symlink():
                 raise OSError(f"Refusing a symlinked character learning folder: {self._root}")
@@ -629,6 +641,12 @@ class CharacterLearning:
                 f"{self.reader} may read {self.owner}'s learning but may not write it."
             )
 
+    def _lock(self):
+        """The stable owner-file lock, or a no-op for an in-memory record."""
+        if self._lock_path is None:
+            return nullcontext()
+        return OwnerFileLock(self._lock_path)
+
     def _store(self):
         from storage.json_store import JsonStore
 
@@ -652,21 +670,32 @@ class CharacterLearning:
         if self._in_memory:
             return CharacterRecord(key=self.key)
         store = self._store()
-        self._assert_record_paths(store)
-        try:
-            data = store.load(_NAMESPACE, self.key)
-            if data is None and self._legacy_key:
-                # A record written before the keys were unified (under the mouth
-                # key) is read once, so an upgrade keeps what the character knew.
-                data = store.load(_NAMESPACE, self._legacy_key)
-        except Exception:  # a broken store must never stop a chat
+        paths = [store._path(_NAMESPACE, self.key), store._legacy_path(_NAMESPACE, self.key)]
+        if self._legacy_key:
+            paths.extend(
+                (
+                    store._path(_NAMESPACE, self._legacy_key),
+                    store._legacy_path(_NAMESPACE, self._legacy_key),
+                )
+            )
+        if not any(path.exists() or path.is_symlink() for path in paths):
             return CharacterRecord(key=self.key)
-        if isinstance(data, dict) and data.get("key"):
-            from core.learning_isolation import owner_for
-
-            if owner_for(str(data["key"])) != self.owner:
+        with self._lock():
+            self._assert_record_paths(store)
+            try:
+                data = store.load(_NAMESPACE, self.key)
+                if data is None and self._legacy_key:
+                    # A record written before the keys were unified (under the mouth
+                    # key) is read once, so an upgrade keeps what the character knew.
+                    data = store.load(_NAMESPACE, self._legacy_key)
+            except Exception:  # a broken store must never stop a chat
                 return CharacterRecord(key=self.key)
-        return CharacterRecord.from_primitive(self.key, data)
+            if isinstance(data, dict) and data.get("key"):
+                from core.learning_isolation import owner_for
+
+                if owner_for(str(data["key"])) != self.owner:
+                    return CharacterRecord(key=self.key)
+            return CharacterRecord.from_primitive(self.key, data)
 
     def _save(self, *, merge: bool = True) -> None:
         """Write the record, merging with what is already on disk first.
@@ -683,46 +712,48 @@ class CharacterLearning:
         self._require_writable()
         if self._in_memory:
             return
-        store = self._store()
-        self._assert_record_paths(store)
-        if merge:
-            self._merge_from_disk()
-        with best_effort(f"save {self.key}'s learning"):
-            store.save(_NAMESPACE, self.key, self.record.to_primitive())
+        with self._lock():
+            store = self._store()
+            self._assert_record_paths(store)
+            if merge:
+                self._merge_from_disk()
+            with best_effort(f"save {self.key}'s learning"):
+                store.save(_NAMESPACE, self.key, self.record.to_primitive())
 
     def _merge_from_disk(self) -> None:
         """Fold whatever is already stored into this record (union, order kept)."""
         if self._in_memory:
             return
-        store = self._store()
-        self._assert_record_paths(store)
-        try:
-            data = store.load(_NAMESPACE, self.key)
-        except Exception:  # a broken store must never stop a chat
-            return
-        stored = CharacterRecord.from_primitive(self.key, data)
-        for fact in stored.facts:
-            if fact not in self.record.facts:
-                self.record.facts.append(fact)
-            # Keep the stored age for a fact this instance had not seen, so a fact
-            # learned in another window is aged from when *it* was stored.
-            if fact in stored.fact_ages and fact not in self.record.fact_ages:
-                self.record.fact_ages[fact] = stored.fact_ages[fact]
-        del self.record.facts[:-MAX_FACTS]
-        known = set(self.record.facts)
-        self.record.fact_ages = {
-            fact: age for fact, age in self.record.fact_ages.items() if fact in known
-        }
-        seen = {
-            (exchange.question, exchange.answer, exchange.at)
-            for exchange in self.record.exchanges
-        }
-        for exchange in stored.exchanges:
-            token = (exchange.question, exchange.answer, exchange.at)
-            if token not in seen:
-                self.record.exchanges.append(exchange)
-                seen.add(token)
-        del self.record.exchanges[:-MAX_EXCHANGES]
+        with self._lock():
+            store = self._store()
+            self._assert_record_paths(store)
+            try:
+                data = store.load(_NAMESPACE, self.key)
+            except Exception:  # a broken store must never stop a chat
+                return
+            stored = CharacterRecord.from_primitive(self.key, data)
+            for fact in stored.facts:
+                if fact not in self.record.facts:
+                    self.record.facts.append(fact)
+                # Keep the stored age for a fact this instance had not seen, so a fact
+                # learned in another window is aged from when *it* was stored.
+                if fact in stored.fact_ages and fact not in self.record.fact_ages:
+                    self.record.fact_ages[fact] = stored.fact_ages[fact]
+            del self.record.facts[:-MAX_FACTS]
+            known = set(self.record.facts)
+            self.record.fact_ages = {
+                fact: age for fact, age in self.record.fact_ages.items() if fact in known
+            }
+            seen = {
+                (exchange.question, exchange.answer, exchange.at)
+                for exchange in self.record.exchanges
+            }
+            for exchange in stored.exchanges:
+                token = (exchange.question, exchange.answer, exchange.at)
+                if token not in seen:
+                    self.record.exchanges.append(exchange)
+                    seen.add(token)
+            del self.record.exchanges[:-MAX_EXCHANGES]
 
     # ---------------------------------------------------------------- reading
 
@@ -747,12 +778,15 @@ class CharacterLearning:
         """
         self._require_writable()
         value = text.strip()
-        if not value or value not in self.record.facts:
+        if not value:
             return False
-        self.record.facts = [fact for fact in self.record.facts if fact != value]
-        self.record.fact_ages.pop(value, None)
-        self._save(merge=False)
-        return True
+        with self._lock():
+            if value not in self.record.facts:
+                return False
+            self.record.facts = [fact for fact in self.record.facts if fact != value]
+            self.record.fact_ages.pop(value, None)
+            self._save(merge=False)
+            return True
 
     def reload(self) -> None:
         """Re-read the record from disk, so another instance's writes are seen.
@@ -816,21 +850,22 @@ class CharacterLearning:
         value = text.strip()
         if not value:
             return False
-        # Fold in what the shared file already holds first, so a fact another
-        # window (or the CLI) already taught this character is recognised as known
-        # rather than appended a second time.
-        self._merge_from_disk()
-        if value in self.record.facts:
-            return False
-        self.record.facts.append(value)
-        # Stamp the fact's age so a decay reading has a real reference point; an
-        # older fact keeps its original stamp, so re-telling it never refreshes it.
-        self.record.fact_ages.setdefault(value, datetime.now(UTC).isoformat())
-        del self.record.facts[:-MAX_FACTS]
-        # Already merged above, so the write must not merge a second time (that
-        # would re-append the facts the trim just dropped and shuffle the order).
-        self._save(merge=False)
-        return True
+        with self._lock():
+            # Fold in what the shared file already holds first, so a fact another
+            # window (or the CLI) already taught this character is recognised as known
+            # rather than appended a second time.
+            self._merge_from_disk()
+            if value in self.record.facts:
+                return False
+            self.record.facts.append(value)
+            # Stamp the fact's age so a decay reading has a real reference point; an
+            # older fact keeps its original stamp, so re-telling it never refreshes it.
+            self.record.fact_ages.setdefault(value, datetime.now(UTC).isoformat())
+            del self.record.facts[:-MAX_FACTS]
+            # Already merged above, so the write must not merge a second time (that
+            # would re-append the facts the trim just dropped and shuffle the order).
+            self._save(merge=False)
+            return True
 
     def remember(
         self,
@@ -855,26 +890,28 @@ class CharacterLearning:
             learned=bool(learned),
             citations=tuple(citations),
         )
-        # Fold in any exchange another window recorded first, so this write appends
-        # to the character's whole memory rather than replacing it.
-        self._merge_from_disk()
-        self.record.exchanges.append(exchange)
-        del self.record.exchanges[:-MAX_EXCHANGES]
-        self._save(merge=False)
-        return exchange
+        with self._lock():
+            # Fold in any exchange another window recorded first, so this write appends
+            # to the character's whole memory rather than replacing it.
+            self._merge_from_disk()
+            self.record.exchanges.append(exchange)
+            del self.record.exchanges[:-MAX_EXCHANGES]
+            self._save(merge=False)
+            return exchange
 
     def clear(self) -> None:
         """Forget everything this character learned."""
         self._require_writable()
-        self.record = CharacterRecord(key=self.key)
-        # ``merge=False``: forgetting must actually empty the shared file rather
-        # than fold the old contents straight back in.
-        self._save(merge=False)
-        if self._legacy_key:
-            # Drop any pre-unification record too, so a later read cannot revive
-            # what the user just forgot.
-            with best_effort(f"remove {self.key}'s legacy learning"):
-                self._store().delete(_NAMESPACE, self._legacy_key)
+        with self._lock():
+            self.record = CharacterRecord(key=self.key)
+            # ``merge=False``: forgetting must actually empty the shared file rather
+            # than fold the old contents straight back in.
+            self._save(merge=False)
+            if self._legacy_key:
+                # Drop any pre-unification record too, so a later read cannot revive
+                # what the user just forgot.
+                with best_effort(f"remove {self.key}'s legacy learning"):
+                    self._store().delete(_NAMESPACE, self._legacy_key)
 
     def describe(self) -> str:
         """A short, honest report of what this character holds."""

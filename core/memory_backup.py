@@ -27,6 +27,7 @@ import os
 import secrets
 import shutil
 import sqlite3
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +38,12 @@ from core.learning_isolation import (
     LearningAccessError,
     assert_owner,
     owner_for,
+)
+from core.owner_file_lock import (
+    OwnerFileLock,
+    character_learning_lock_path,
+    learning_store_lock_path,
+    lock_path_is_managed,
 )
 from core.storage_registry import StoragePathError, StorageRegistry, _reject_symlink_path
 from core.trusted_identity import TrustedActor, require_private_authority
@@ -51,6 +58,7 @@ STORE_MEMORY = "memory"
 STORE_LEARNING = "learning"
 STORE_CHARACTER_LEARNING = "character_learning"
 STORE_CHARACTER_RECORDS = "character_records"
+_CHARACTER_FILE_STORES = frozenset({STORE_CHARACTER_LEARNING, STORE_CHARACTER_RECORDS})
 STORE_AUDIT = "audit"
 
 #: The role of each component. ``authoritative`` is the live source of truth;
@@ -464,6 +472,38 @@ class UnifiedBackupService:
                 )
         return tuple(sources)
 
+    def _owner_file_locks(
+        self,
+        owner: str,
+        *,
+        base: Path | None = None,
+    ) -> tuple[Path, Path]:
+        """The two character-learning sidecars for ``owner``, in a fixed order."""
+        registry = self._storage if base is None else StorageRegistry(data_root=base)
+        character_root = registry.character_learning_root()
+        character_lock = lock_path_is_managed(
+            character_learning_lock_path(character_root, owner),
+            root=character_root,
+            storage_registry=registry,
+        )
+        learning_root = registry.learning_dir(owner)
+        records_lock = lock_path_is_managed(
+            learning_store_lock_path(learning_root),
+            root=learning_root,
+            storage_registry=registry,
+        )
+        return character_lock, records_lock
+
+    def _enter_owner_file_locks(
+        self,
+        stack: ExitStack,
+        owner: str,
+        *,
+        base: Path | None = None,
+    ) -> None:
+        for lock_path in self._owner_file_locks(owner, base=base):
+            stack.enter_context(OwnerFileLock(lock_path))
+
     # --------------------------------------------------------------- backup
 
     def backup(
@@ -478,75 +518,81 @@ class UnifiedBackupService:
             raise UnifiedBackupError(
                 "The backup destination already exists; refusing to overwrite it."
             )
-        sources = self._sources(resolved)
-        if not sources:
-            raise UnifiedBackupError(f"There is nothing to back up for {resolved!r}.")
-        started = _now()
-        target.mkdir(parents=True, exist_ok=False)
+        lock_stack = ExitStack()
         try:
-            components: list[BackupComponent] = []
-            for source in sources:
-                _reject_link(source.source)
-                if not _is_within(source.source, self.root):
-                    raise UnifiedBackupError("A source path escapes the data root.")
-                destination_path = target / _safe_relative(source.target)
-                if source.format == FORMAT_SQLITE:
-                    _copy_sqlite(source.source, destination_path)
-                    schema = _sqlite_schema(destination_path)
-                    marker = _sqlite_owner(destination_path)
-                    if marker not in ("", resolved):
-                        raise UnifiedBackupError(
-                            f"{source.store} belongs to another owner."
+            sources = self._sources(resolved)
+            if not sources:
+                raise UnifiedBackupError(f"There is nothing to back up for {resolved!r}.")
+            if any(source.store in _CHARACTER_FILE_STORES for source in sources):
+                self._enter_owner_file_locks(lock_stack, resolved)
+            started = _now()
+            target.mkdir(parents=True, exist_ok=False)
+            try:
+                components: list[BackupComponent] = []
+                for source in sources:
+                    _reject_link(source.source)
+                    if not _is_within(source.source, self.root):
+                        raise UnifiedBackupError("A source path escapes the data root.")
+                    destination_path = target / _safe_relative(source.target)
+                    if source.format == FORMAT_SQLITE:
+                        _copy_sqlite(source.source, destination_path)
+                        schema = _sqlite_schema(destination_path)
+                        marker = _sqlite_owner(destination_path)
+                        if marker not in ("", resolved):
+                            raise UnifiedBackupError(
+                                f"{source.store} belongs to another owner."
+                            )
+                    else:
+                        _copy_file(source.source, destination_path)
+                        schema = 1
+                    components.append(
+                        BackupComponent(
+                            store=source.store,
+                            owner=resolved,
+                            path=_safe_relative(source.target),
+                            target=_safe_relative(source.target),
+                            format=source.format,
+                            schema_version=schema,
+                            role=source.role,
+                            sha256=_sha256(destination_path),
+                            size=destination_path.stat().st_size,
+                            modified_at=datetime.fromtimestamp(
+                                source.source.stat().st_mtime, UTC
+                            ).isoformat(),
+                            required=source.required,
                         )
-                else:
-                    _copy_file(source.source, destination_path)
-                    schema = 1
-                components.append(
-                    BackupComponent(
-                        store=source.store,
-                        owner=resolved,
-                        path=_safe_relative(source.target),
-                        target=_safe_relative(source.target),
-                        format=source.format,
-                        schema_version=schema,
-                        role=source.role,
-                        sha256=_sha256(destination_path),
-                        size=destination_path.stat().st_size,
-                        modified_at=datetime.fromtimestamp(
-                            source.source.stat().st_mtime, UTC
-                        ).isoformat(),
-                        required=source.required,
                     )
+                finished = _now()
+                manifest = BackupManifest(
+                    owner=resolved,
+                    created_at=finished,
+                    snapshot_started=started,
+                    snapshot_finished=finished,
+                    components=tuple(components),
+                    atomic=False,
+                    notes=(
+                        "The snapshot is not atomic across stores; each component was "
+                        "copied and hashed during the recorded snapshot window.",
+                    ),
                 )
-            finished = _now()
-            manifest = BackupManifest(
+                _write_manifest(target / MANIFEST_NAME, manifest)
+                verification = self.verify(target, owner=resolved)
+                if not verification.ok:
+                    raise UnifiedBackupError(verification.message)
+            except Exception:
+                shutil.rmtree(target, ignore_errors=True)
+                raise
+            return BackupReport(
+                ok=True,
+                path=str(target),
                 owner=resolved,
-                created_at=finished,
-                snapshot_started=started,
-                snapshot_finished=finished,
-                components=tuple(components),
-                atomic=False,
-                notes=(
-                    "The snapshot is not atomic across stores; each component was "
-                    "copied and hashed during the recorded snapshot window.",
-                ),
+                components=len(components),
+                warnings=verification.warnings,
+                data_loss=verification.data_loss,
+                message="copied and verified every available component",
             )
-            _write_manifest(target / MANIFEST_NAME, manifest)
-            verification = self.verify(target, owner=resolved)
-            if not verification.ok:
-                raise UnifiedBackupError(verification.message)
-        except Exception:
-            shutil.rmtree(target, ignore_errors=True)
-            raise
-        return BackupReport(
-            ok=True,
-            path=str(target),
-            owner=resolved,
-            components=len(components),
-            warnings=verification.warnings,
-            data_loss=verification.data_loss,
-            message="copied and verified every available component",
-        )
+        finally:
+            lock_stack.close()
 
     # --------------------------------------------------------------- verify
 
@@ -681,78 +727,87 @@ class UnifiedBackupService:
         stage = target_base / f".unified-restore-{token}"
         recovery = target_base / f".unified-pre-restore-{token}"
         replacements: list[tuple[Path, Path, bool, Path | None]] = []
+        lock_stack = ExitStack()
         try:
-            stage.mkdir(parents=True, exist_ok=False)
-            for component in manifest.components:
-                relative = _safe_relative(component.target)
-                source_path = origin / _safe_relative(component.path)
-                staged = stage / relative
-                _copy_file(source_path, staged)
-                if _sha256(staged) != component.sha256:
-                    raise UnifiedBackupError(
-                        f"A staged file failed its hash check: {relative}"
-                    )
-                if component.format == FORMAT_SQLITE:
-                    _sqlite_integrity(staged)
-                elif component.format == FORMAT_JSON:
-                    if not isinstance(_read_json(staged), dict):
+            if any(
+                component.store in _CHARACTER_FILE_STORES
+                for component in manifest.components
+            ):
+                self._enter_owner_file_locks(lock_stack, resolved, base=target_base)
+            try:
+                stage.mkdir(parents=True, exist_ok=False)
+                for component in manifest.components:
+                    relative = _safe_relative(component.target)
+                    source_path = origin / _safe_relative(component.path)
+                    staged = stage / relative
+                    _copy_file(source_path, staged)
+                    if _sha256(staged) != component.sha256:
                         raise UnifiedBackupError(
-                            f"A staged JSON file is not an object: {relative}"
+                            f"A staged file failed its hash check: {relative}"
                         )
-                elif component.format == FORMAT_JSONL:
-                    _verify_jsonl(staged)
-            # Every candidate is staged and verified. Only now touch live data.
-            recovery.mkdir(parents=True, exist_ok=False)
-            for component in manifest.components:
-                relative = _safe_relative(component.target)
-                target = target_base / relative
-                if not _is_within(target, target_base):
-                    raise UnifiedBackupError(
-                        "A restore target escapes the target root."
-                    )
-                existed = target.exists()
-                saved: Path | None = None
-                if existed:
-                    saved = recovery / relative
-                    _copy_file(target, saved)
-                replacements.append((stage / relative, target, existed, saved))
-            for staged, target, _existed, _saved in replacements:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(staged, target)
-                if target.suffix == ".sqlite3":
-                    for suffix in ("-wal", "-shm"):
-                        target.with_name(target.name + suffix).unlink(missing_ok=True)
-            _write_manifest(recovery / MANIFEST_NAME, manifest)
-        except Exception as error:
-            # Roll back every component that may have been replaced.
-            for _staged, target, existed, saved in reversed(replacements):
-                try:
-                    if existed and saved is not None and saved.exists():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        _copy_file(saved, target)
-                    elif not existed:
-                        target.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                    if component.format == FORMAT_SQLITE:
+                        _sqlite_integrity(staged)
+                    elif component.format == FORMAT_JSON:
+                        if not isinstance(_read_json(staged), dict):
+                            raise UnifiedBackupError(
+                                f"A staged JSON file is not an object: {relative}"
+                            )
+                    elif component.format == FORMAT_JSONL:
+                        _verify_jsonl(staged)
+                # Every candidate is staged and verified. Only now touch live data.
+                recovery.mkdir(parents=True, exist_ok=False)
+                for component in manifest.components:
+                    relative = _safe_relative(component.target)
+                    target = target_base / relative
+                    if not _is_within(target, target_base):
+                        raise UnifiedBackupError(
+                            "A restore target escapes the target root."
+                        )
+                    existed = target.exists()
+                    saved: Path | None = None
+                    if existed:
+                        saved = recovery / relative
+                        _copy_file(target, saved)
+                    replacements.append((stage / relative, target, existed, saved))
+                for staged, target, _existed, _saved in replacements:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(staged, target)
+                    if target.suffix == ".sqlite3":
+                        for suffix in ("-wal", "-shm"):
+                            target.with_name(target.name + suffix).unlink(missing_ok=True)
+                _write_manifest(recovery / MANIFEST_NAME, manifest)
+            except Exception as error:
+                # Roll back every component that may have been replaced.
+                for _staged, target, existed, saved in reversed(replacements):
+                    try:
+                        if existed and saved is not None and saved.exists():
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            _copy_file(saved, target)
+                        elif not existed:
+                            target.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                shutil.rmtree(stage, ignore_errors=True)
+                return BackupReport(
+                    False,
+                    str(origin),
+                    resolved,
+                    recovery_path=str(recovery),
+                    message=f"restore failed and was rolled back: {error}",
+                )
             shutil.rmtree(stage, ignore_errors=True)
             return BackupReport(
-                False,
-                str(origin),
-                resolved,
+                ok=True,
+                path=str(origin),
+                owner=resolved,
+                components=len(manifest.components),
                 recovery_path=str(recovery),
-                message=f"restore failed and was rolled back: {error}",
+                warnings=verification.warnings,
+                data_loss=verification.data_loss,
+                message="staged, validated, and restored every component",
             )
-        shutil.rmtree(stage, ignore_errors=True)
-        return BackupReport(
-            ok=True,
-            path=str(origin),
-            owner=resolved,
-            components=len(manifest.components),
-            recovery_path=str(recovery),
-            warnings=verification.warnings,
-            data_loss=verification.data_loss,
-            message="staged, validated, and restored every component",
-        )
+        finally:
+            lock_stack.close()
 
     def rollback(
         self, recovery: str | Path, *, target_root: str | Path | None = None
@@ -767,24 +822,33 @@ class UnifiedBackupService:
         resolved = self._owner(candidate_owner)
         manifest = BackupManifest.from_primitive(raw_manifest)
         base = Path(target_root) if target_root is not None else self.root
-        for component in manifest.components:
-            relative = _safe_relative(component.target)
-            saved = origin / relative
-            if not saved.is_file():
-                continue
-            target = base / relative
-            if not _is_within(target, base):
-                raise UnifiedBackupError(
-                    "A recovery target escapes the target root."
-                )
-            _copy_file(saved, target)
-        return BackupReport(
-            True,
-            str(origin),
-            resolved,
-            len(manifest.components),
-            message="recovery point restored",
-        )
+        lock_stack = ExitStack()
+        try:
+            if any(
+                component.store in _CHARACTER_FILE_STORES
+                for component in manifest.components
+            ):
+                self._enter_owner_file_locks(lock_stack, resolved, base=base)
+            for component in manifest.components:
+                relative = _safe_relative(component.target)
+                saved = origin / relative
+                if not saved.is_file():
+                    continue
+                target = base / relative
+                if not _is_within(target, base):
+                    raise UnifiedBackupError(
+                        "A recovery target escapes the target root."
+                    )
+                _copy_file(saved, target)
+            return BackupReport(
+                True,
+                str(origin),
+                resolved,
+                len(manifest.components),
+                message="recovery point restored",
+            )
+        finally:
+            lock_stack.close()
 
 
 def _write_manifest(path: Path, manifest: BackupManifest) -> None:
