@@ -141,7 +141,13 @@ class StoreBackupReport:
 
 
 class LearningStore:
-    """One owner's durable learning history: events, patterns, and procedures."""
+    """One owner's durable learning history: events, patterns, and procedures.
+
+    Construction is managed by default: the path must be the exact
+    :meth:`core.storage_registry.StorageRegistry.learning_path` for ``owner``.
+    ``allow_unmanaged_path=True`` is the explicit isolated test/legacy-recovery
+    seam and is never an ordinary caller's path choice.
+    """
 
     def __init__(
         self,
@@ -149,6 +155,7 @@ class LearningStore:
         path: str | Path,
         *,
         storage_registry: StorageRegistry | None = None,
+        allow_unmanaged_path: bool = False,
         authority: TrustedActor | None = None,
     ) -> None:
         self.owner = str(owner or "").strip()
@@ -158,7 +165,6 @@ class LearningStore:
                 "An explicit learning owner is required; ownerless access is refused."
             )
         require_private_authority(self.owner, authority, operation="opening learning")
-        self.storage_registry = storage_registry
         raw_path = Path(path)
         if "\x00" in str(raw_path) or ".." in raw_path.parts:
             raise LearningStoreError("The learning store path is unsafe.")
@@ -168,8 +174,15 @@ class LearningStore:
             raise LearningStoreError("The learning store path is a symbolic link.") from error
         if raw_path.is_symlink() or raw_path.parent.is_symlink():
             raise LearningStoreError("The learning store path is a symbolic link.")
-        if storage_registry is not None:
-            self.path = storage_registry.validate_learning_path(owner, path)
+        registry = storage_registry
+        if registry is None and not allow_unmanaged_path:
+            # A managed production store must be the exact path the one registry
+            # approved. The explicit flag is only for isolated tests and legacy
+            # recovery, never an ordinary caller's path choice.
+            registry = StorageRegistry()
+        self.storage_registry = registry
+        if registry is not None:
+            self.path = registry.validate_learning_path(owner, path)
         else:
             self.path = Path(path)
         if self.path.is_file() and self.path.stat().st_nlink > 1:

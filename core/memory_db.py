@@ -133,7 +133,9 @@ class MemoryDatabase:
     The path is supplied by the caller -- and the caller is
     :class:`core.long_term_memory.LongTermMemory`, which resolves it from the
     isolation policy -- so a database never chooses where another owner's records
-    live.
+    live. Unless ``allow_unmanaged_path=True`` is passed explicitly for an isolated
+    test or recovery case, the path must be the exact managed path for ``owner`` in
+    :class:`core.storage_registry.StorageRegistry`.
     """
 
     def __init__(

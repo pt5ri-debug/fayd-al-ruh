@@ -58,7 +58,9 @@ def _event(*, target: str = "porosity measures permeability") -> LearningEvent:
 # ---------------------------------------------------------- learning store
 
 def test_learning_store_round_trips(tmp_path: Path):
-    store = LearningStore("fayd_al_ruh", tmp_path / "learning.sqlite3")
+    store = LearningStore(
+        "fayd_al_ruh", tmp_path / "learning.sqlite3", allow_unmanaged_path=True
+    )
     store.record_event(_event())
     assert store.count() >= 1
     ok, message = store.integrity_check()
@@ -70,14 +72,14 @@ def test_learning_store_round_trips(tmp_path: Path):
 
 def test_learning_store_survives_garbage_tail(tmp_path: Path):
     path = tmp_path / "learning.sqlite3"
-    store = LearningStore("fayd_al_ruh", path)
+    store = LearningStore("fayd_al_ruh", path, allow_unmanaged_path=True)
     store.record_event(_event())
     before = store.count()
 
     with open(path, "ab") as handle:
         handle.write(b"\x00\x01\x02not a sqlite page")
 
-    reopened = LearningStore("fayd_al_ruh", path)
+    reopened = LearningStore("fayd_al_ruh", path, allow_unmanaged_path=True)
     # Either the records are still readable (tolerated) or the failure is
     # reported as a MemoryDatabaseError -- never a bare crash.
     try:
@@ -88,7 +90,7 @@ def test_learning_store_survives_garbage_tail(tmp_path: Path):
 
 def test_learning_store_refuses_a_newer_schema(tmp_path: Path):
     path = tmp_path / "learning.sqlite3"
-    store = LearningStore("fayd_al_ruh", path)
+    store = LearningStore("fayd_al_ruh", path, allow_unmanaged_path=True)
     store.record_event(_event())
 
     connection = sqlite3.connect(path)
@@ -101,12 +103,12 @@ def test_learning_store_refuses_a_newer_schema(tmp_path: Path):
         connection.close()
 
     with pytest.raises(Exception):
-        LearningStore("fayd_al_ruh", path).count()
+        LearningStore("fayd_al_ruh", path, allow_unmanaged_path=True).count()
 
 
 def test_learning_store_backup_and_restore(tmp_path: Path):
     path = tmp_path / "learning.sqlite3"
-    store = LearningStore("fayd_al_ruh", path)
+    store = LearningStore("fayd_al_ruh", path, allow_unmanaged_path=True)
     store.record_event(_event())
     backup = tmp_path / "backup.sqlite3"
     report = store.backup(backup)
@@ -120,7 +122,9 @@ def test_learning_store_backup_and_restore(tmp_path: Path):
 
 
 def test_learning_store_rollback_is_append_only(tmp_path: Path):
-    store = LearningStore("fayd_al_ruh", tmp_path / "learning.sqlite3")
+    store = LearningStore(
+        "fayd_al_ruh", tmp_path / "learning.sqlite3", allow_unmanaged_path=True
+    )
     store.record_event(_event())
     version = store.version
     store.record_event(_event(target="later item"))

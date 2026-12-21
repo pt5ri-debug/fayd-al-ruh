@@ -181,7 +181,10 @@ privacy is not changed.
 `LongTermMemory` only supplies an owner to `MemoryDatabase` when it was built
 with a registry; the public owner stores always supply one. A direct
 `MemoryDatabase(..., owner=...)` call is always validated against the default
-registry, so there is no unflagged path bypass.
+registry, so there is no unflagged path bypass. `LearningStore` follows the same
+rule: a managed construction validates the exact owner path through the registry,
+while `allow_unmanaged_path=True` is the explicit isolated test/legacy-recovery
+seam.
 
 ---
 
