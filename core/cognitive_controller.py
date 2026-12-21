@@ -1329,7 +1329,14 @@ class CognitiveController:
             from core.long_term_memory import PromotionReport
 
             return PromotionReport()
-        report = self.long_term_memory.promote_working(minimum_importance=minimum_importance)
+        if self.memory_session is not None:
+            report = self.memory_session.promote_working(
+                minimum_importance=minimum_importance
+            )
+        else:
+            report = self.long_term_memory.promote_working(
+                minimum_importance=minimum_importance
+            )
         self.memory.sync()
         if report.changed:
             self._publish_memory(

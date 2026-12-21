@@ -365,6 +365,7 @@ class LongTermMemory:
         decay = MemoryDecay()
         current = now or now_utc()
         updated: list[MemoryRecord] = []
+        changed: list[MemoryRecord] = []
         for record in tuple(
             self.all_records(kind=MemoryKind.EPISODIC, include_archived=False)
         ):
@@ -380,8 +381,11 @@ class LongTermMemory:
             importance = decay.retention(episode, rate, current)
             if importance != record.importance:
                 record = replace(record, importance=importance)
-                self.database.save(record)
+                changed.append(record)
             updated.append(record)
+        if changed:
+            # One transaction: a failure cannot leave half the store decayed.
+            self.database.save_many(changed)
         return tuple(updated)
 
     # -- lifecycle: correct / supersede ------------------------------------
@@ -449,6 +453,7 @@ class LongTermMemory:
         report = PromotionReport()
         promoted: list[str] = []
         skipped: list[str] = []
+        durable: list[MemoryRecord] = []
         for item in self.working.items():
             if item.importance < minimum_importance:
                 skipped.append(item.record_id)
@@ -470,8 +475,11 @@ class LongTermMemory:
                 tags=item.tags,
                 metadata={**item.metadata, "promoted_from": "working"},
             )
-            self.database.save(episodic)
+            durable.append(episodic)
             promoted.append(episodic.record_id)
+        if durable:
+            # One transaction: a failure promotes nothing rather than a prefix.
+            self.database.save_many(durable)
         report.promoted = tuple(promoted)
         report.skipped = tuple(skipped)
         if skipped:
@@ -489,12 +497,16 @@ class LongTermMemory:
         expires.
         """
         expired: list[str] = []
+        archived: list[MemoryRecord] = []
         for record in list(self.all_records(include_archived=False)):
             end = record.valid_until
             if end is not None and end < before:
                 if archive:
-                    self.database.archive(record.record_id)
+                    archived.append(replace(record, archived=True))
                 expired.append(record.record_id)
+        if archived:
+            # One transaction: expiry archives every expired record or none.
+            self.database.save_many(archived)
         return tuple(expired)
 
     # -- integrity / backup / restore --------------------------------------

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -269,6 +269,21 @@ class MemoryStoreRegistry:
             return self._actor
         return reader or ""
 
+    def _path_access(self, owner: str, reader: str | None) -> None:
+        """Check policy before a bound registry resolves an owner path.
+
+        An unbound registry is the low-level compatibility constructor, so it keeps
+        resolving paths without a reader. Once an actor is bound, however, a path is
+        owner data too: asking for another owner's directory must fail here rather
+        than handing the caller a location it could open directly.
+        """
+        if not self._actor:
+            return
+        trusted = self._reader(reader)
+        decision = decide(trusted, owner)
+        if not decision.allowed:
+            raise LearningAccessError(decision.reason)
+
     def promote(
         self,
         reader: str,
@@ -294,8 +309,14 @@ class MemoryStoreRegistry:
         """The one path policy every store in this registry delegates to."""
         return self._storage
 
-    def memory_path(self, owner: str) -> Path:
-        """The durable memory database path for ``owner``."""
+    def memory_path(self, owner: str, *, reader: str | None = None) -> Path:
+        """The durable memory database path for ``owner``.
+
+        On a bound registry the policy is checked before the path is resolved, so
+        an actor cannot use this method to discover another owner's store location.
+        An unbound registry keeps the low-level compatibility behaviour.
+        """
+        self._path_access(owner, reader)
         return self._storage.memory_path(owner)
 
     def owner_memory(self, owner: str, *, reader: str | None = None) -> Any:
@@ -337,8 +358,13 @@ class MemoryStoreRegistry:
             authority=self._authority,
         )
 
-    def learning_path(self, owner: str) -> Path:
-        """The owner's isolated learning directory."""
+    def learning_path(self, owner: str, *, reader: str | None = None) -> Path:
+        """The owner's isolated learning directory.
+
+        The same pre-resolution policy check as :meth:`memory_path` applies once the
+        registry is bound to an actor.
+        """
+        self._path_access(owner, reader)
         return self._storage.learning_dir(owner)
 
     def legacy(self, name: str, *, path: str | Path | None = None) -> LegacyStoreAdapter:
@@ -515,8 +541,8 @@ class MemorySession:
         callers omit it and receive the content-addressed id.
         """
         target = self._require_own(owner)
-        memory = self._registry.owner_memory(target, reader=self.actor)
         kind_value = kind if isinstance(kind, MemoryKind) else MemoryKind(str(kind))
+        memory = self._registry.owner_memory(target, reader=self.actor)
         kwargs: dict[str, Any] = {
             "kind": kind_value,
             "summary": summary,
@@ -554,9 +580,15 @@ class MemorySession:
         """Validate a ``MemoryRecord.v1`` payload and store it in the actor's store."""
         stamped = validate_record(dict(payload))
         record = MemoryRecord.from_primitive(stamped)
-        target = self._require_own(record.owner or self.actor)
-        if target != record.owner:
+        record_owner = owner_for(record.owner or self.actor)
+        target = self._require_own(record_owner)
+        if target != record_owner:
             raise LearningAccessError("a contract record must name the actor's own store.")
+        if record.owner != target:
+            # ``owner_for`` accepts the mouth vocabulary ("sources", "model").
+            # Store the canonical owner so the database owner marker and the
+            # payload agree; the identity is still exactly the actor's own.
+            record = replace(record, owner=target)
         memory = self._registry.owner_memory(target, reader=self.actor)
         if record.kind is MemoryKind.WORKING:
             saved = memory.working.put(record)
@@ -590,21 +622,24 @@ class MemorySession:
             confidence=confidence,
             verification=verification,
         )
-        self._log(EVENT_MEMORY_MUTATION, target, f"correct {record_id}", record_id)
+        if report.ok:
+            self._log(EVENT_MEMORY_MUTATION, target, f"correct {record_id}", record_id)
         return report
 
     def archive(self, record_id: str, *, owner: str | None = None) -> Any:
         target = self._require_own(owner)
         manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.archive(record_id)
-        self._log(EVENT_MEMORY_MUTATION, target, f"archive {record_id}", record_id)
+        if report.ok:
+            self._log(EVENT_MEMORY_MUTATION, target, f"archive {record_id}", record_id)
         return report
 
     def verify(self, record_id: str, *, owner: str | None = None, status: str = "verified") -> Any:
         target = self._require_own(owner)
         manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.verify(record_id, status=status)
-        self._log(EVENT_MEMORY_MUTATION, target, f"verify {record_id} -> {status}", record_id)
+        if report.ok:
+            self._log(EVENT_MEMORY_MUTATION, target, f"verify {record_id} -> {status}", record_id)
         return report
 
     def apply_decay(
@@ -620,6 +655,25 @@ class MemorySession:
         updated = memory.apply_decay(rate, now=now)
         self._log(EVENT_MEMORY_MUTATION, target, f"decay {len(updated)} record(s)")
         return tuple(updated)
+
+    def promote_working(self, *, minimum_importance: float = 0.5) -> Any:
+        """Consolidate the actor's working items through the governed session.
+
+        Working memory is runtime state, but promoting it writes durable episodic
+        records. When a session is present that write must be authorized and
+        audited like every other mutation, so the controller no longer reaches
+        around this layer with its raw ``LongTermMemory``.
+        """
+        target = self._require_own(None)
+        memory = self._registry.owner_memory(target, reader=self.actor)
+        report = memory.promote_working(minimum_importance=minimum_importance)
+        if report.changed:
+            self._log(
+                EVENT_MEMORY_MUTATION,
+                target,
+                f"promoted {len(report.promoted)} working item(s)",
+            )
+        return report
 
     # -- read / search ----------------------------------------------------
     def recall(
