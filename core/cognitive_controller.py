@@ -183,6 +183,7 @@ class CognitiveController:
             self.memory = DurableCognitiveMemory(
                 self.long_term_memory,
                 local=self.memory if memory is not None else None,
+                session=self.memory_session,
             )
             self.memory.persist_local_items()
 
@@ -762,6 +763,7 @@ class CognitiveController:
             self.memory = DurableCognitiveMemory(
                 self.long_term_memory,
                 local=self.memory,
+                session=self.memory_session,
             )
             self.memory.persist_local_items()
         self.state = restored.state

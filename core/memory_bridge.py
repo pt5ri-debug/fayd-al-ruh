@@ -92,9 +92,13 @@ class DurableCognitiveMemory(CognitiveMemory):
         durable: LongTermMemory,
         *,
         local: CognitiveMemory | None = None,
+        session: Any | None = None,
     ) -> None:
         super().__init__()
         self.durable = durable
+        # A session is optional: when present, legacy writes go through its
+        # authorization + mutation audit instead of the raw durable engine.
+        self.session = session
         self._known_durable_ids: set[str] = set()
         self._syncing = False
         if local is not None:
@@ -136,16 +140,26 @@ class DurableCognitiveMemory(CognitiveMemory):
         if existing is not None:
             return existing
         text = self._text_for(item.content).strip() or item.item_type
+        metadata = {
+            LEGACY_ITEM_TYPE_KEY: item.item_type,
+            LEGACY_MARKER_KEY: True,
+        }
+        if self.session is not None:
+            return self.session.remember(
+                text,
+                kind=_kind_for_item_type(item.item_type),
+                importance=item.importance,
+                record_id=item.item_id,
+                source=SOURCE_SYSTEM,
+                metadata=metadata,
+            )
         return self.durable.capture(
             text,
             kind=_kind_for_item_type(item.item_type),
             importance=item.importance,
             record_id=item.item_id,
             source=SOURCE_SYSTEM,
-            metadata={
-                LEGACY_ITEM_TYPE_KEY: item.item_type,
-                LEGACY_MARKER_KEY: True,
-            },
+            metadata=metadata,
         )
 
     def _put_item(self, item: MemoryItem) -> MemoryItem:

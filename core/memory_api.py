@@ -505,8 +505,14 @@ class MemorySession:
         task_refs: Iterable[str] = (),
         tags: Iterable[str] = (),
         metadata: Mapping[str, Any] | None = None,
+        record_id: str | None = None,
     ) -> MemoryRecord:
-        """Capture one memory into the actor's own store."""
+        """Capture one memory into the actor's own store.
+
+        ``record_id`` is optional and keeps a caller's own stable identifier
+        (the legacy cognitive loop names an observation by its own id). Normal
+        callers omit it and receive the content-addressed id.
+        """
         target = self._require_own(owner)
         memory = self._registry.owner_memory(target, reader=self.actor)
         kind_value = kind if isinstance(kind, MemoryKind) else MemoryKind(str(kind))
@@ -525,6 +531,7 @@ class MemorySession:
             "task_refs": tuple(task_refs),
             "tags": tuple(tags),
             "metadata": dict(metadata or {}),
+            "record_id": record_id,
         }
         if kind_value is MemoryKind.WORKING:
             record = memory.capture(content, **kwargs)
