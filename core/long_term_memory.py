@@ -34,7 +34,6 @@ from pathlib import Path
 from typing import Any
 
 from core.memory_db import BackupReport, MemoryDatabase, MemoryDatabaseError, MemoryLoadReport
-from core.trusted_identity import TrustedActor, require_private_authority
 from core.memory_record import (
     DURABLE_KINDS,
     SOURCE_SYSTEM,
@@ -46,6 +45,7 @@ from core.memory_record import (
     now_utc,
     supersede,
 )
+from core.trusted_identity import TrustedActor, require_private_authority
 
 #: The default working-memory capacity (Miller's 7 +/- 2, as the project's own
 #: :class:`core.working_memory.WorkingMemory` already uses).

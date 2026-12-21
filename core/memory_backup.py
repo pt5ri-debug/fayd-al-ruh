@@ -39,7 +39,7 @@ from core.learning_isolation import (
     owner_for,
     store_dir_for,
 )
-from core.storage_registry import StorageRegistry, StoragePathError, _reject_symlink_path
+from core.storage_registry import StoragePathError, StorageRegistry, _reject_symlink_path
 from core.trusted_identity import TrustedActor, require_private_authority
 
 #: Manifest/version identifiers. A newer manifest is refused rather than read.

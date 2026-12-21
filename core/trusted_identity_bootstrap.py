@@ -18,8 +18,8 @@ trusted service through an explicit dependency.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from core.learning_isolation import PRIVATE_OWNERS, owner_for
 from core.trusted_identity import (

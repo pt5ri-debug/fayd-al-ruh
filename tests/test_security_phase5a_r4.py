@@ -8,7 +8,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-
 from core.character_learning import CharacterLearning
 from core.character_learning_store import (
     CharacterLearningStore,

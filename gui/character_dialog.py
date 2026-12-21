@@ -50,7 +50,7 @@ from core.character_config import (
     CharacterConfig,
     ConfigError,
 )
-from core.learning_isolation import LearningAccessError, MAIN_MODEL_OWNER, is_private
+from core.learning_isolation import MAIN_MODEL_OWNER, LearningAccessError, is_private
 
 from gui.character_manager import CharacterManagerService
 from gui.dialog_base import ThemedDialog
