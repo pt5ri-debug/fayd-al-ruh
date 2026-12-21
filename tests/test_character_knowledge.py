@@ -420,7 +420,7 @@ def test_cli_reports_an_absent_corpus(tmp_path, capsys, monkeypatch):
     from cli import characters as cli_characters
 
     monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path))
-    assert cli_characters.main(["knowledge", "natasha"]) == 0
+    assert cli_characters.main(["knowledge", "jarvis"]) == 0
     out = capsys.readouterr().out
     assert "no knowledge corpus yet" in out
 
@@ -435,12 +435,12 @@ def test_cli_rejects_an_unknown_character(capsys):
 def test_cli_queries_a_built_corpus(tmp_path, capsys, monkeypatch):
     from cli import characters as cli_characters
 
-    store_dir = tmp_path / "characters" / "natasha" / "knowledge_base"
+    store_dir = tmp_path / "characters" / "jarvis" / "knowledge_base"
     build_knowledge_base(
         store_dir, target_mb=1, categories=["Love"], fetcher=_FakeFetcher(), batch=5, sleep=0
     )
     monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path))
-    assert cli_characters.main(["knowledge", "natasha", "affection"]) == 0
+    assert cli_characters.main(["knowledge", "jarvis", "affection"]) == 0
     out = capsys.readouterr().out
     assert "affection" in out.lower()
 
