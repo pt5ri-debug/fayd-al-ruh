@@ -137,6 +137,75 @@ def test_personality_registry_uses_the_same_paths(tmp_path: Path) -> None:
     assert unified.learning_path("jarvis") == registry.learning_dir("jarvis")
 
 
+def test_legacy_store_resolvers_delegate_to_the_registry(tmp_path: Path) -> None:
+    from core.learning_isolation import store_dir, store_dir_for
+
+    registry = _registry(tmp_path)
+    assert store_dir_for("jarvis", tmp_path / "data") == registry.learning_dir("jarvis")
+    assert store_dir_for("model", tmp_path / "data") == registry.learning_dir("fayd_al_ruh")
+    assert store_dir("jarvis") == StorageRegistry().learning_dir("jarvis")
+
+
+def test_registry_owns_the_learning_layout_without_the_legacy_resolver(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from core.learning_isolation import store_dir_for
+
+    legacy = store_dir_for
+
+    def _must_not_be_called(*_args: object, **_kwargs: object) -> Path:
+        raise AssertionError("StorageRegistry must own the learning layout")
+
+    monkeypatch.setattr("core.learning_isolation.store_dir_for", _must_not_be_called)
+    registry = _registry(tmp_path)
+    assert registry.learning_dir("jarvis") == (
+        tmp_path / "data" / "learning" / "fayd_al_ruh" / "characters" / "jarvis"
+    )
+    assert legacy("jarvis", tmp_path / "data") == registry.learning_dir("jarvis")
+
+
+def test_character_learning_default_root_uses_the_registry(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from core.character_learning import CharacterLearning
+
+    expected = tmp_path / "registry-owned" / "characters" / "learning"
+    monkeypatch.setattr(StorageRegistry, "character_learning_root", lambda _self: expected)
+    learning = CharacterLearning("jarvis", root=tmp_path)
+    assert learning.root == expected
+
+
+def test_character_learning_store_default_root_uses_the_registry(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from core.character_learning_store import CharacterLearningStore
+
+    expected = tmp_path / "registry-owned" / "learning" / "jarvis"
+    monkeypatch.setattr(
+        StorageRegistry,
+        "learning_dir",
+        lambda _self, owner: expected if owner == "jarvis" else tmp_path / "other" / owner,
+    )
+    store = CharacterLearningStore("jarvis", root=tmp_path)
+    assert store.root == expected
+
+
+def test_unknown_owner_errors_do_not_disclose_a_path(tmp_path: Path) -> None:
+    from core.learning_isolation import store_dir_for
+
+    with pytest.raises(LearningAccessError) as error:
+        store_dir_for("not-a-character", tmp_path)
+    assert str(tmp_path) not in str(error.value)
+
+
+def test_a_bound_registry_refuses_another_reader(tmp_path: Path) -> None:
+    registry = MemoryStoreRegistry(data_root=tmp_path, actor="jarvis")
+    with pytest.raises(LearningAccessError):
+        registry.owner_memory("vision", reader="vision")
+    with pytest.raises(LearningAccessError):
+        registry.bind_actor("vision")
+
+
 # -- path security ----------------------------------------------------------
 def test_parent_traversal_and_absolute_escape_are_refused(tmp_path: Path) -> None:
     registry = _registry(tmp_path)

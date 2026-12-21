@@ -36,8 +36,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.paths import character_learning_store_dir, main_model_learning_dir
-
 #: The chat's mouth key for the project's own model. Kept as a local constant so
 #: this policy module does not import the character layer (which imports the
 #: trusted-identity guard, which imports this module's error type).
@@ -173,15 +171,16 @@ def store_dir(owner: str) -> Path:
 
     A character's directory is its own isolated folder under
     ``data/learning/fayd_al_ruh/characters/<key>``; the main model's is
-    ``data/learning/fayd_al_ruh/main``. Resolving the path in **one** place is
-    what makes isolation structural: a store never takes a path from a caller.
+    ``data/learning/fayd_al_ruh/main``. The layout is owned by
+    :class:`core.storage_registry.StorageRegistry`; this legacy interface delegates
+    to it so there is one resolver and the two can never drift.
     """
     resolved = owner_for(owner)
     if resolved not in OWNERS:
         raise LearningAccessError(f"{owner!r} is not a known learning owner.")
-    if resolved == MAIN_MODEL_OWNER:
-        return main_model_learning_dir() / "main"
-    return character_learning_store_dir(resolved)
+    from core.storage_registry import StorageRegistry
+
+    return StorageRegistry().learning_dir(resolved)
 
 
 def store_dir_for(owner: str, data_root: Path | str | None = None) -> Path:
@@ -189,19 +188,17 @@ def store_dir_for(owner: str, data_root: Path | str | None = None) -> Path:
 
     A test (or a caller with its own data folder) passes ``data_root`` and gets the
     *same* isolated layout beneath it -- ``<data_root>/learning/fayd_al_ruh/main``
-    or ``<data_root>/learning/fayd_al_ruh/characters/<key>``. The isolation
-    property is preserved exactly: the owner still determines the path, so even a
-    custom root cannot place one character's store where another would read it.
+    or ``<data_root>/learning/fayd_al_ruh/characters/<key>``. The registry remains
+    the one resolver; the owner still determines the path, so even a custom root
+    cannot place one character's store where another would read it.
     """
     resolved = owner_for(owner)
     if resolved not in OWNERS:
         raise LearningAccessError(f"{owner!r} is not a known learning owner.")
-    if data_root is None:
-        return store_dir(resolved)
-    base = Path(data_root) / "learning" / MAIN_MODEL_OWNER
-    if resolved == MAIN_MODEL_OWNER:
-        return base / "main"
-    return base / "characters" / resolved
+    from core.storage_registry import StorageRegistry
+
+    registry = StorageRegistry(data_root=data_root) if data_root is not None else StorageRegistry()
+    return registry.learning_dir(resolved)
 
 
 def decide(reader: str, owner: str) -> AccessDecision:

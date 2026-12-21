@@ -45,13 +45,11 @@ from core.learning_isolation import (
     assert_owner,
     is_main_model,
     owner_for,
-    store_dir_for,
 )
 from core.learning_records import (
     LEARNING_STATUSES,
     LearningRecord,
 )
-from core.paths import data_dir
 from core.storage_registry import _reject_symlink_components
 from core.trusted_identity import TrustedActor, require_private_authority
 
@@ -181,13 +179,17 @@ class CharacterLearningStore:
         if storage_registry is not None:
             self.root = storage_registry.learning_dir(self.owner)
         else:
-            self.root = Path(store_dir_for(self.owner, root))
+            from core.storage_registry import StorageRegistry
+
+            self.root = StorageRegistry(data_root=root).learning_dir(self.owner)
         if self.root.is_symlink():
             raise OSError(f"Refusing a symlinked learning store folder: {self.root}")
         if storage_registry is not None:
             store_root = storage_registry.data_root
         else:
-            store_root = Path(root) if root is not None else data_dir()
+            from core.storage_registry import StorageRegistry
+
+            store_root = StorageRegistry(data_root=root).data_root
         if store_root.is_symlink():
             raise OSError(f"Refusing a symlinked character learning data root: {store_root}")
         try:
@@ -254,7 +256,9 @@ class CharacterLearningStore:
         if storage_registry is not None:
             store_root = Path(storage_registry.learning_dir(target))
         else:
-            store_root = Path(store_dir_for(target, root))
+            from core.storage_registry import StorageRegistry
+
+            store_root = Path(StorageRegistry(data_root=root).learning_dir(target))
         return _read_only_snapshot(target, store_root)
 
     # ------------------------------------------------------------- locations
