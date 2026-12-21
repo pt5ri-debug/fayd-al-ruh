@@ -50,6 +50,11 @@ from core.learning_records import (
     LEARNING_STATUSES,
     LearningRecord,
 )
+from core.owner_file_lock import (
+    OwnerFileLock,
+    learning_store_lock_path,
+    lock_path_is_managed,
+)
 from core.storage_registry import _reject_symlink_components
 from core.trusted_identity import TrustedActor, require_private_authority
 
@@ -177,19 +182,16 @@ class CharacterLearningStore:
         # test uses to keep everything under a temp folder. The final path is still
         # the policy's own layout, so the isolation property is preserved.
         if storage_registry is not None:
-            self.root = storage_registry.learning_dir(self.owner)
+            registry = storage_registry
         else:
             from core.storage_registry import StorageRegistry
 
-            self.root = StorageRegistry(data_root=root).learning_dir(self.owner)
+            registry = StorageRegistry(data_root=root)
+        self._storage_registry = registry
+        self.root = registry.learning_dir(self.owner)
         if self.root.is_symlink():
             raise OSError(f"Refusing a symlinked learning store folder: {self.root}")
-        if storage_registry is not None:
-            store_root = storage_registry.data_root
-        else:
-            from core.storage_registry import StorageRegistry
-
-            store_root = StorageRegistry(data_root=root).data_root
+        store_root = registry.data_root
         if store_root.is_symlink():
             raise OSError(f"Refusing a symlinked character learning data root: {store_root}")
         try:
@@ -205,6 +207,11 @@ class CharacterLearningStore:
             self.root.resolve(strict=False).relative_to(store_root.resolve(strict=False))
         except ValueError as error:
             raise OSError("The learning store folder escapes the data root.") from error
+        self._lock_path = lock_path_is_managed(
+            learning_store_lock_path(self.root),
+            root=self.root,
+            storage_registry=registry,
+        )
         self._audit = audit
 
     @classmethod
@@ -259,7 +266,7 @@ class CharacterLearningStore:
             from core.storage_registry import StorageRegistry
 
             store_root = Path(StorageRegistry(data_root=root).learning_dir(target))
-        return _read_only_snapshot(target, store_root)
+        return _read_only_snapshot(target, store_root, storage_registry=storage_registry)
 
     # ------------------------------------------------------------- locations
 
@@ -289,6 +296,10 @@ class CharacterLearningStore:
                 f"{self.reader} may read {self.owner}'s records but may not write them."
             )
 
+    def _lock(self) -> OwnerFileLock:
+        """The stable sidecar lock for this owner's records and stats."""
+        return OwnerFileLock(self._lock_path)
+
     @staticmethod
     def _assert_managed_file(path: Path) -> None:
         """Refuse a store file reachable through a symlink or hard link."""
@@ -316,16 +327,17 @@ class CharacterLearningStore:
             )
             self.audit.log_denied(self.owner, record.owner, str(error))
             raise error
-        self._append_line(record.to_primitive())
-        self.audit.log(
-            EVENT_LEARNED,
-            actor=self.owner,
-            owner=self.owner,
-            detail=record.describe(),
-            record_id=record.record_id,
-        )
-        self._refresh_stats()
-        return record
+        with self._lock():
+            self._append_line(record.to_primitive())
+            self.audit.log(
+                EVENT_LEARNED,
+                actor=self.owner,
+                owner=self.owner,
+                detail=record.describe(),
+                record_id=record.record_id,
+            )
+            self._refresh_stats()
+            return record
 
     def append_many(self, records: tuple[LearningRecord, ...]) -> int:
         """Append several records in one write. Returns how many were stored."""
@@ -343,19 +355,20 @@ class CharacterLearningStore:
                 raise error
             payload.append(record.to_primitive())
             stored += 1
-        for item in payload:
-            self._append_line(item)
-        for item in payload:
-            self.audit.log(
-                EVENT_LEARNED,
-                actor=self.owner,
-                owner=self.owner,
-                detail=str(item.get("knowledge") or item.get("answer") or ""),
-                record_id=str(item.get("record_id") or ""),
-            )
-        if stored:
-            self._refresh_stats()
-        return stored
+        with self._lock():
+            for item in payload:
+                self._append_line(item)
+            for item in payload:
+                self.audit.log(
+                    EVENT_LEARNED,
+                    actor=self.owner,
+                    owner=self.owner,
+                    detail=str(item.get("knowledge") or item.get("answer") or ""),
+                    record_id=str(item.get("record_id") or ""),
+                )
+            if stored:
+                self._refresh_stats()
+            return stored
 
     def revise(
         self,
@@ -373,23 +386,28 @@ class CharacterLearningStore:
         the id is unknown (an honest "nothing to revise" rather than a guess).
         """
         self._require_writable()
-        original = self.find(record_id)
-        if original is None:
-            return None
-        revised = original.with_status(status, note=note, confidence=confidence)
-        from dataclasses import replace
+        with self._lock():
+            original = self.find(record_id)
+            if original is None:
+                return None
+            revised = original.with_status(status, note=note, confidence=confidence)
+            from dataclasses import replace
 
-        revised = replace(revised, supersedes=record_id, record_id=_new_id())
-        self._append_line(revised.to_primitive())
-        self.audit.log(
-            EVENT_STATUS,
-            actor=self.owner,
-            owner=self.owner,
-            detail=f"{record_id} -> {status} ({note})" if note else f"{record_id} -> {status}",
-            record_id=revised.record_id,
-        )
-        self._refresh_stats()
-        return revised
+            revised = replace(revised, supersedes=record_id, record_id=_new_id())
+            self._append_line(revised.to_primitive())
+            self.audit.log(
+                EVENT_STATUS,
+                actor=self.owner,
+                owner=self.owner,
+                detail=(
+                    f"{record_id} -> {status} ({note})"
+                    if note
+                    else f"{record_id} -> {status}"
+                ),
+                record_id=revised.record_id,
+            )
+            self._refresh_stats()
+            return revised
 
     def clear(self) -> None:
         """Forget everything in **this** store (the task's explicit reset).
@@ -399,12 +417,13 @@ class CharacterLearningStore:
         rewritten so a statistics view is immediately honest.
         """
         self._require_writable()
-        self._assert_managed_file(self.records_path)
-        with best_effort("reset a learning store"):
-            if self.records_path.exists():
-                self.records_path.unlink()
-        self.audit.log(EVENT_RESET, actor=self.owner, owner=self.owner, detail="store reset.")
-        self._write_stats(LearningStats(owner=self.owner))
+        with self._lock():
+            self._assert_managed_file(self.records_path)
+            with best_effort("reset a learning store"):
+                if self.records_path.exists():
+                    self.records_path.unlink()
+            self.audit.log(EVENT_RESET, actor=self.owner, owner=self.owner, detail="store reset.")
+            self._write_stats(LearningStats(owner=self.owner))
 
     # --------------------------------------------------------------- reading
 
@@ -480,47 +499,59 @@ class CharacterLearningStore:
         stats write failed), the counts are recomputed by streaming the records --
         the slow path is the fallback, never the default.
         """
-        self._assert_managed_file(self.stats_path)
-        if self.stats_path.is_file():
-            with best_effort("read learning stats"):
-                data = json.loads(self.stats_path.read_text(encoding="utf-8"))
-                return LearningStats.from_primitive(self.owner, data)
-        return self._compute_stats()
+        if (
+            not self.stats_path.exists()
+            and not self.stats_path.is_symlink()
+            and not self.records_path.exists()
+            and not self.records_path.is_symlink()
+        ):
+            return LearningStats(owner=self.owner)
+        with self._lock():
+            self._assert_managed_file(self.stats_path)
+            if self.stats_path.is_file():
+                with best_effort("read learning stats"):
+                    data = json.loads(self.stats_path.read_text(encoding="utf-8"))
+                    return LearningStats.from_primitive(self.owner, data)
+            return self._compute_stats()
 
     # -------------------------------------------------------------- internals
 
     def _iter(self) -> Iterator[LearningRecord]:
         """Stream the records, skipping and counting a corrupt line."""
-        self._assert_managed_file(self.records_path)
-        if not self.records_path.is_file():
+        if not self.records_path.exists() and not self.records_path.is_symlink():
             return
-        with best_effort("read a learning store"):
-            with self.records_path.open("r", encoding="utf-8") as handle:
-                for line in handle:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        data = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(data, dict):
+        with self._lock():
+            self._assert_managed_file(self.records_path)
+            if not self.records_path.is_file():
+                return
+            with best_effort("read a learning store"):
+                with self.records_path.open("r", encoding="utf-8") as handle:
+                    for line in handle:
+                        line = line.strip()
+                        if not line:
+                            continue
                         try:
-                            record = LearningRecord.from_primitive(data)
-                        except (KeyError, TypeError, ValueError):
+                            data = json.loads(line)
+                        except json.JSONDecodeError:
                             continue
-                        if record.owner != self.owner:
-                            continue
-                        yield record
+                        if isinstance(data, dict):
+                            try:
+                                record = LearningRecord.from_primitive(data)
+                            except (KeyError, TypeError, ValueError):
+                                continue
+                            if record.owner != self.owner:
+                                continue
+                            yield record
 
     def _append_line(self, payload: dict[str, Any]) -> None:
         self._require_writable()
-        self._assert_managed_file(self.records_path)
         line = json.dumps(payload, ensure_ascii=False, sort_keys=True)
-        with best_effort(f"append to {self.owner}'s learning store"):
-            self.root.mkdir(parents=True, exist_ok=True)
-            with self.records_path.open("a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
+        with self._lock():
+            self._assert_managed_file(self.records_path)
+            with best_effort(f"append to {self.owner}'s learning store"):
+                self.root.mkdir(parents=True, exist_ok=True)
+                with self.records_path.open("a", encoding="utf-8") as handle:
+                    handle.write(line + "\n")
 
     def _compute_stats(self) -> LearningStats:
         by_status: dict[str, int] = dict.fromkeys(LEARNING_STATUSES, 0)
@@ -546,64 +577,85 @@ class CharacterLearningStore:
 
     def _write_stats(self, stats: LearningStats) -> None:
         self._require_writable()
-        self._assert_managed_file(self.stats_path)
-        with best_effort(f"write {self.owner}'s learning stats"):
-            from uuid import uuid4
+        with self._lock():
+            self._assert_managed_file(self.stats_path)
+            with best_effort(f"write {self.owner}'s learning stats"):
+                from uuid import uuid4
 
-            self.root.mkdir(parents=True, exist_ok=True)
-            temporary = self.stats_path.with_name(
-                f".{self.stats_path.name}.{uuid4().hex}.tmp"
-            )
-            temporary.write_text(
-                json.dumps(stats.to_primitive(), ensure_ascii=False, sort_keys=True),
-                encoding="utf-8",
-            )
-            temporary.replace(self.stats_path)
+                self.root.mkdir(parents=True, exist_ok=True)
+                temporary = self.stats_path.with_name(
+                    f".{self.stats_path.name}.{uuid4().hex}.tmp"
+                )
+                temporary.write_text(
+                    json.dumps(stats.to_primitive(), ensure_ascii=False, sort_keys=True),
+                    encoding="utf-8",
+                )
+                temporary.replace(self.stats_path)
 
 
-def _read_only_snapshot(owner: str, root: Path) -> ReadOnlyCharacterLearningStore:
+def _read_only_snapshot(
+    owner: str,
+    root: Path,
+    *,
+    storage_registry: Any | None = None,
+) -> ReadOnlyCharacterLearningStore:
     """Read an owner's files without creating or refreshing anything."""
     try:
         _reject_symlink_components(root, root=root.parent)
     except ValueError as error:
         raise OSError(f"Refusing a symlinked learning store folder: {root}") from error
-    records: list[LearningRecord] = []
-    records_path = root / RECORDS_FILENAME
-    if records_path.is_symlink() or (
-        records_path.is_file() and records_path.stat().st_nlink > 1
+    if not root.exists() or (
+        not (root / RECORDS_FILENAME).exists()
+        and not (root / RECORDS_FILENAME).is_symlink()
+        and not (root / STATS_FILENAME).exists()
+        and not (root / STATS_FILENAME).is_symlink()
     ):
-        raise OSError("Refusing a linked learning store records file.")
-    if records_path.is_file():
-        try:
-            for line in records_path.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    record = LearningRecord.from_primitive(json.loads(line))
-                except (ValueError, TypeError, KeyError):
-                    continue
-                if record.owner == owner:
-                    records.append(record)
-        except OSError:
-            records = []
-    stats = LearningStats(owner=owner, total=len(records))
-    stats_path = root / STATS_FILENAME
-    if stats_path.is_symlink() or (
-        stats_path.is_file() and stats_path.stat().st_nlink > 1
-    ):
-        raise OSError("Refusing a linked learning store stats file.")
-    if stats_path.is_file():
-        try:
-            stored = LearningStats.from_primitive(
-                owner, json.loads(stats_path.read_text(encoding="utf-8"))
-            )
-            if stored.total == len(records):
-                stats = stored
-        except (OSError, ValueError, TypeError):
-            pass
-    return ReadOnlyCharacterLearningStore(
-        owner, stats=stats, records=tuple(records)
-    )
+        return ReadOnlyCharacterLearningStore(
+            owner, stats=LearningStats(owner=owner), records=()
+        )
+    lock_path = learning_store_lock_path(root)
+    if storage_registry is not None:
+        lock_path = lock_path_is_managed(
+            lock_path, root=root, storage_registry=storage_registry
+        )
+    with OwnerFileLock(lock_path):
+        records: list[LearningRecord] = []
+        records_path = root / RECORDS_FILENAME
+        if records_path.is_symlink() or (
+            records_path.is_file() and records_path.stat().st_nlink > 1
+        ):
+            raise OSError("Refusing a linked learning store records file.")
+        if records_path.is_file():
+            try:
+                for line in records_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        record = LearningRecord.from_primitive(json.loads(line))
+                    except (ValueError, TypeError, KeyError):
+                        continue
+                    if record.owner == owner:
+                        records.append(record)
+            except OSError:
+                records = []
+        stats = LearningStats(owner=owner, total=len(records))
+        stats_path = root / STATS_FILENAME
+        if stats_path.is_symlink() or (
+            stats_path.is_file() and stats_path.stat().st_nlink > 1
+        ):
+            raise OSError("Refusing a linked learning store stats file.")
+        if stats_path.is_file():
+            try:
+                stored = LearningStats.from_primitive(
+                    owner, json.loads(stats_path.read_text(encoding="utf-8"))
+                )
+                if stored.total == len(records):
+                    stats = stored
+            except (OSError, ValueError, TypeError):
+                pass
+        return ReadOnlyCharacterLearningStore(
+            owner, stats=stats, records=tuple(records)
+        )
 
 
 class ReadOnlyCharacterLearningStore:

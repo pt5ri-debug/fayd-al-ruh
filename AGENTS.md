@@ -393,6 +393,13 @@ Arabic is kept as secondary aliases where useful.
   carrying the question, the answer, and where the answer came from -- the web, a
   learned statement, cited sources); a corrupt or unreadable file reads as an
   empty record rather than crashing a chat, and `in_memory=True` is the test seam.
+  **Cross-process writes are serialized by a stable sidecar lock**
+  (`core.owner_file_lock.OwnerFileLock`, POSIX `flock` / Windows `msvcrt`), and
+  every mutation re-reads the shared file and merges before trimming, so the chat
+  window, a character window, and the CLI can update one owner's record without a
+  lost update. The append-only JSONL store uses the same lock (plus an atomic
+  stats rewrite), and `UnifiedBackupService` takes the owner's locks while it
+  copies or restores character-learning files.
   `character_learning_sentences()` renders every character's facts and exchanges
   as training text, so **the project's own model learns from what the characters
   learn** (wired through `ml.llm.corpus.character_learning_sentences` and the
