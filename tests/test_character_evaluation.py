@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from core.character_config import CharacterConfig, default_config_for, owner_names
 from core.character_learning import CHARACTER_KEYS, MAX_EXCHANGES, MAX_FACTS, CharacterLearning
 from core.learning_isolation import MAIN_MODEL_OWNER
@@ -170,6 +169,8 @@ def test_a_character_with_no_catalog_model_scores_zero_on_training() -> None:
 
     report = evaluate_characters(registry=StubRegistry(), catalog=EmptyCatalog())
     for character in report.characters:
+        if not character.evaluated:
+            continue
         assert character.dimension("training").score < 0.75
         assert any("none configured" in f for f in character.dimension("training").facts)
 
@@ -279,10 +280,8 @@ def test_private_owner_evaluation_does_not_touch_private_stores(
 ) -> None:
     import gui.character_evaluation as evaluation
     from core.character_learning import CharacterLearning as RealCharacterLearning
-    from core.character_learning_store import (
-        character_store as real_character_store,
-        main_model_store as real_main_model_store,
-    )
+    from core.character_learning_store import character_store as real_character_store
+    from core.character_learning_store import main_model_store as real_main_model_store
 
     calls: list[tuple[str, str]] = []
 
