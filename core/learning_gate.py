@@ -87,7 +87,10 @@ class GateReport:
 
 
 def _store(root: Path, owner: str = "fayd_al_ruh") -> LearningStore:
-    return LearningStore(owner, root / f"{owner}-learning.sqlite3")
+    # The gate builds its own isolated SQLite files under a temporary root.
+    return LearningStore(
+        owner, root / f"{owner}-learning.sqlite3", allow_unmanaged_path=True
+    )
 
 
 def _memory(root: Path, owner: str = "fayd_al_ruh") -> LongTermMemory:

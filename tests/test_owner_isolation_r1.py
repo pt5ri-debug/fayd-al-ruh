@@ -330,7 +330,7 @@ def test_unmarked_legacy_store_is_not_claimed_by_either_owner(tmp_path: Path) ->
 
     for owner in ("jarvis", "vision"):
         with pytest.raises(LearningStoreError):
-            LearningStore(owner, legacy)
+            LearningStore(owner, legacy, allow_unmanaged_path=True)
 
 
 def test_foreign_backup_cannot_replace_an_unmarked_destination(tmp_path: Path) -> None:
@@ -386,7 +386,7 @@ def test_copy_is_wal_safe_and_verifiable(tmp_path: Path) -> None:
     report = jarvis.copy_to(target)
 
     assert report.ok
-    copied = LearningStore("jarvis", target)
+    copied = LearningStore("jarvis", target, allow_unmanaged_path=True)
     assert [event.target for event in copied.events()[0]] == ["wal fact"]
     ok, message = copied.integrity_check()
     assert ok, message

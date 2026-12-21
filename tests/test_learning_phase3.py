@@ -91,7 +91,9 @@ def _memory(data_root, owner="fayd_al_ruh") -> LongTermMemory:
 
 
 def _store(data_root, owner="fayd_al_ruh") -> LearningStore:
-    return LearningStore(owner, data_root / f"{owner}-learning.sqlite3")
+    return LearningStore(
+        owner, data_root / f"{owner}-learning.sqlite3", allow_unmanaged_path=True
+    )
 
 
 # -- the event contract -----------------------------------------------------

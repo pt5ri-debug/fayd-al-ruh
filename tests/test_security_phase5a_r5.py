@@ -178,7 +178,8 @@ def _build_owner(root: Path, owner: str) -> None:
     )
     learning = LearningStore(
         owner,
-        registry.learning_dir(owner) / "learning.sqlite3",
+        registry.learning_path(owner),
+        storage_registry=registry,
         authority=_auth(owner),
     )
     learning.close()
