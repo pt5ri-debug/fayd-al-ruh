@@ -586,3 +586,100 @@ def test_a_legacy_item_from_another_owner_is_not_captured_into_the_main_store(
             memory=legacy,
             long_term_memory=LongTermMemory("fayd_al_ruh", tmp_path / "memory.sqlite3"),
         )
+
+
+def test_a_superseded_durable_record_does_not_resurface_through_sync(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.memory.store("superseded-durable", "observation", "Old claim.", 0.7)
+    record = _durable(controller).get("superseded-durable")
+    assert record is not None
+    _durable(controller).database.save(
+        replace(
+            record,
+            verification=VERIFICATION_SUPERSEDED,
+            superseded_by="new-claim",
+            archived=False,
+        )
+    )
+    controller.memory.sync()
+    assert controller.memory.size == 0
+    assert controller.memory.get("superseded-durable") is None
+
+
+def test_a_superseded_durable_record_is_not_decayed(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.memory.store("superseded-decay", "observation", "Old claim.", 0.7)
+    record = _durable(controller).get("superseded-decay")
+    assert record is not None
+    old = replace(
+        record,
+        verification=VERIFICATION_SUPERSEDED,
+        superseded_by="new-claim",
+        archived=False,
+        created_at=datetime.now(UTC) - timedelta(hours=100),
+    )
+    _durable(controller).database.save(old)
+    controller.memory.apply_decay(rate=0.1)
+    stored = _durable(controller).get("superseded-decay")
+    assert stored is not None and stored.importance == old.importance
+
+
+def test_updating_a_record_through_the_session_keeps_its_stable_id(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import open_session
+
+    session = open_session("jarvis", data_root=tmp_path, audit=LearningAudit(tmp_path / "audit"))
+    first = session.remember("First value.", kind=MemoryKind.SEMANTIC, record_id="stable-update")
+    second = session.remember("Second value.", kind=MemoryKind.SEMANTIC, record_id="stable-update")
+    assert second.record_id == first.record_id
+    stored = session.get("stable-update")
+    assert stored is not None and stored.content == "Second value."
+
+
+def test_unsupported_rich_content_is_text_after_restart_but_preserved_in_process(
+    tmp_path: Path,
+) -> None:
+    class Opaque:
+        def __str__(self) -> str:
+            return "opaque payload"
+
+    controller = _controller(tmp_path)
+    controller.memory.store("opaque-item", "observation", Opaque(), 0.6)
+    live = controller.memory.get("opaque-item")
+    assert live is not None and not isinstance(live.content, str)
+    assert controller.memory._text_for(live.content) == "opaque payload"
+
+    reopened = _controller(tmp_path)
+    restored = _item(reopened.memory, "opaque-item")
+    assert restored.content == "opaque payload"
+
+
+def test_natasha_private_memory_is_denied_to_the_main_model(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import open_session
+    from core.trusted_identity import issue_trusted_actor
+    from core.trusted_identity_bootstrap import trusted_test_issuer
+
+    authority = issue_trusted_actor(
+        "natasha", source="test-memory-lifecycle", issuer=trusted_test_issuer()
+    )
+    natasha = open_session(
+        "natasha", data_root=tmp_path, audit=LearningAudit(tmp_path / "audit"), authority=authority
+    )
+    natasha.remember("A private memory.", kind=MemoryKind.SEMANTIC)
+    main = open_session("fayd_al_ruh", data_root=tmp_path, audit=LearningAudit(tmp_path / "audit"))
+    with pytest.raises(LearningAccessError):
+        main.recall("private", owner="natasha")
+
+
+def test_a_successful_store_emits_a_mutation_audit_event(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import open_session
+
+    audit = LearningAudit(tmp_path / "audit")
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+    controller = CognitiveController(memory_session=session)
+    controller.memory.store("audited-store", "observation", "Audited write.", 0.5)
+    assert any(
+        event.detail.startswith("remembered") for event in audit.events(limit=100)
+    )

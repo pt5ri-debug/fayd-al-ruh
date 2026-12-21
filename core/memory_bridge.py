@@ -281,11 +281,13 @@ class DurableCognitiveMemory(CognitiveMemory):
             active: dict[str, MemoryRecord] = {
                 record.record_id: record
                 for record in self.durable.all_records(include_archived=False)
+                if record.verification != VERIFICATION_SUPERSEDED
             }
             # Working memory is runtime state and deliberately not in SQLite,
             # but it is still part of the same owner's memory view.
             for record in self.durable.working.items():
-                active[record.record_id] = record
+                if record.verification != VERIFICATION_SUPERSEDED:
+                    active[record.record_id] = record
             for record in active.values():
                 incoming = self._item_from_record(record)
                 existing = self._items.get(record.record_id)

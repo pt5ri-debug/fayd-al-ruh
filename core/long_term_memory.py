@@ -368,6 +368,8 @@ class LongTermMemory:
         for record in tuple(
             self.all_records(kind=MemoryKind.EPISODIC, include_archived=False)
         ):
+            if record.verification == VERIFICATION_SUPERSEDED:
+                continue
             episode = Episode(
                 record.record_id,
                 record.content,
