@@ -145,6 +145,7 @@ The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED,
 - [`R6_A0_35_DA08_APPROVAL_INTEGRATION.md`](R6_A0_35_DA08_APPROVAL_INTEGRATION.md) — owner approval of DA-08 at L1 design / accessibility governance plan only, with all seven constraints.
 - [`R6_A0_36_ACCESSIBILITY_EXECUTION_READINESS_PLAN.md`](R6_A0_36_ACCESSIBILITY_EXECUTION_READINESS_PLAN.md) — planning-only accessibility execution readiness, AT matrices, reviewer qualifications, evidence retention, RACI, and DC-07 entry criteria. No execution or conformance claim.
 - [`R6_A0_37_GAP_CLOSURE_AND_DECISION_PLAN.md`](R6_A0_37_GAP_CLOSURE_AND_DECISION_PLAN.md) — closure plan for the 13 R6-A0.36 gaps, the partial item, and the open decision; owner/approval mapping, AT source selection, reviewer criteria, retention proposal, and React/Tauri presence review. No execution.
+- [`R6_A0_38_OWNER_DECISIONS_AND_READINESS_GOVERNANCE.md`](R6_A0_38_OWNER_DECISIONS_AND_READINESS_GOVERNANCE.md) — six pending owner decisions on retention, reviewer selection, acceptance authority, DC-07 gates, G-04/G-05 preparation, and gap-closure protocol. No approval, execution, or conformance claim.
 
 **R6-A0.7 remains NOT ACCEPTED.** Historical R6-A0.7–R6-A0.16 reports are preserved and were not rewritten.
 

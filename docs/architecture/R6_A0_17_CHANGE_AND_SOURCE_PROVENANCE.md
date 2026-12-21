@@ -287,6 +287,23 @@ Documents updated for this record: owner approval package, owner response templa
 - **No execution:** no tests, AT checks, implementation, tool installs, VM/ISO creation, or accessibility acceptance.
 - **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
 
+## 4N. R6-A0.38 — owner decisions and readiness governance
+
+**Source of change:** documentation-only owner decision and readiness governance package. No approval date invented.
+
+- **Artifact:** `R6_A0_38_OWNER_DECISIONS_AND_READINESS_GOVERNANCE.md`.
+- **Scope:** six independent owner decisions (OD-38-01 through OD-38-06), current readiness state, evidence requirements, responsibility boundaries, DC-07 entry gate, platform-specific preparation, outstanding questions, and a blank owner response template.
+- **Decision status:** all six decisions are `PENDING OWNER DECISION`; no option is recorded as approved and no approval field is pre-filled.
+- **Retention:** the R6-A0.37 periods remain `PROPOSED — NOT APPROVED`; no legal compliance claim is made.
+- **Reviewer rubrics:** remain proposals; no individual is nominated or identified.
+- **Acceptance authority:** no person is named or implied to be appointed.
+- **G-15:** treated as a mandatory pre-DC-07 appointment condition in this package, consistent with the DC-07 entry gate; this is a governance clarification, not a gap closure.
+- **React/Tauri:** `PRESENCE — NOT PROVEN`; the profile remains planning-only.
+- **Status:** `OWNER DECISION PACKAGE PREPARED — OWNER APPROVAL PENDING — DC-07 NOT READY — EXECUTION NOT AUTHORIZED`.
+- **No change to approved scope:** DA-08 remains `APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY`; P-15 remains `APPROVED — L1 DESIGN / POLICY ONLY`; P-13 remains historical; B-18 remains `OPEN`.
+- **No execution:** no tests, AT checks, implementation, tool installs, VM/ISO creation, or accessibility acceptance.
+- **No Git operation:** no commit, merge, push, pull, reset, rebase, checkout, or branch operation was performed.
+
 ## 5. Repository integration
 
 Destination: `docs/architecture/` (existing architecture/governance convention).
@@ -329,4 +346,4 @@ Historical reports are preserved. `R6_A0_33_DA08_FINAL_READINESS_REPORT.md` and 
 
 ## 6. Status
 
-**DOCUMENTATION-ONLY; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; R6-A0.36 READINESS PLAN PREPARED; R6-A0.37 GAP-CLOSURE PLAN PREPARED — DC-07 NOT READY; REACT/TAURI PRESENCE NOT PROVEN; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION; NO ACCESSIBILITY EXECUTION.**
+**DOCUMENTATION-ONLY; DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY; P-15 APPROVED — L1 DESIGN / POLICY ONLY; DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; R6-A0.36 READINESS PLAN PREPARED; R6-A0.37 GAP-CLOSURE PLAN PREPARED; R6-A0.38 OWNER DECISION PACKAGE PREPARED — OWNER APPROVAL PENDING; DC-07 NOT READY; REACT/TAURI PRESENCE NOT PROVEN; DC-07 NOT STARTED; B-18 OPEN; NO IMPLEMENTATION; NO ACCESSIBILITY EXECUTION.**
