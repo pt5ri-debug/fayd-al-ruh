@@ -169,6 +169,7 @@ class CharacterMouth:
         # speak, while every memory write refuses.
         self._authority = authority
         self._private_denied = False
+        self.learning: CharacterLearning | None
         try:
             self.learning = CharacterLearning(
                 key,
