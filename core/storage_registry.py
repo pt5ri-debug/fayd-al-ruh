@@ -253,9 +253,16 @@ class StorageRegistry:
             return self.root(CATEGORY_CHARACTERS) / resolved
         if category == CATEGORY_CHARACTER_KNOWLEDGE:
             return self.root(CATEGORY_CHARACTERS) / resolved / "knowledge_base"
-        from core.learning_isolation import store_dir_for
+        if category == CATEGORY_LEARNING:
+            # The registry owns this layout; ``learning_isolation.store_dir_for``
+            # delegates here so the legacy interface and the registry cannot drift.
+            from core.learning_isolation import MAIN_MODEL_OWNER
 
-        return store_dir_for(resolved, self.data_root)
+            base = self.root(CATEGORY_LEARNING) / MAIN_MODEL_OWNER
+            if resolved == MAIN_MODEL_OWNER:
+                return base / "main"
+            return base / "characters" / resolved
+        raise StoragePathError(f"The {category} category has no owner layout.")
 
     def memory_dir(self, owner: str) -> Path:
         return self.owner_root(CATEGORY_MEMORY, owner)

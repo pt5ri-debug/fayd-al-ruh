@@ -41,7 +41,6 @@ from pathlib import Path
 from typing import Any
 
 from core.best_effort import best_effort
-from core.paths import character_learning_dir, data_dir
 from core.trusted_identity import TrustedActor, require_private_authority
 
 # --------------------------------------------------------------- characters
@@ -445,12 +444,12 @@ class CharacterLearning:
 
     Where the record lives:
 
-    * ``root=None`` -- the shared, git-ignored
-      :func:`core.paths.character_learning_dir`, which is where a real run writes
-      and what the corpus bridge reads;
-    * ``root=<path>`` -- ``<path>/characters/learning``, so the GUI keeps a
-      character's learning beside its own ``data_root`` (and a test never writes
-      into the source checkout);
+    * ``root=None`` -- the shared, git-ignored character-learning root resolved
+      by :class:`core.storage_registry.StorageRegistry`, which is where a real run
+      writes and what the corpus bridge reads;
+    * ``root=<path>`` -- the registry's character-learning root beneath that data
+      root, so the GUI keeps a character's learning beside its own ``data_root``
+      (and a test never writes into the source checkout);
     * ``in_memory=True`` -- no file at all, so a caller that only wants the
       personality wiring (a direct :class:`~ai.chat.ModelSwitcher` test) never
       touches disk.
@@ -515,25 +514,27 @@ class CharacterLearning:
         # it is still read once, so an upgrade loses nothing.
         self._legacy_key = self.mouth if self.mouth != self.owner else ""
         self._in_memory = in_memory
+        store_root: Path | None = None
         if in_memory:
             self._root: Path | None = None
-        elif root is not None:
-            self._root = Path(root) / "characters" / "learning"
-            if storage_registry is not None:
-                self._root = storage_registry.validate_path(
-                    self._root, root=storage_registry.data_root, allow_root=True
-                )
-        elif storage_registry is not None:
-            self._root = storage_registry.character_learning_root()
         else:
-            self._root = character_learning_dir()
+            from core.storage_registry import StorageRegistry
+
+            registry = storage_registry or StorageRegistry(data_root=root)
+            if root is not None and storage_registry is not None:
+                self._root = registry.validate_path(
+                    Path(root) / "characters" / "learning",
+                    root=registry.data_root,
+                    allow_root=True,
+                )
+            else:
+                self._root = registry.character_learning_root()
+            store_root = registry.data_root
         if self._root is not None:
             if self._root.is_symlink():
                 raise OSError(f"Refusing a symlinked character learning folder: {self._root}")
-            if storage_registry is not None:
-                store_root = storage_registry.data_root
-            else:
-                store_root = Path(root) if root is not None else data_dir()
+            if store_root is None:
+                raise OSError("The character learning data root could not be resolved.")
             if store_root.is_symlink():
                 raise OSError(f"Refusing a symlinked character learning data root: {store_root}")
             try:

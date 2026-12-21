@@ -37,7 +37,6 @@ from core.learning_isolation import (
     LearningAccessError,
     assert_owner,
     owner_for,
-    store_dir_for,
 )
 from core.storage_registry import StoragePathError, StorageRegistry, _reject_symlink_path
 from core.trusted_identity import TrustedActor, require_private_authority
@@ -408,11 +407,7 @@ class UnifiedBackupService:
                 )
             )
         character_learning = (
-            self.root
-            / "characters"
-            / "learning"
-            / "character_learning"
-            / f"{owner}.json"
+            self._storage.character_learning_root() / "character_learning" / f"{owner}.json"
         )
         if character_learning.is_file():
             sources.append(
@@ -428,7 +423,7 @@ class UnifiedBackupService:
                     ROLE_AUTHORITATIVE,
                 )
             )
-        records_dir = store_dir_for(owner, self.root)
+        records_dir = self._storage.learning_dir(owner)
         for name, role in (("records.jsonl", ROLE_AUTHORITATIVE), ("stats.json", ROLE_OPTIONAL)):
             path = records_dir / name
             if path.is_file():

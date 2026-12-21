@@ -111,9 +111,12 @@ The matrix is unchanged from `core/learning_isolation.decide`:
 - `StorageRegistry.validate_windows_path(path, root)` — platform-independent
   Windows drive/UNC validation.
 
-`store_dir` and `store_dir_for` in `core/learning_isolation.py` remain the
-approved owner-layout interfaces; the registry delegates to `store_dir_for` for
-the learning category rather than duplicating that layout.
+`store_dir` and `store_dir_for` in `core/learning_isolation.py` remain approved
+compatibility interfaces, but they now **delegate to the registry**:
+`StorageRegistry.owner_root(CATEGORY_LEARNING, owner)` owns the
+`data/learning/fayd_al_ruh/...` layout, and the legacy functions return
+`StorageRegistry.learning_dir(owner)`. There is one resolver, so the registry and
+the legacy interface cannot drift.
 
 ### 5.2 Initialization
 
