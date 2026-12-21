@@ -193,9 +193,11 @@ def test_a_failed_durable_write_is_not_reported_as_a_successful_store(tmp_path: 
 
 
 def test_owner_isolation_holds_across_both_interfaces(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
     from core.memory_api import open_session
 
-    jarvis = open_session("jarvis", data_root=tmp_path)
+    audit = LearningAudit(tmp_path / "audit")
+    jarvis = open_session("jarvis", data_root=tmp_path, audit=audit)
     controller = CognitiveController(memory_session=jarvis)
     controller.memory.store(
         "jarvis-observation",
@@ -204,6 +206,8 @@ def test_owner_isolation_holds_across_both_interfaces(tmp_path: Path) -> None:
         0.8,
     )
     assert jarvis.recall("pressure transient").count == 1
+    # A legacy store is now a governed session mutation, not a silent write.
+    assert "memory_mutation" in {event.kind for event in audit.events(limit=100)}
 
     ultron = open_session("ultron", data_root=tmp_path)
     with pytest.raises(LearningAccessError):
