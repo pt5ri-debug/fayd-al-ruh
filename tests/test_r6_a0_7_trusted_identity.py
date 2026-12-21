@@ -11,7 +11,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from core.learning_isolation import LearningAccessError
 from core.memory_api import open_session
 from core.trusted_identity import (

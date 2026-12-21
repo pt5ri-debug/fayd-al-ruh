@@ -102,11 +102,7 @@ class TrustedAuthority:
         issued_at: float,
         expires_at: float | None,
     ) -> str:
-        payload = (
-            f"{self._id}\x00{actor}\x00{nonce}\x00{issued_at:.6f}\x00{expires_at!r}".encode(
-                "utf-8"
-            )
-        )
+        payload = f"{self._id}\x00{actor}\x00{nonce}\x00{issued_at:.6f}\x00{expires_at!r}".encode()
         return hmac.new(self._secret, payload, "sha256").hexdigest()
 
     def verify(self, trusted: TrustedActor | None) -> bool:

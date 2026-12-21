@@ -170,13 +170,16 @@ def test_seeding_records_is_idempotent(data_root) -> None:
 def test_seeding_records_stays_in_the_character_own_store(data_root) -> None:
     from core.character_learning_store import character_store, main_model_store
 
-    seeding.seed_records("natasha", limit=20, root=data_root)
+    authority = issue_trusted_actor(
+        "natasha", source="test-character-seeding", issuer=trusted_test_issuer()
+    )
+    seeding.seed_records("natasha", limit=20, root=data_root, authority=authority)
     assert (
         character_store(
             "natasha",
             root=data_root,
             reader="natasha",
-            authority=issue_trusted_actor("natasha", source="test-character-seeding", issuer=trusted_test_issuer()),
+            authority=authority,
         )
         .stats()
         .total

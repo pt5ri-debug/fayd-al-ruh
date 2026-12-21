@@ -7,10 +7,9 @@ import os
 from pathlib import Path
 
 import pytest
-
+from core.character_knowledge import CharacterKnowledge, character_knowledge_dir
 from core.character_learning import CharacterLearning
 from core.character_learning_store import CharacterLearningStore
-from core.character_knowledge import CharacterKnowledge, character_knowledge_dir
 from core.learning_audit import (
     EVENT_DENIED,
     EVENT_MEMORY_MUTATION,

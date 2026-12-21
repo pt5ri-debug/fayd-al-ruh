@@ -328,6 +328,24 @@ class CharacterEvaluator:
         self._model_available = model_available
         self._catalog = catalog
 
+    def _authority_for(self, key: str) -> Any:
+        """The evaluation's own capability for a private owner, or ``None``.
+
+        The evaluation is an approved composition service, so it may measure a
+        private character's memory without exposing it to the main model. An
+        ordinary character needs no capability.
+        """
+        if not is_private(key):
+            return None
+        try:
+            from core.trusted_identity_bootstrap import bootstrap_trusted_service
+
+            return bootstrap_trusted_service("evaluation").issue(
+                key, source="character-evaluation"
+            )
+        except Exception:
+            return None
+
     # -- the language-model catalog ----------------------------------------
 
     def _model_facts(self, key: str) -> tuple[bool, bool, str, str]:
@@ -496,7 +514,7 @@ class CharacterEvaluator:
                 key,
                 root=self._data_root,
                 reader=key,
-                authority=None,
+                authority=self._authority_for(key),
             )
             learning.facts()
             signals.append(1.0)
@@ -512,7 +530,7 @@ class CharacterEvaluator:
                     key,
                     root=self._data_root,
                     reader=key,
-                    authority=None,
+                    authority=self._authority_for(key),
                 )
             )
             store.stats()
@@ -656,7 +674,7 @@ class CharacterEvaluator:
                 key,
                 root=self._data_root,
                 reader=key,
-                authority=None,
+                authority=self._authority_for(key),
             )
         except Exception:
             return 0, 0
@@ -671,7 +689,7 @@ class CharacterEvaluator:
                     key,
                     root=self._data_root,
                     reader=key,
-                    authority=None,
+                    authority=self._authority_for(key),
                 )
             )
             return store.stats().total

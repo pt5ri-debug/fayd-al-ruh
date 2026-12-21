@@ -35,8 +35,6 @@ from core.character_learning import (
     CharacterLearning,
     persona_for,
 )
-from core.trusted_identity import issue_trusted_actor
-from core.trusted_identity_bootstrap import trusted_test_issuer
 from core.character_seeding import (
     CHARACTER_SEED_DOMAIN,
     DOMAIN_GENERAL,
@@ -45,6 +43,8 @@ from core.character_seeding import (
     seed_character,
     seed_conversations,
 )
+from core.trusted_identity import issue_trusted_actor
+from core.trusted_identity_bootstrap import trusted_test_issuer
 
 #: The owner keys, in the project's order, that a whole-seed judgement walks.
 _ALL_OWNERS: tuple[str, ...] = (*CHARACTER_KEYS, PROJECT_MODEL_KEY)

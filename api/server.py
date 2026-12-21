@@ -33,8 +33,8 @@ from core.learning_isolation import (
 from core.memory_api import MemorySession, open_session
 from core.memory_contracts import CONTRACT_VERSION, ContractError, record_payload
 from core.memory_record import SOURCES, VERIFICATIONS, MemoryKind, MemoryRecord
-from core.trusted_identity_bootstrap import bootstrap_trusted_service
 from core.offline import NetworkDisabled, is_loopback_host
+from core.trusted_identity_bootstrap import bootstrap_trusted_service
 
 from api.authentication import TokenStore, parse_bearer_header
 from api.config import ApiConfig

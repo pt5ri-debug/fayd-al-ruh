@@ -33,6 +33,14 @@ For every belief in the system:
 - Is there evidence against it? — `core/contradiction_detector.py`, `core/belief_conflict.py`
 - Is the knowledge provisional or stable? — `core/belief.py` (`BeliefStatus`)
 
+## Desktop UI foundation
+
+A new desktop interface foundation lives in `ui/`: React 19, TypeScript strict,
+Tauri 2, Tailwind CSS, and Radix-based shadcn-style components. It is additive:
+Tkinter remains the default interface, and the UI deliberately does not call the
+Python API yet. See `ui/README.md` for development and build commands, and
+`docs/ui/UI_FOUNDATION_R6_A0_39.md` for the integration and security boundary.
+
 ## Domain identity: a petroleum-engineering mind
 
 The project defines itself in `core/self_model.py`, and the initial domain

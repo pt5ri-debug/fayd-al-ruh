@@ -44,8 +44,9 @@ from typing import Any
 from core.character_identity import CharacterIdentity, all_identities
 from core.character_knowledge import CharacterKnowledge, character_knowledge_dir
 from core.human_approval import HumanApprovalGate
-from core.learning_isolation import LearningAccessError, owner_for
 from core.knowledge_index import build_index
+from core.learning_isolation import LearningAccessError, owner_for
+from core.trusted_identity import TrustedActor
 from core.web_source import SearchOutcome, WebResult, WebSearchService
 from ingest.discovery import crawl_forum, fetch_board, fetch_links
 
