@@ -22,7 +22,8 @@ The left sidebar is a stack of collapsible sections, one per area of the task:
 * **Gradual Training** -- the staged trainer: run one stage, advance gradually,
   see how far training has come, read the version log, and roll back. Training is
   a governed action, so the run button asks for confirmation first.
-* **Character Evaluation** -- the eight characters scored on four dimensions
+* **Character Evaluation** -- the eight characters, with private owners listed
+  but not evaluated; evaluated characters are scored on four dimensions
   (training structure, memory, traits, development headroom), with each
   character's strengths, shortcomings, and next steps.
 * **Cognitive Indicators** -- the ten indicators, measured.
@@ -62,7 +63,7 @@ from gui.window_controls import apply_window_geometry, window_fit
 TITLE = "Autonomous Cognitive System"
 SUBTITLE = (
     "The proactive mind, cognitive learning, and gradual training — over the "
-    "project's own knowledge graph, with the eight characters evaluated."
+    "project's own knowledge graph, with private owners listed but not evaluated."
 )
 HONESTY_LINE = (
     "Nothing here widens the model's authority: a generated idea is never a fact, "
@@ -1227,6 +1228,13 @@ class CognitionDialog(ThemedDialog):
             report: EvaluationReport = result
             self._add_message("note", report.describe())
             for character in report.characters:
+                if not character.evaluated:
+                    self._add_message(
+                        "assistant",
+                        f"{character.name} — not evaluated\n"
+                        f"{character.not_evaluated_reason}",
+                    )
+                    continue
                 lines = [f"{d.title}: {d.percent}%" for d in character.dimensions]
                 lines.append("")
                 lines.append("Strengths:")

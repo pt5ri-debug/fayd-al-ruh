@@ -19,7 +19,8 @@ Commands::
     python -m cli cognition rollback               return to the last stable version
     python -m cli cognition progression            how far gradual training has come
     python -m cli cognition evaluate [--compare]   the ten cognitive indicators
-    python -m cli cognition characters [--key K]   evaluate the eight characters
+    python -m cli cognition characters [--key K]
+        evaluate the characters (private owners listed, not evaluated)
     python -m cli cognition teach "<question>"     one student-first exchange
     python -m cli cognition mode [light|balanced|intensive]  the resource mode
     python -m cli cognition tick                   one background tick
@@ -167,7 +168,9 @@ def _parser() -> argparse.ArgumentParser:
     teach.add_argument("question")
 
     characters = sub.add_parser(
-        "characters", help="evaluate the eight characters", parents=[common]
+        "characters",
+        help="evaluate the characters (private owners listed, not evaluated)",
+        parents=[common],
     )
     characters.add_argument("--key", default=None, help="evaluate only this character")
 
@@ -689,7 +692,7 @@ def _cmd_tick(args: argparse.Namespace) -> int:
 
 
 def _cmd_characters(args: argparse.Namespace) -> int:
-    """Evaluate the eight characters from their real configuration and stores."""
+    """Evaluate the characters; private owners are listed but not evaluated."""
     from gui.character_evaluation import CharacterEvaluator
 
     evaluator = CharacterEvaluator()
