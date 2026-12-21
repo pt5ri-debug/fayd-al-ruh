@@ -266,6 +266,14 @@ class CognitiveMemory:
     def size(self) -> int:
         return len(self._items)
 
+    def sync(self) -> None:
+        """Refresh from a durable backing store, when one is attached.
+
+        A plain in-memory :class:`CognitiveMemory` has no backing store, so this
+        is deliberately a no-op. :class:`core.memory_bridge.DurableCognitiveMemory`
+        overrides it to refresh the legacy cache from the durable memory.
+        """
+
     def clear(self) -> None:
         self._items.clear()
         self.semantic_index = SemanticMemoryIndex()

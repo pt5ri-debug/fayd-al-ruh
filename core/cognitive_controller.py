@@ -72,6 +72,7 @@ from core.llm_reasoner import LLMReasoner, ModelAnalysis
 from core.long_term_memory import LongTermMemory
 from core.meaning_model import MeaningModel
 from core.memory import CognitiveMemory, MemoryRecall
+from core.memory_bridge import DurableCognitiveMemory
 from core.memory_record import MemoryKind, MemoryRecord
 from core.memory_retrieval import MemoryRetriever
 from core.metacognition import Metacognition, MetacognitiveReport
@@ -167,6 +168,25 @@ class CognitiveController:
             else StateHistory()
         )
 
+        # Phase 3-M: when durable memory is attached, the legacy memory the
+        # cognitive loop uses must be the *same* memory, not a parallel store.
+        # The bridge refreshes from the durable store on reads and writes through
+        # it first, so a durable write is visible here and a legacy write is
+        # persistent. A controller with neither stays a plain in-memory store.
+        self.memory_session = memory_session
+        self.long_term_memory = long_term_memory
+        if self.memory_session is not None and self.long_term_memory is None:
+            self.long_term_memory = self.memory_session.memory
+        if self.long_term_memory is not None and not isinstance(
+            self.memory, DurableCognitiveMemory
+        ):
+            self.memory = DurableCognitiveMemory(
+                self.long_term_memory,
+                local=self.memory if memory is not None else None,
+                session=self.memory_session,
+            )
+            self.memory.persist_local_items()
+
         self.loop = CognitiveLoop(
             graph=self.graph,
             memory=self.memory,
@@ -254,14 +274,6 @@ class CognitiveController:
         # one SQLite store, read through the one retrieval interface. The memory
         # is *linked* to the Phase-1 core, never a competing graph: a semantic
         # memory references the core's entities/relations/evidence.
-        self.long_term_memory = long_term_memory
-        # Phase 3-M: when a unified memory session is attached, `remember` and
-        # `recall` go through it (authorization + audit), while the controller's
-        # own graph and the rest of its reasoning are unchanged. A controller
-        # built without a session keeps the Phase-2 behaviour exactly.
-        self.memory_session = memory_session
-        if self.memory_session is not None and self.long_term_memory is None:
-            self.long_term_memory = self.memory_session.memory
         self.memory_retriever = (
             MemoryRetriever(self.long_term_memory, graph=self.graph)
             if self.long_term_memory is not None
@@ -573,6 +585,7 @@ class CognitiveController:
         concept is reachable even without a shared word. The returned recalls
         carry the relational score in ``semantic_similarity``.
         """
+        self.memory.sync()
         allowed = set(item_types)
         items = {
             item.item_id: self.memory._text_for(item.content)
@@ -728,6 +741,7 @@ class CognitiveController:
 
     def create_snapshot(self, name: str, persistence: Persistence) -> Snapshot:
         """Persist a verifiable graph-and-memory snapshot through a chosen adapter."""
+        self.memory.sync()
         return KnowledgeStore(persistence).snapshot(
             name,
             self.graph,
@@ -745,6 +759,13 @@ class CognitiveController:
             return False
         self.graph = restored.graph
         self.memory = restored.memory
+        if self.long_term_memory is not None:
+            self.memory = DurableCognitiveMemory(
+                self.long_term_memory,
+                local=self.memory,
+                session=self.memory_session,
+            )
+            self.memory.persist_local_items()
         self.state = restored.state
         self.contexts = restored.contexts
         self.causal_graph = restored.causal_graph
@@ -1252,6 +1273,8 @@ class CognitiveController:
                 tags=tags,
                 metadata=metadata,
             )
+        if isinstance(self.memory, DurableCognitiveMemory):
+            self.memory.adopt(record)
         self._publish_memory(
             EVENT_MEMORY_STORED,
             {"record_id": record.record_id, "kind": record.kind.value, "source": record.source},
@@ -1290,6 +1313,7 @@ class CognitiveController:
 
             return PromotionReport()
         report = self.long_term_memory.promote_working(minimum_importance=minimum_importance)
+        self.memory.sync()
         if report.changed:
             self._publish_memory(
                 EVENT_MEMORY_CONSOLIDATED,
