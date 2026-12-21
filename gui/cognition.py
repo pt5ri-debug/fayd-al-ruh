@@ -602,7 +602,7 @@ class CognitiveService:
     # -- characters ---------------------------------------------------------
 
     def evaluate_characters(self) -> EvaluationReport:
-        """Evaluate the eight characters from their real configuration and stores."""
+        """Evaluate the eight characters; private owners are listed, not evaluated."""
         if self._character_evaluator is None:
             self._character_evaluator = CharacterEvaluator(data_root=self._data_root)
         return self._character_evaluator.evaluate()

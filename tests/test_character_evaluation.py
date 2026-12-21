@@ -11,6 +11,9 @@ the score -- never a fixed table of praise.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from core.character_config import CharacterConfig, default_config_for, owner_names
 from core.character_learning import CHARACTER_KEYS, MAX_EXCHANGES, MAX_FACTS, CharacterLearning
@@ -73,15 +76,21 @@ def test_report_covers_every_owner_in_the_project_order() -> None:
     assert len(CHARACTER_KEYS) == 7
 
 
-def test_every_character_carries_the_four_dimensions() -> None:
+def test_every_evaluated_character_carries_the_four_dimensions() -> None:
     report = evaluate_characters(registry=StubRegistry(), catalog=StubCatalog())
     for character in report.characters:
+        if not character.evaluated:
+            assert character.dimensions == ()
+            continue
         assert tuple(d.key for d in character.dimensions) == DIMENSIONS
 
 
 def test_overall_is_the_mean_of_the_dimensions() -> None:
     report = evaluate_characters(registry=StubRegistry(), catalog=StubCatalog())
     for character in report.characters:
+        if not character.evaluated:
+            assert character.overall == 0.0
+            continue
         expected = sum(d.score for d in character.dimensions) / len(character.dimensions)
         assert character.overall == round(expected, 6)
 
@@ -91,6 +100,8 @@ def test_an_empty_store_still_scores_on_memory_capability(tmp_path: Path) -> Non
     # isolated, bounded), so capability is scored even with nothing learned yet.
     report = _evaluator(tmp_path).evaluate()
     for character in report.characters:
+        if not character.evaluated:
+            continue
         score = character.dimension("memory").score
         assert 0.4 <= score < 0.75
         assert any("memory layer is ready" in s for s in character.shortcomings)
@@ -172,13 +183,17 @@ def test_customisation_raises_the_traits_score() -> None:
     assert any("customised by the user: yes" in f for f in c.dimension("traits").facts)
 
 
-def test_natasha_is_marked_private_and_cloud_is_not() -> None:
+def test_natasha_is_private_and_not_evaluated_while_cloud_is_not_private() -> None:
     report = evaluate_characters(registry=StubRegistry(), catalog=StubCatalog())
     natasha = next(c for c in report.characters if c.key == "natasha")
     cloud = next(c for c in report.characters if c.key == "cloud")
     assert natasha.private is True
-    assert cloud.private is False
+    assert natasha.evaluated is False
+    assert natasha.dimensions == ()
+    assert "private" in natasha.not_evaluated_reason.lower()
     assert any("private" in s for s in natasha.shortcomings)
+    assert cloud.private is False
+    assert cloud.evaluated is True
 
 
 def test_project_model_is_included_and_not_private() -> None:
@@ -201,8 +216,6 @@ def test_depth_is_honest_about_an_unknown_key() -> None:
 
 
 def test_evaluate_key_refuses_an_unknown_key() -> None:
-    import pytest
-
     evaluator = CharacterEvaluator(data_root=None, registry=StubRegistry(), catalog=StubCatalog())  # type: ignore[arg-type]
     with pytest.raises(KeyError):
         evaluator.evaluate_key("nobody")
@@ -213,6 +226,99 @@ def test_evaluate_key_resolves_a_mouth_alias() -> None:
     by_owner = evaluator.evaluate_key("jarvis")
     by_mouth = evaluator.evaluate_key("sources")
     assert by_owner.key == by_mouth.key == "jarvis"
+
+
+def test_evaluate_key_refuses_a_private_owner_without_store_access() -> None:
+    evaluator = CharacterEvaluator(data_root=None, registry=StubRegistry(), catalog=StubCatalog())  # type: ignore[arg-type]
+    natasha = evaluator.evaluate_key("natasha")
+    assert natasha.key == "natasha"
+    assert natasha.private is True
+    assert natasha.evaluated is False
+    assert natasha.dimensions == ()
+    assert "private" in natasha.not_evaluated_reason.lower()
+
+
+def test_private_owner_is_not_evaluated_by_the_full_report() -> None:
+    report = evaluate_characters(registry=StubRegistry(), catalog=StubCatalog())
+    natasha = next(c for c in report.characters if c.key == "natasha")
+    assert natasha.evaluated is False
+    assert natasha.dimensions == ()
+    assert "private" in natasha.not_evaluated_reason.lower()
+    assert "not evaluated" in natasha.describe()
+    assert "not evaluated" in report.describe()
+    assert report.to_primitive()["not_evaluated"] == ["natasha"]
+    evaluated = [c for c in report.characters if c.evaluated]
+    assert report.overall == round(sum(c.overall for c in evaluated) / len(evaluated), 6)
+
+
+def test_evaluation_never_calls_bootstrap_trusted_service(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import core.trusted_identity_bootstrap as bootstrap
+
+    calls: list[tuple[object, ...]] = []
+
+    def forbidden(*args: object, **kwargs: object) -> object:
+        calls.append((args, kwargs))
+        raise AssertionError("ordinary evaluation must not mint trusted authority")
+
+    monkeypatch.setattr(bootstrap, "bootstrap_trusted_service", forbidden)
+    report = evaluate_characters(
+        data_root=tmp_path, registry=StubRegistry(), catalog=StubCatalog()
+    )
+    evaluator = CharacterEvaluator(  # type: ignore[arg-type]
+        data_root=tmp_path, registry=StubRegistry(), catalog=StubCatalog()
+    )
+    evaluator.evaluate_key("natasha")
+    assert len(report.characters) == 8
+    assert calls == []
+
+
+def test_private_owner_evaluation_does_not_touch_private_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gui.character_evaluation as evaluation
+    from core.character_learning import CharacterLearning as RealCharacterLearning
+    from core.character_learning_store import (
+        character_store as real_character_store,
+        main_model_store as real_main_model_store,
+    )
+
+    calls: list[tuple[str, str]] = []
+
+    def spy_learning(key: str, **kwargs: Any) -> RealCharacterLearning:
+        calls.append(("learning", key))
+        return RealCharacterLearning(key, **kwargs)  # type: ignore[arg-type]
+
+    def spy_character_store(key: str, **kwargs: Any) -> object:
+        calls.append(("character_store", key))
+        return real_character_store(key, **kwargs)  # type: ignore[arg-type]
+
+    def spy_main_model_store(**kwargs: Any) -> object:
+        calls.append(("main_model_store", MAIN_MODEL_OWNER))
+        return real_main_model_store(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(evaluation, "CharacterLearning", spy_learning)
+    monkeypatch.setattr(evaluation, "character_store", spy_character_store)
+    monkeypatch.setattr(evaluation, "main_model_store", spy_main_model_store)
+
+    evaluator = evaluation.CharacterEvaluator(  # type: ignore[arg-type]
+        data_root=tmp_path, registry=StubRegistry()
+    )
+    evaluator.evaluate()
+    evaluator.evaluate_key("natasha")
+
+    touched = {key for _, key in calls}
+    assert "natasha" not in touched
+    assert "jarvis" in touched
+    assert "ultron" in touched
+
+
+def test_character_evaluation_source_does_not_import_the_bootstrap() -> None:
+    source = Path(__file__).resolve().parents[1] / "gui" / "character_evaluation.py"
+    text = source.read_text(encoding="utf-8")
+    assert "bootstrap_trusted_service" not in text
+    assert "trusted_identity_bootstrap" not in text
 
 
 def test_commentary_names_the_same_facts_as_the_score() -> None:
@@ -229,6 +335,8 @@ def test_report_summary_names_strongest_and_weakest() -> None:
     assert "weakest:" in text
     assert report.strongest() is not None
     assert report.weakest() is not None
+    assert report.strongest().key != "natasha"  # type: ignore[union-attr]
+    assert report.weakest().key != "natasha"  # type: ignore[union-attr]
 
 
 def test_dimension_averages_cover_every_dimension() -> None:
@@ -243,12 +351,19 @@ def test_primitive_round_trips_every_field() -> None:
     report = evaluate_characters(registry=StubRegistry(), catalog=StubCatalog())
     data = report.to_primitive()
     assert len(data["characters"]) == 8
+    assert data["evaluated_count"] == 7
+    assert data["not_evaluated"] == ["natasha"]
     first = data["characters"][0]
     assert set(first) >= {
-        "key", "name", "role", "private", "overall",
-        "dimensions", "strengths", "shortcomings", "next_steps",
+        "key", "name", "role", "private", "evaluated",
+        "not_evaluated_reason", "overall", "dimensions", "strengths",
+        "shortcomings", "next_steps",
     }
     assert len(first["dimensions"]) == 4
+    natasha = next(c for c in data["characters"] if c["key"] == "natasha")
+    assert natasha["evaluated"] is False
+    assert natasha["dimensions"] == []
+    assert natasha["not_evaluated_reason"]
 
 
 def test_dimension_score_reports_a_percent() -> None:

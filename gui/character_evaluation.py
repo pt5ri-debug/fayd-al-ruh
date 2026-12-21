@@ -1,10 +1,16 @@
-"""A comprehensive, data-driven evaluation of the project's eight characters.
+"""A comprehensive, data-driven evaluation of the project's characters.
+
+Private owners (currently Natasha) are listed in the report but are **not
+evaluated** by this ordinary GUI path. The evaluator never mints a trusted
+capability and never opens a private-owner store; an independently established
+trusted composition boundary would be required to evaluate private data, and
+this module deliberately has none.
 
 This module is the engine behind the cognition window's **Characters** tab and
 the headless ``python -m cli cognition characters`` command. It is deliberately
 Tk-free and dependency-light, so the whole evaluation is exercised headless.
 
-What it measures, for each of the seven characters and the project's own model,
+What it measures, for each non-private character and the project's own model,
 is *observable* rather than asserted: the four dimensions are computed from the
 character's real configuration, its real learning store, and the real model
 catalog -- never from a hard-coded table of praise. Each dimension carries the
@@ -210,11 +216,13 @@ class CharacterEvaluation:
     strengths: tuple[str, ...] = ()
     shortcomings: tuple[str, ...] = ()
     next_steps: tuple[str, ...] = ()
+    evaluated: bool = True
+    not_evaluated_reason: str = ""
 
     @property
     def overall(self) -> float:
-        """The mean of the four dimension scores (0.0 when there are none)."""
-        if not self.dimensions:
+        """The mean of the four dimension scores (0.0 when not evaluated)."""
+        if not self.evaluated or not self.dimensions:
             return 0.0
         return round(sum(d.score for d in self.dimensions) / len(self.dimensions), 6)
 
@@ -225,6 +233,11 @@ class CharacterEvaluation:
         raise KeyError(key)
 
     def describe(self) -> str:
+        if not self.evaluated:
+            return (
+                f"{self.name} ({self.key}) — not evaluated: "
+                f"{self.not_evaluated_reason}"
+            )
         flag = ", private records" if self.private else ""
         lines = [f"{self.name} ({self.key}){flag} — overall {round(self.overall * 100)}%"]
         lines.extend(f"  {d.describe()}" for d in self.dimensions)
@@ -236,6 +249,8 @@ class CharacterEvaluation:
             "name": self.name,
             "role": self.role,
             "private": self.private,
+            "evaluated": self.evaluated,
+            "not_evaluated_reason": self.not_evaluated_reason,
             "overall": self.overall,
             "dimensions": [
                 {"key": d.key, "title": d.title, "score": d.score, "percent": d.percent,
@@ -257,15 +272,24 @@ class EvaluationReport:
 
     @property
     def overall(self) -> float:
-        if not self.characters:
+        evaluated = tuple(c for c in self.characters if c.evaluated)
+        if not evaluated:
             return 0.0
-        return round(sum(c.overall for c in self.characters) / len(self.characters), 6)
+        return round(sum(c.overall for c in evaluated) / len(evaluated), 6)
 
     def strongest(self) -> CharacterEvaluation | None:
-        return max(self.characters, key=lambda c: c.overall, default=None)
+        return max(
+            (c for c in self.characters if c.evaluated),
+            key=lambda c: c.overall,
+            default=None,
+        )
 
     def weakest(self) -> CharacterEvaluation | None:
-        return min(self.characters, key=lambda c: c.overall, default=None)
+        return min(
+            (c for c in self.characters if c.evaluated),
+            key=lambda c: c.overall,
+            default=None,
+        )
 
     def dimension_averages(self) -> dict[str, float]:
         """The mean of each dimension across every character."""
@@ -279,9 +303,12 @@ class EvaluationReport:
         }
 
     def describe(self) -> str:
+        evaluated = tuple(c for c in self.characters if c.evaluated)
+        skipped = tuple(c for c in self.characters if not c.evaluated)
         lines = [
             "Character evaluation",
-            f"  {len(self.characters)} characters, overall {round(self.overall * 100)}%",
+            f"  {len(self.characters)} characters, {len(evaluated)} evaluated, "
+            f"overall {round(self.overall * 100)}%",
         ]
         averages = self.dimension_averages()
         for key in DIMENSIONS:
@@ -292,11 +319,15 @@ class EvaluationReport:
             lines.append(f"  strongest: {strongest.name} ({round(strongest.overall * 100)}%)")
         if weakest is not None and weakest is not strongest:
             lines.append(f"  weakest:   {weakest.name} ({round(weakest.overall * 100)}%)")
+        if skipped:
+            lines.append("  not evaluated: " + ", ".join(c.name for c in skipped))
         return "\n".join(lines)
 
     def to_primitive(self) -> dict[str, Any]:
         return {
             "overall": self.overall,
+            "evaluated_count": sum(1 for c in self.characters if c.evaluated),
+            "not_evaluated": [c.key for c in self.characters if not c.evaluated],
             "dimension_averages": self.dimension_averages(),
             "characters": [c.to_primitive() for c in self.characters],
             "notes": list(self.notes),
@@ -304,15 +335,17 @@ class EvaluationReport:
 
 
 class CharacterEvaluator:
-    """Score the eight characters from their real configuration and stores.
+    """Score the non-private characters from their real configuration and stores.
 
-    ``data_root`` is where the learning stores live (the same root the Characters
-    window and the CLI use), and ``registry`` is the applied configuration. Both
-    may be injected, so the evaluator is exercised headless with no data directory
-    at all. ``model_available`` is an optional predicate that reports whether a
+    Private owners are listed but never evaluated: this class has no trusted
+    authority and never opens a private store. ``data_root`` is where the
+    learning stores live (the same root the Characters window and the CLI use),
+    and ``registry`` is the applied configuration. Both may be injected, so the
+    evaluator is exercised headless with no data directory at all.
+    ``model_available`` is an optional predicate that reports whether a
     character's language model is really on disk -- the one fact the evaluator
-    cannot read from the configuration alone; when it is absent the availability is
-    reported honestly as unknown rather than assumed.
+    cannot read from the configuration alone; when it is absent the availability
+    is reported honestly as unknown rather than assumed.
     """
 
     def __init__(
@@ -327,24 +360,6 @@ class CharacterEvaluator:
         self._registry = registry if registry is not None else default_registry()
         self._model_available = model_available
         self._catalog = catalog
-
-    def _authority_for(self, key: str) -> Any:
-        """The evaluation's own capability for a private owner, or ``None``.
-
-        The evaluation is an approved composition service, so it may measure a
-        private character's memory without exposing it to the main model. An
-        ordinary character needs no capability.
-        """
-        if not is_private(key):
-            return None
-        try:
-            from core.trusted_identity_bootstrap import bootstrap_trusted_service
-
-            return bootstrap_trusted_service("evaluation").issue(
-                key, source="character-evaluation"
-            )
-        except Exception:
-            return None
 
     # -- the language-model catalog ----------------------------------------
 
@@ -393,18 +408,28 @@ class CharacterEvaluator:
     # -- public -------------------------------------------------------------
 
     def evaluate(self) -> EvaluationReport:
-        """Evaluate every character, in the project's own order."""
+        """Evaluate every character, in the project's own order.
+
+        Private owners are included as explicit **not evaluated** entries; their
+        configuration and stores are never opened by this ordinary path.
+        """
         evaluations = tuple(self._evaluate_one(key) for key in owner_names())
         notes = (
             "Scores are computed from each character's real configuration and "
             "learning store, never from a fixed table.",
             "An empty learning store scores low on memory by design: the score "
             "measures what the character has actually learned.",
+            "Private owners are listed but not evaluated: this ordinary path has "
+            "no independently established trusted authority.",
         )
         return EvaluationReport(characters=evaluations, notes=notes)
 
     def evaluate_key(self, key: str) -> CharacterEvaluation:
-        """Evaluate one character. Raises ``KeyError`` for an unknown key."""
+        """Evaluate one character. Raises ``KeyError`` for an unknown key.
+
+        A private owner is returned as an explicit not-evaluated entry, never by
+        opening its stores.
+        """
         from core.learning_isolation import owner_for
 
         owner = owner_for(key)
@@ -415,9 +440,31 @@ class CharacterEvaluator:
     # -- one character ------------------------------------------------------
 
     def _evaluate_one(self, key: str) -> CharacterEvaluation:
-        config = self._registry.load(key)
         persona = persona_for(key)
         private = is_private(key)
+        if private:
+            reason = (
+                "Private owner. This ordinary GUI evaluation does not mint a "
+                "trusted capability and does not open the owner's stores."
+            )
+            return CharacterEvaluation(
+                key=key,
+                name=persona.name,
+                role=persona.role,
+                private=True,
+                dimensions=(),
+                shortcomings=(
+                    "not evaluated: private owner; the ordinary evaluator has no "
+                    "independently established trusted authority",
+                ),
+                next_steps=(
+                    "evaluate private memory only through an independently established "
+                    "trusted composition boundary",
+                ),
+                evaluated=False,
+                not_evaluated_reason=reason,
+            )
+        config = self._registry.load(key)
         facts, exchanges = self._learning_counts(key)
         records = self._record_count(key)
 
@@ -514,7 +561,7 @@ class CharacterEvaluator:
                 key,
                 root=self._data_root,
                 reader=key,
-                authority=self._authority_for(key),
+                authority=None,
             )
             learning.facts()
             signals.append(1.0)
@@ -530,7 +577,7 @@ class CharacterEvaluator:
                     key,
                     root=self._data_root,
                     reader=key,
-                    authority=self._authority_for(key),
+                    authority=None,
                 )
             )
             store.stats()
@@ -674,7 +721,7 @@ class CharacterEvaluator:
                 key,
                 root=self._data_root,
                 reader=key,
-                authority=self._authority_for(key),
+                authority=None,
             )
         except Exception:
             return 0, 0
@@ -689,7 +736,7 @@ class CharacterEvaluator:
                     key,
                     root=self._data_root,
                     reader=key,
-                    authority=self._authority_for(key),
+                    authority=None,
                 )
             )
             return store.stats().total
