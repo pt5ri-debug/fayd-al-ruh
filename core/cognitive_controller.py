@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from core.action import Action
@@ -1231,6 +1232,10 @@ class CognitiveController:
         task_refs: tuple[str, ...] = (),
         tags: tuple[str, ...] = (),
         metadata: dict | None = None,
+        record_id: str | None = None,
+        created_at: datetime | None = None,
+        valid_from: datetime | None = None,
+        valid_until: datetime | None = None,
     ) -> MemoryRecord | None:
         """Capture one memory into the durable long-term memory.
 
@@ -1238,7 +1243,17 @@ class CognitiveController:
         without one behaves exactly as before), so a caller can call it
         unconditionally. The capture is published on the event bus, so an
         observer sees every memory without being called.
+
+        ``record_id`` and the timestamps are the supported lifecycle fields a
+        caller may supply; verification is deliberately **not** a capture
+        parameter -- only an explicit verify call may trust a record.
         """
+        lifecycle: dict[str, Any] = {
+            "record_id": record_id,
+            "created_at": created_at,
+            "valid_from": valid_from,
+            "valid_until": valid_until,
+        }
         if self.memory_session is not None:
             record = self.memory_session.remember(
                 content,
@@ -1254,6 +1269,7 @@ class CognitiveController:
                 task_refs=task_refs,
                 tags=tags,
                 metadata=metadata,
+                **lifecycle,
             )
         elif self.long_term_memory is None:
             return None
@@ -1272,6 +1288,7 @@ class CognitiveController:
                 task_refs=task_refs,
                 tags=tags,
                 metadata=metadata,
+                **lifecycle,
             )
         if isinstance(self.memory, DurableCognitiveMemory):
             self.memory.adopt(record)

@@ -18,8 +18,14 @@ from core.working_memory import WorkingMemory
 
 @dataclass
 class MemoryItem:
-    """
-    A single item stored in cognitive memory.
+    """A single item stored in cognitive memory.
+
+    ``content`` is intentionally rich in-process (an ``Observation`` or an
+    ``Evidence`` object). The durable text field can only carry the item's
+    textual projection -- ``content.content`` when the object has one, else
+    ``str(content)`` -- so after a restart the item is text, not the original
+    object. That is the documented boundary; the durable record still holds the
+    provenance and lifecycle fields mirrored below.
     """
 
     item_id: str
@@ -35,6 +41,29 @@ class MemoryItem:
     )
 
     access_count: int = 0
+
+    # The durable record fields the compatibility view can carry. A plain
+    # CognitiveMemory leaves them at their defaults; DurableCognitiveMemory
+    # mirrors the durable truth into them so a round trip does not silently
+    # drop provenance, confidence, status, or lifecycle metadata.
+    owner: str = ""
+    summary: str = ""
+    confidence: float = 0.5
+    source: str = "system"
+    source_reference: str = ""
+    verification: str = "unverified"
+    valid_from: datetime | None = None
+    valid_until: datetime | None = None
+    last_accessed: datetime | None = None
+    superseded_by: str = ""
+    supersedes: str = ""
+    archived: bool = False
+    entities: tuple[str, ...] = ()
+    relations: tuple[tuple[str, str, str], ...] = ()
+    evidence_ids: tuple[str, ...] = ()
+    task_refs: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
