@@ -7181,6 +7181,25 @@ regression monitor each can refuse a change.
   the database, the four categories, the lifecycle, retrieval, management,
   isolation, the controller wiring, and the gate. Gates: ruff clean, mypy 899 files
   OK, evaluation PASS, pytest green.
+  **Phase 3-M.04 — legacy and durable memory are one view.** The controller's
+  `remember`/`recall` already used `LongTermMemory`/`MemorySession`, but the
+  `CognitiveMemory` handed to the cognitive loop was a separate in-process store:
+  durable writes were invisible to `controller.memory` and legacy `store` calls
+  disappeared at process exit. `core/memory_bridge.py` is the narrow compatibility
+  adapter: `DurableCognitiveMemory` subclasses `CognitiveMemory`, refreshes its
+  cache from the existing durable store on reads (`sync`, `get`, `find_by_type`,
+  `recall`, `recall_episodes`, `apply_decay`, `apply_retention`, `size`), writes
+  through `LongTermMemory.capture` before changing the cache (`store`, `remove`,
+  `clear`), and mirrors durable records with `adopt`. A failed durable write
+  raises before any local item exists, so it is never reported as persisted; an
+  archived/superseded durable record is removed from the legacy view rather than
+  returned stale. A plain `CognitiveMemory()` remains explicit in-memory-only
+  behaviour. `CognitiveController` attaches the bridge whenever
+  `long_term_memory=` or `memory_session=` is present, adopts pre-existing legacy
+  items once, mirrors `remember`/consolidation, and keeps the bridge across
+  snapshot restore. `tests/test_memory_legacy_durable_consistency.py` pins both
+  directions, durable corrections, the cognitive cycle, in-memory-only use,
+  failed writes, owner/Natasha isolation, backup/restore, and legacy adoption.
 
 - Phase 3 — **cognitive and experience-based learning, unified behind one governed
   pipeline** (`docs/architecture/PHASE_3_IMPLEMENTATION_REPORT.md`). The project
