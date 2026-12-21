@@ -134,6 +134,21 @@ class SnapshotLoader:
             restored = memory.store(item["item_id"], item["item_type"], content, item.get("importance", .5))
             restored.created_at = self._time(item["created_at"])
             restored.access_count = item.get("access_count", 0)
+            for name in ("owner", "summary", "confidence", "source", "source_reference",
+                         "verification", "superseded_by", "supersedes"):
+                if name in item:
+                    setattr(restored, name, item[name])
+            for name in ("valid_from", "valid_until", "last_accessed"):
+                if name in item:
+                    value = item[name]
+                    setattr(restored, name, self._time(value) if value else None)
+            restored.archived = bool(item.get("archived", False))
+            restored.entities = tuple(item.get("entities", ()))
+            restored.relations = tuple(tuple(relation) for relation in item.get("relations", ()))
+            restored.evidence_ids = tuple(item.get("evidence_ids", ()))
+            restored.task_refs = tuple(item.get("task_refs", ()))
+            restored.tags = tuple(item.get("tags", ()))
+            restored.metadata = dict(item.get("metadata", {}))
         return memory
 
     def _restore_state(self, data: dict, graph: KnowledgeGraph) -> CognitiveState:

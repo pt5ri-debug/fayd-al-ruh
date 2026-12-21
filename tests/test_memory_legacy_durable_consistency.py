@@ -8,6 +8,8 @@ failed durable write must not look like a successful in-memory one.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,7 +20,16 @@ from core.learning_isolation import LearningAccessError
 from core.long_term_memory import LongTermMemory
 from core.memory import CognitiveMemory, MemoryItem, MemoryRecall
 from core.memory_bridge import DurableCognitiveMemory
-from core.memory_record import VERIFICATION_SUPERSEDED, MemoryKind
+from core.memory_record import (
+    SOURCE_USER,
+    VERIFICATION_SUPERSEDED,
+    MemoryKind,
+    MemoryRecord,
+)
+from core.memory_store import MemoryStore
+from core.retention_policy import RetentionPolicy
+from core.snapshot import Snapshot
+from core.snapshot_loader import SnapshotLoader
 
 
 def _controller(tmp_path: Path) -> CognitiveController:
@@ -247,6 +258,10 @@ def test_backup_and_restore_reconcile_the_legacy_view(tmp_path: Path) -> None:
         "A durable fact worth restoring.",
         kind=MemoryKind.SEMANTIC,
         importance=0.9,
+        confidence=0.82,
+        source=SOURCE_USER,
+        source_reference="backup-source",
+        evidence_ids=("ev-backup",),
     )
     assert record is not None
     backup = tmp_path / "memory-backup.sqlite3"
@@ -259,7 +274,12 @@ def test_backup_and_restore_reconcile_the_legacy_view(tmp_path: Path) -> None:
         )
     )
     assert _durable(restored).restore(backup).ok
-    assert _item(restored.memory, record.record_id).content == "A durable fact worth restoring."
+    restored_item = _item(restored.memory, record.record_id)
+    assert restored_item.content == "A durable fact worth restoring."
+    assert restored_item.confidence == 0.82
+    assert restored_item.source == SOURCE_USER
+    assert restored_item.source_reference == "backup-source"
+    assert restored_item.evidence_ids == ("ev-backup",)
     assert len(restored.memory.recall("durable fact")) == 1
 
 
@@ -278,3 +298,291 @@ def test_preexisting_legacy_items_are_adopted_when_durable_memory_is_attached(
     )
     assert controller.recall("note before durable").count == 1
     assert controller.memory.get("legacy-before") is not None
+
+
+def test_a_duplicate_store_is_rejected_even_after_a_restart(tmp_path: Path) -> None:
+    first = _controller(tmp_path)
+    first.memory.store("stable-id", "observation", "The first value.", 0.8)
+
+    reopened = _controller(tmp_path)
+    with pytest.raises(ValueError, match="already exists"):
+        reopened.memory.store("stable-id", "observation", "A competing value.", 0.2)
+    assert _item(reopened.memory, "stable-id").content == "The first value."
+
+
+def test_decay_persists_to_the_durable_row_and_the_local_view(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.memory.store("obs-decay", "observation", "An old observation.", 0.8)
+    record = _durable(controller).get("obs-decay")
+    assert record is not None
+    old = replace(record, created_at=datetime.now(UTC) - timedelta(hours=100))
+    _durable(controller).database.save(old)
+    controller.memory.sync()
+
+    values = controller.memory.apply_decay(rate=0.1)
+    decayed = _durable(controller).get("obs-decay")
+    assert decayed is not None
+    assert decayed.importance < old.importance
+    assert values == [decayed.importance]
+    assert _item(controller.memory, "obs-decay").importance == decayed.importance
+
+
+def test_remove_archives_through_the_governed_session_and_is_audited(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import open_session
+
+    audit = LearningAudit(tmp_path / "audit")
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+    controller = CognitiveController(memory_session=session)
+    record = controller.remember("Archive this observation.", importance=0.4)
+    assert record is not None
+
+    controller.memory.remove(record.record_id)
+    stored = _durable(controller).get(record.record_id)
+    assert stored is not None and stored.archived
+    assert controller.memory.get(record.record_id) is None
+    assert any("archive" in event.detail for event in audit.events(limit=100))
+
+
+def test_retention_archives_expired_records_through_the_bridge(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.memory.store("obs-retain", "observation", "Old and weak.", 0.01)
+    record = _durable(controller).get("obs-retain")
+    assert record is not None
+    _durable(controller).database.save(
+        replace(record, created_at=datetime.now(UTC) - timedelta(days=100))
+    )
+    controller.memory.sync()
+
+    report = controller.memory.apply_retention(
+        RetentionPolicy(max_age_days=1, minimum_importance=0.5)
+    )
+    assert report.removed == ["obs-retain"]
+    archived = _durable(controller).get("obs-retain")
+    assert archived is not None and archived.archived
+    assert controller.memory.get("obs-retain") is None
+
+
+def test_an_archived_legacy_item_does_not_resurface_through_sync(tmp_path: Path) -> None:
+    legacy = CognitiveMemory()
+    item = legacy.store("stale-archived", "observation", "Do not resurrect me.", 0.7)
+    item.archived = True
+
+    controller = CognitiveController(
+        memory=legacy,
+        long_term_memory=LongTermMemory("fayd_al_ruh", tmp_path / "memory.sqlite3"),
+    )
+    assert controller.memory.get("stale-archived") is None
+    assert controller.memory.size == 0
+    assert _durable(controller).get("stale-archived") is None
+
+
+def test_a_superseded_legacy_item_does_not_resurface_through_sync(tmp_path: Path) -> None:
+    legacy = CognitiveMemory()
+    item = legacy.store("stale-superseded", "observation", "Superseded text.", 0.7)
+    item.verification = VERIFICATION_SUPERSEDED
+
+    controller = CognitiveController(
+        memory=legacy,
+        long_term_memory=LongTermMemory("fayd_al_ruh", tmp_path / "memory.sqlite3"),
+    )
+    assert controller.memory.get("stale-superseded") is None
+    assert controller.memory.size == 0
+
+
+def test_the_durable_record_round_trips_supported_fields_into_the_legacy_view(
+    tmp_path: Path,
+) -> None:
+    controller = _controller(tmp_path)
+    when = datetime(2020, 1, 2, 3, 4, 5, tzinfo=UTC)
+    record = _durable(controller).capture(
+        "A sourced fact.",
+        kind=MemoryKind.SEMANTIC,
+        summary="Sourced fact",
+        source=SOURCE_USER,
+        source_reference="pilot-log-7",
+        confidence=0.73,
+        importance=0.62,
+        entities=("reservoir",),
+        relations=(("reservoir", "contains", "oil"),),
+        evidence_ids=("ev-1",),
+        task_refs=("task-1",),
+        tags=("pilot",),
+        metadata={"operator": "EPRI"},
+        created_at=when,
+    )
+
+    item = _item(controller.memory, record.record_id)
+    assert item.owner == "fayd_al_ruh"
+    assert item.summary == "Sourced fact"
+    assert item.confidence == 0.73
+    assert item.source == SOURCE_USER
+    assert item.source_reference == "pilot-log-7"
+    assert item.verification == "unverified"
+    assert item.created_at == when
+    assert item.entities == ("reservoir",)
+    assert item.relations == (("reservoir", "contains", "oil"),)
+    assert item.evidence_ids == ("ev-1",)
+    assert item.task_refs == ("task-1",)
+    assert item.tags == ("pilot",)
+    assert item.metadata["operator"] == "EPRI"
+
+
+def test_legacy_items_keep_supported_fields_when_adopted_and_rich_content_is_text_after_restart(
+    tmp_path: Path,
+) -> None:
+    from core.observation import Observation
+
+    legacy = CognitiveMemory()
+    observation = Observation(content="The pump stopped.", source="sensor", confidence=0.9)
+    item = legacy.store("obs-rich", "observation", observation, 0.8)
+    when = datetime(2021, 2, 3, 4, 5, 6, tzinfo=UTC)
+    item.created_at = when
+    item.confidence = 0.81
+    item.source = SOURCE_USER
+    item.source_reference = "sensor-log"
+    item.evidence_ids = ("ev-rich",)
+    item.metadata = {"unit": "pump-2"}
+
+    controller = CognitiveController(
+        memory=legacy,
+        long_term_memory=LongTermMemory("fayd_al_ruh", tmp_path / "memory.sqlite3"),
+    )
+    record = _durable(controller).get("obs-rich")
+    assert record is not None
+    assert record.created_at == when
+    assert record.confidence == 0.81
+    assert record.source == SOURCE_USER
+    assert record.source_reference == "sensor-log"
+    assert record.evidence_ids == ("ev-rich",)
+    assert record.metadata["unit"] == "pump-2"
+    live = controller.memory.get("obs-rich")
+    assert live is not None and live.content is observation
+
+    reopened = _controller(tmp_path)
+    restored = _item(reopened.memory, "obs-rich")
+    assert restored.content == "The pump stopped."
+    assert not isinstance(restored.content, Observation)
+
+
+def test_snapshot_restore_preserves_the_supported_memory_fields(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    item = controller.memory.store("snap-item", "observation", "Snapshot text.", 0.8)
+    when = datetime(2019, 5, 6, 7, 8, 9, tzinfo=UTC)
+    item.created_at = when
+    item.confidence = 0.77
+    item.source = SOURCE_USER
+    item.source_reference = "snapshot-ref"
+    item.evidence_ids = ("ev-snap",)
+    item.tags = ("snapshot",)
+    item.metadata = {"batch": 3}
+
+    payload = {
+        "memory": MemoryStore().dump(controller.memory),
+        "graph": {},
+        "state": {},
+        "contexts": {},
+        "causal_graph": {},
+        "provenance": {},
+    }
+    snapshot = Snapshot.create("memory-lifecycle", payload)
+    record = {
+        "name": snapshot.name,
+        "payload": snapshot.payload,
+        "checksum": snapshot.checksum,
+        "version": snapshot.version,
+    }
+    restored = SnapshotLoader().restore(record)
+    restored_item = _item(restored.memory, "snap-item")
+    assert restored_item.created_at == when
+    assert restored_item.confidence == 0.77
+    assert restored_item.source == SOURCE_USER
+    assert restored_item.source_reference == "snapshot-ref"
+    assert restored_item.evidence_ids == ("ev-snap",)
+    assert restored_item.tags == ("snapshot",)
+    assert restored_item.metadata == {"batch": 3}
+
+
+def test_adopting_another_owners_record_is_refused(tmp_path: Path) -> None:
+    bridge = DurableCognitiveMemory(
+        LongTermMemory("fayd_al_ruh", tmp_path / "memory.sqlite3")
+    )
+    foreign = MemoryRecord(
+        record_id="foreign-record",
+        kind=MemoryKind.EPISODIC,
+        content="A record from another owner.",
+        owner="jarvis",
+    )
+    with pytest.raises(ValueError, match="owned by"):
+        bridge.adopt(foreign)
+
+
+def test_controller_remember_accepts_a_stable_id_and_lifecycle_timestamps(
+    tmp_path: Path,
+) -> None:
+    controller = _controller(tmp_path)
+    when = datetime(2018, 3, 4, 5, 6, 7, tzinfo=UTC)
+    record = controller.remember(
+        "A stable record.",
+        kind=MemoryKind.SEMANTIC,
+        record_id="caller-chosen-id",
+        created_at=when,
+        valid_from=when,
+        valid_until=when + timedelta(days=1),
+    )
+    assert record is not None
+    assert record.record_id == "caller-chosen-id"
+    assert record.created_at == when
+    assert record.valid_from == when
+    assert record.valid_until == when + timedelta(days=1)
+    assert _item(controller.memory, "caller-chosen-id").created_at == when
+
+
+def test_decay_is_audited_through_the_governed_session(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import open_session
+
+    audit = LearningAudit(tmp_path / "audit")
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+    controller = CognitiveController(memory_session=session)
+    record = controller.remember("An episodic memory.", kind=MemoryKind.EPISODIC, importance=0.8)
+    assert record is not None
+    old = replace(record, created_at=datetime.now(UTC) - timedelta(hours=100))
+    _durable(controller).database.save(old)
+    controller.memory.sync()
+
+    controller.memory.apply_decay(rate=0.1)
+    assert any(event.detail.startswith("decay") for event in audit.events(limit=100))
+
+
+def test_clear_archives_every_active_record_and_is_audited(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import open_session
+
+    audit = LearningAudit(tmp_path / "audit")
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+    controller = CognitiveController(memory_session=session)
+    first = controller.remember("First memory.", importance=0.4)
+    second = controller.remember("Second memory.", importance=0.4)
+    assert first is not None and second is not None
+
+    controller.memory.clear()
+    first_record = _durable(controller).get(first.record_id)
+    second_record = _durable(controller).get(second.record_id)
+    assert first_record is not None and first_record.archived
+    assert second_record is not None and second_record.archived
+    assert controller.memory.size == 0
+    assert sum("archive" in event.detail for event in audit.events(limit=100)) >= 2
+
+
+def test_a_legacy_item_from_another_owner_is_not_captured_into_the_main_store(
+    tmp_path: Path,
+) -> None:
+    legacy = CognitiveMemory()
+    item = legacy.store("foreign-legacy", "observation", "Not mine.", 0.7)
+    item.owner = "jarvis"
+    with pytest.raises(ValueError, match="owned by"):
+        CognitiveController(
+            memory=legacy,
+            long_term_memory=LongTermMemory("fayd_al_ruh", tmp_path / "memory.sqlite3"),
+        )

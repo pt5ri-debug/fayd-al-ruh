@@ -506,6 +506,7 @@ class MemorySession:
         tags: Iterable[str] = (),
         metadata: Mapping[str, Any] | None = None,
         record_id: str | None = None,
+        created_at: datetime | None = None,
     ) -> MemoryRecord:
         """Capture one memory into the actor's own store.
 
@@ -532,6 +533,7 @@ class MemorySession:
             "tags": tuple(tags),
             "metadata": dict(metadata or {}),
             "record_id": record_id,
+            "created_at": created_at,
         }
         if kind_value is MemoryKind.WORKING:
             record = memory.capture(content, **kwargs)
@@ -604,6 +606,20 @@ class MemorySession:
         report = manager.verify(record_id, status=status)
         self._log(EVENT_MEMORY_MUTATION, target, f"verify {record_id} -> {status}", record_id)
         return report
+
+    def apply_decay(
+        self,
+        rate: float = 0.01,
+        *,
+        owner: str | None = None,
+        now: datetime | None = None,
+    ) -> tuple[Any, ...]:
+        """Decay active episodic memories in the actor's own store."""
+        target = self._require_own(owner)
+        memory = self._registry.owner_memory(target, reader=self.actor)
+        updated = memory.apply_decay(rate, now=now)
+        self._log(EVENT_MEMORY_MUTATION, target, f"decay {len(updated)} record(s)")
+        return tuple(updated)
 
     # -- read / search ----------------------------------------------------
     def recall(

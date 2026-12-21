@@ -33,7 +33,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from core.episodic_memory import Episode
 from core.memory_db import BackupReport, MemoryDatabase, MemoryDatabaseError, MemoryLoadReport
+from core.memory_decay import MemoryDecay
 from core.memory_record import (
     DURABLE_KINDS,
     SOURCE_SYSTEM,
@@ -253,6 +255,7 @@ class LongTermMemory:
         tags: Iterable[str] = (),
         metadata: dict[str, Any] | None = None,
         record_id: str | None = None,
+        created_at: datetime | None = None,
         persist: bool = True,
     ) -> MemoryRecord:
         """Capture one memory: normalise, assign a category, link, persist, index.
@@ -281,6 +284,7 @@ class LongTermMemory:
             confidence=confidence,
             importance=importance,
             verification=VERIFICATION_UNVERIFIED,
+            created_at=created_at or now_utc(),
             valid_from=valid_from,
             valid_until=valid_until,
             entities=tuple(entities),
@@ -342,6 +346,41 @@ class LongTermMemory:
 
     def counts_by_kind(self, *, include_archived: bool = True) -> dict[str, int]:
         return self.database.counts_by_kind(include_archived=include_archived)
+
+    # -- lifecycle: decay ---------------------------------------------------
+    def apply_decay(
+        self,
+        rate: float = 0.01,
+        *,
+        now: datetime | None = None,
+    ) -> tuple[MemoryRecord, ...]:
+        """Apply the forgetting curve to active episodic records.
+
+        The durable row keeps the same id, content, provenance, and timestamps;
+        only ``importance`` changes. Archived and superseded records are left
+        untouched, matching the bridge's active-only view.
+        """
+        if rate < 0:
+            raise ValueError("Decay rate cannot be negative.")
+        decay = MemoryDecay()
+        current = now or now_utc()
+        updated: list[MemoryRecord] = []
+        for record in tuple(
+            self.all_records(kind=MemoryKind.EPISODIC, include_archived=False)
+        ):
+            episode = Episode(
+                record.record_id,
+                record.content,
+                record.importance,
+                record.created_at,
+                record.access_count,
+            )
+            importance = decay.retention(episode, rate, current)
+            if importance != record.importance:
+                record = replace(record, importance=importance)
+                self.database.save(record)
+            updated.append(record)
+        return tuple(updated)
 
     # -- lifecycle: correct / supersede ------------------------------------
     def correct(
