@@ -1,0 +1,212 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f6f3ec;
+  --foreground: #171a1f;
+  --card: #fffdf8;
+  --card-foreground: #171a1f;
+  --popover: #fffdf8;
+  --popover-foreground: #171a1f;
+  --primary: #0f5c52;
+  --primary-foreground: #f7fbfa;
+  --secondary: #e9e2d3;
+  --secondary-foreground: #26231d;
+  --muted: #ede8dc;
+  --muted-foreground: #5c6270;
+  --accent: #f1e5c8;
+  --accent-foreground: #3a2a00;
+  --destructive: #b42318;
+  --destructive-foreground: #fff7f6;
+  --success: #18794e;
+  --success-foreground: #f3fff8;
+  --warning: #b54708;
+  --warning-foreground: #fff8ed;
+  --info: #1d4ed8;
+  --info-foreground: #eff6ff;
+  --border: #d8d0c0;
+  --input: #d8d0c0;
+  --ring: #b8860b;
+  --radius: 0.75rem;
+  --sidebar: #efe9dc;
+  --sidebar-foreground: #2a2a26;
+  --sidebar-border: #ddd4c3;
+  --gold: #b8860b;
+  --gold-soft: #f4e7bf;
+  --font-sans: "Inter", "Segoe UI", "Noto Sans Arabic", "Tahoma", "Arial", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", "Courier New", monospace;
+}
+
+.dark {
+  --background: #0d1117;
+  --foreground: #e7e9ee;
+  --card: #151b23;
+  --card-foreground: #e7e9ee;
+  --popover: #151b23;
+  --popover-foreground: #e7e9ee;
+  --primary: #e6c15a;
+  --primary-foreground: #241a00;
+  --secondary: #202a36;
+  --secondary-foreground: #e7e9ee;
+  --muted: #1c2530;
+  --muted-foreground: #9aa5b4;
+  --accent: #263241;
+  --accent-foreground: #f0f4f9;
+  --destructive: #f97066;
+  --destructive-foreground: #2a0906;
+  --success: #4ade80;
+  --success-foreground: #052e16;
+  --warning: #fbbf24;
+  --warning-foreground: #2a1a00;
+  --info: #60a5fa;
+  --info-foreground: #071a3a;
+  --border: #2a3441;
+  --input: #2a3441;
+  --ring: #e6c15a;
+  --sidebar: #0b1016;
+  --sidebar-foreground: #d7dde6;
+  --sidebar-border: #222c38;
+  --gold: #e6c15a;
+  --gold-soft: #3a2f10;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--gold-soft);
+    color: var(--foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .text-identifier {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-family: var(--font-mono);
+  }
+
+  .mixed-text {
+    unicode-bidi: plaintext;
+  }
+
+  .fayd-grid {
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--border) 35%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--border) 35%, transparent) 1px, transparent 1px);
+    background-size: 2.5rem 2.5rem;
+  }
+
+  .fayd-hero-glow {
+    background:
+      radial-gradient(70% 120% at 85% 10%, color-mix(in srgb, var(--gold) 24%, transparent), transparent 62%),
+      radial-gradient(60% 90% at 5% 95%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 70%);
+  }
+
+  .fayd-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
+@keyframes fayd-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fayd-dialog-in {
+  from { opacity: 0; transform: translateY(0.5rem) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fayd-slide-in {
+  from { opacity: 0; transform: translateY(0.5rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fayd-overlay[data-state="open"] {
+  animation: fayd-fade-in 140ms ease-out;
+}
+
+.fayd-dialog-content[data-state="open"] {
+  animation: fayd-dialog-in 160ms ease-out;
+}
+
+.fayd-notification {
+  animation: fayd-slide-in 180ms ease-out;
+}

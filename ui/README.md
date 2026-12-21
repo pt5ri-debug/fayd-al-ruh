@@ -1,0 +1,111 @@
+# Fayd Al-Ruh desktop UI
+
+This is the new desktop interface foundation for Fayd Al-Ruh. It is part of the
+repository, not a standalone prototype.
+
+- **React 19** with **TypeScript strict**.
+- **Tauri 2** shell scaffold in `src-tauri/`.
+- **Tailwind CSS 4** design tokens in `src/styles.css`.
+- **Radix UI** primitives behind locally owned, shadcn-style components in
+  `src/components/ui/`.
+- English LTR and Arabic RTL at the application level.
+- Tkinter remains the default interface until functional parity and explicit
+  owner approval.
+
+## Requirements
+
+- Node.js 20 or newer.
+- npm 10 or newer.
+- Optional for the desktop shell: a Rust toolchain and the platform webview
+  dependencies required by Tauri 2.
+
+The current environment has Node and npm. `npm run tauri -- info` reports that
+`rustc`, `cargo`, `webkit2gtk-4.1`, and `rsvg2` are missing, so the Tauri shell
+is scaffolded but its native build is not verified here.
+
+## Development
+
+```bash
+cd ui
+npm install
+npm run dev
+```
+
+Vite serves the browser preview at `http://localhost:1420`.
+
+## Verification
+
+```bash
+cd ui
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+`npm run lint` currently exits successfully with five Fast Refresh warnings
+from files that intentionally export both a component and its context/hook or
+variant helper. They are warnings, not lint errors.
+
+## Desktop shell
+
+```bash
+cd ui
+npm run tauri:dev
+npm run tauri:build
+```
+
+These commands require Rust and the Tauri platform prerequisites. The shell
+registers **no custom IPC commands**. There is no generic `invoke` surface.
+
+## Python integration boundary
+
+The Python application is authoritative for AI, domain, memory, learning, and
+business behavior. This foundation deliberately does not call it yet.
+
+Current blockers are documented in the UI and in
+`docs/ui/UI_FOUNDATION_R6_A0_39.md`:
+
+- No approved Tauri IPC contract for Python operations.
+- The loopback Python API emits no CORS headers, so browser preview cannot call
+  it directly.
+- The bearer token is owner-only file material and must never be exposed to
+  React.
+- No desktop authentication or IPC protocol has been approved.
+
+The Home screen therefore reports **Not connected**. It does not fake a
+connection, a count, or a successful operation.
+
+## Security rules for future work
+
+1. Keep the Python token inside the native process. Never put it in React state,
+   `localStorage`, a query string, or a log.
+2. Add narrow, named Tauri commands only after the owner approves the contract.
+3. Validate every command argument in Rust before calling Python.
+4. Do not expose a generic HTTP proxy or a generic `invoke` command.
+5. Do not let the UI read SQLite directly or duplicate Python memory/ownership
+   rules.
+6. Treat navigation visibility as presentation, never authorization.
+7. Preserve Natasha's private-memory boundary and the existing persona
+   isolation policy.
+
+## Structure
+
+```
+ui/
+  src/app/               application composition and shell
+  src/components/        shared shell and UI primitives
+  src/features/home/     the Home workspace
+  src/lib/backend/       the honest backend status boundary
+  src/lib/i18n/          English/Arabic translations and direction
+  src/lib/settings/      local UI preferences only
+  src/lib/theme/         light/dark/system appearance
+  src-tauri/             Tauri 2 shell (no custom commands)
+```
+
+## Accessibility scope
+
+The foundation implements semantic landmarks, a skip link, keyboard-operable
+Radix dialogs/menus/selects, visible focus rings, logical start/end spacing for
+RTL, mixed-text isolation, live status regions, and reduced-motion CSS. It does
+not claim WCAG conformance.

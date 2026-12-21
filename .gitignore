@@ -46,6 +46,14 @@ env/
 # Local environment files
 .env
 
+# Desktop UI toolchain and build output
+ui/node_modules/
+ui/dist/
+ui/.vite/
+ui/coverage/
+ui/src-tauri/target/
+ui/src-tauri/gen/schemas/
+
 # Learned ML artifacts. For releases these are committed on purpose so a clone
 # ships the trained state (see `python -m ml.release`); the manifest records how
 # they were produced. Regenerate with `python -m ml.release`.
