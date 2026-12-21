@@ -243,6 +243,13 @@ class MemoryManager:
         record = self.memory.get(record_id)
         if record is None:
             return ManagementReport("verify", 0, (), f"refused: no record {record_id!r}")
+        if record.kind is MemoryKind.WORKING:
+            return ManagementReport(
+                "verify",
+                0,
+                (),
+                "refused: working memory is runtime state, not a durable record",
+            )
         from dataclasses import replace
 
         from core.memory_record import VERIFICATIONS

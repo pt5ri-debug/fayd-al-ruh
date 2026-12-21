@@ -312,6 +312,189 @@ def test_a_denied_character_memory_view_returns_nothing(tmp_path) -> None:
     assert denied.prune_faded() == ()
 
 
+def test_a_refused_mutation_is_not_recorded_as_a_memory_mutation(tmp_path) -> None:
+    audit = _audit(tmp_path)
+    from core.memory_api import open_session
+
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+
+    assert session.archive("mem:semantic:missing").ok is False
+    assert session.verify("mem:semantic:missing").ok is False
+    assert session.correct("mem:semantic:missing", "a replacement").ok is False
+    assert not [
+        event for event in audit.events(limit=100)
+        if event.kind == "memory_mutation"
+    ]
+
+
+def test_verifying_a_working_record_does_not_persist_it_to_the_durable_store(tmp_path) -> None:
+    from core.memory_record import MemoryKind
+
+    session = _session(tmp_path, "jarvis")
+    record = session.remember("runtime note", kind=MemoryKind.WORKING, importance=0.9)
+
+    report = session.verify(record.record_id)
+    assert report.ok is False
+    assert session.memory.working.get(record.record_id) is not None
+    assert session.memory.database.get(record.record_id) is None
+    assert session.count() == 0
+
+
+def test_a_bound_registry_refuses_another_owners_paths_before_resolving_them(tmp_path) -> None:
+    from core.learning_isolation import LearningAccessError
+    from core.memory_api import MemoryStoreRegistry
+
+    registry = MemoryStoreRegistry(data_root=tmp_path, actor="jarvis")
+    own = registry.memory_path("jarvis")
+    assert own == registry.memory_path("sources")
+    assert registry.learning_path("jarvis") == registry.learning_path("sources")
+    with pytest.raises(LearningAccessError):
+        registry.memory_path("vision")
+    with pytest.raises(LearningAccessError):
+        registry.learning_path("vision")
+
+    # The unbound compatibility constructor still resolves a path for a test or
+    # an internal builder; only a bound registry is an application-facing actor.
+    unbound = MemoryStoreRegistry(data_root=tmp_path)
+    assert unbound.memory_path("vision").name == "memory.sqlite3"
+
+
+def test_a_contract_record_accepts_the_actor_mouth_alias_and_stores_the_canonical_owner(tmp_path) -> None:
+    from dataclasses import replace
+
+    from core.memory_contracts import record_payload
+
+    session = _session(tmp_path, "jarvis")
+    record = _remember(session)
+    saved = session.remember_contract(record_payload(replace(record, owner="sources")))
+    assert saved.owner == "jarvis"
+    assert session.get(saved.record_id, owner="sources") is not None
+    assert session.get(saved.record_id).owner == "jarvis"
+
+
+def test_controller_consolidation_uses_the_governed_session_audit(tmp_path) -> None:
+    from core.cognitive_controller import CognitiveController
+    from core.memory_api import open_session
+    from core.memory_record import MemoryKind
+
+    audit = _audit(tmp_path)
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+    controller = CognitiveController(memory_session=session)
+    controller.remember("an important working item", kind=MemoryKind.WORKING, importance=0.9)
+
+    before = [
+        event for event in audit.events(limit=200)
+        if event.kind == "memory_mutation"
+    ]
+    report = controller.consolidate_memory(minimum_importance=0.5)
+    assert report.changed
+    after = [
+        event for event in audit.events(limit=200)
+        if event.kind == "memory_mutation"
+    ]
+    assert len(after) > len(before)
+    assert any("promoted" in event.detail for event in after)
+    assert session.recall("important working").count == 1
+
+
+def test_working_promotion_is_atomic_when_the_durable_write_fails(tmp_path, monkeypatch) -> None:
+    from core.long_term_memory import LongTermMemory
+    from core.memory_record import MemoryKind
+
+    memory = LongTermMemory("jarvis", tmp_path / "memory.sqlite3")
+    memory.capture("must not be promoted", kind=MemoryKind.WORKING, importance=0.9)
+
+    def fail(_records):
+        raise sqlite3.OperationalError("simulated write failure")
+
+    monkeypatch.setattr(memory.database, "save_many", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        memory.promote_working(minimum_importance=0.5)
+    assert memory.database.count(include_archived=True) == 0
+    assert len(tuple(memory.working.items())) == 1
+
+
+def test_decay_is_atomic_when_the_durable_write_fails(tmp_path, monkeypatch) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from core.long_term_memory import LongTermMemory
+    from core.memory_record import MemoryKind
+
+    memory = LongTermMemory("jarvis", tmp_path / "memory.sqlite3")
+    record = memory.capture(
+        "an old episodic memory",
+        kind=MemoryKind.EPISODIC,
+        importance=1.0,
+        created_at=datetime.now(UTC) - timedelta(days=60),
+    )
+
+    def fail(_records):
+        raise sqlite3.OperationalError("simulated write failure")
+
+    monkeypatch.setattr(memory.database, "save_many", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        memory.apply_decay(rate=0.5)
+    stored = memory.database.get(record.record_id)
+    assert stored is not None
+    assert stored.importance == 1.0
+
+
+def test_expiry_is_atomic_when_the_durable_write_fails(tmp_path, monkeypatch) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from core.long_term_memory import LongTermMemory
+    from core.memory_record import MemoryKind
+
+    now = datetime.now(UTC)
+    memory = LongTermMemory("jarvis", tmp_path / "memory.sqlite3")
+    record = memory.capture(
+        "an expired memory",
+        kind=MemoryKind.EPISODIC,
+        valid_until=now - timedelta(days=1),
+    )
+
+    def fail(_records):
+        raise sqlite3.OperationalError("simulated write failure")
+
+    monkeypatch.setattr(memory.database, "save_many", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        memory.expire(before=now)
+    stored = memory.database.get(record.record_id)
+    assert stored is not None
+    assert stored.archived is False
+
+
+def test_a_failed_durable_write_does_not_emit_a_mutation_event(tmp_path, monkeypatch) -> None:
+    audit = _audit(tmp_path)
+    from core.memory_api import open_session
+
+    session = open_session("jarvis", data_root=tmp_path, audit=audit)
+    memory = session.memory
+
+    def fail(_record):
+        raise sqlite3.OperationalError("simulated write failure")
+
+    monkeypatch.setattr(memory.database, "save", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        session.remember("this must not look stored", kind="semantic")
+    assert not [
+        event for event in audit.events(limit=100)
+        if event.kind == "memory_mutation"
+    ]
+    assert session.count() == 0
+
+
+def test_a_superseded_record_is_not_returned_by_active_recall(tmp_path) -> None:
+    from dataclasses import replace
+
+    from core.memory_record import VERIFICATION_SUPERSEDED
+
+    session = _session(tmp_path, "jarvis")
+    record = _remember(session)
+    session.memory.database.save(replace(record, verification=VERIFICATION_SUPERSEDED))
+    assert session.recall("porosity").count == 0
+
+
 def test_the_legacy_adapters_are_read_only_and_owner_checked(tmp_path) -> None:
     from core.learning_isolation import LearningAccessError
     from core.memory_api import LEGACY_OWNERS, LegacyStoreAdapter
