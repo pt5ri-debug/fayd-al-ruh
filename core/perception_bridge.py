@@ -42,12 +42,13 @@ import hashlib
 from dataclasses import dataclass
 from typing import Any
 
-from core.memory_record import SOURCE_DOCUMENT
 from perception.schema import (
     ContentType,
     PerceptionResult,
     PerceptionStatus,
 )
+
+from core.memory_record import SOURCE_DOCUMENT
 
 #: The namespace prefix for documents the bridge adds, so they are easy to spot
 #: and to detach again (matching the attachment namespace convention).
