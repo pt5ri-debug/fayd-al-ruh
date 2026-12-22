@@ -106,6 +106,7 @@ class AgentLearningScope:
     data_root: str | Path | None = None
     authority: TrustedActor | None = None
     _coordinator: Any | None = None
+    audit: Any | None = None
 
     def __post_init__(self) -> None:
         self.owner = owner_for(self.owner)
@@ -129,6 +130,7 @@ class AgentLearningScope:
                 self.owner,
                 data_root=self.data_root,
                 authority=self.authority,
+                audit=self.audit,
             )
         return self._coordinator
 

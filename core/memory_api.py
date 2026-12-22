@@ -418,6 +418,15 @@ class MemorySession:
     underlying registry is deliberately private: exposing it would let a caller
     ask the registry to act as another reader, which is exactly the identity
     substitution this boundary exists to prevent.
+
+    The session is the application-level mutation boundary. A durable write,
+    correction, archive, verification, decay, working-memory promotion, or
+    cross-owner promotion goes through this class so it is authorized before a
+    store is opened and audited exactly once when it really changes persistent
+    state. Low-level ``LongTermMemory``/``MemoryDatabase`` and
+    ``MemoryManager`` operations remain available for internal services,
+    maintenance, backup/restore, and compatibility, but they do not create the
+    session's mutation event.
     """
 
     def __init__(
@@ -769,7 +778,7 @@ class MemorySession:
             confidence=confidence,
             verification=verification,
         )
-        if report.ok:
+        if report.ok and report.changed:
             self._log(EVENT_MEMORY_MUTATION, target, f"correct {record_id}", record_id)
         return report
 
@@ -777,7 +786,7 @@ class MemorySession:
         target = self._require_own(owner)
         manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.archive(record_id)
-        if report.ok:
+        if report.ok and report.changed:
             self._log(EVENT_MEMORY_MUTATION, target, f"archive {record_id}", record_id)
         return report
 
@@ -785,7 +794,7 @@ class MemorySession:
         target = self._require_own(owner)
         manager = self._registry.manager_for(target, reader=self.actor)
         report = manager.verify(record_id, status=status)
-        if report.ok:
+        if report.ok and report.changed:
             self._log(EVENT_MEMORY_MUTATION, target, f"verify {record_id} -> {status}", record_id)
         return report
 
@@ -799,8 +808,20 @@ class MemorySession:
         """Decay active episodic memories in the actor's own store."""
         target = self._require_own(owner)
         memory = self._registry.owner_memory(target, reader=self.actor)
+        before = {
+            record.record_id: record.importance
+            for record in memory.all_records(
+                kind=MemoryKind.EPISODIC, include_archived=False
+            )
+        }
         updated = memory.apply_decay(rate, now=now)
-        self._log(EVENT_MEMORY_MUTATION, target, f"decay {len(updated)} record(s)")
+        changed = tuple(
+            record
+            for record in updated
+            if before.get(record.record_id) != record.importance
+        )
+        if changed:
+            self._log(EVENT_MEMORY_MUTATION, target, f"decay {len(changed)} record(s)")
         return tuple(updated)
 
     def promote_working(self, *, minimum_importance: float = 0.5) -> Any:

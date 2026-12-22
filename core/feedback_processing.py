@@ -32,6 +32,7 @@ Nothing here loads a model or reaches the network.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -206,10 +207,12 @@ class FeedbackProcessor:
         *,
         store: LearningStore | None = None,
         owner: str = "fayd_al_ruh",
+        capture: Callable[..., Any] | None = None,
     ) -> None:
         self.memory = memory
         self.store = store
         self.owner = owner
+        self._capture = capture or memory.capture
         self._records: dict[str, FeedbackRecord] = {}
 
     # -- the one entry point ----------------------------------------------
@@ -249,7 +252,7 @@ class FeedbackProcessor:
         overrides = self._may_override(feedback, evidence_strength)
         self._records[feedback.feedback_id] = feedback
 
-        memory_record = self.memory.capture(
+        memory_record = self._capture(
             feedback.describe(),
             kind=MemoryKind.SEMANTIC,
             summary=f"feedback: {kind} on {subject}"[:120],

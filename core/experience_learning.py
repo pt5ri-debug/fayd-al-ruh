@@ -29,7 +29,7 @@ Nothing here loads a model or reaches the network.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -216,6 +216,7 @@ class ExperienceLearningPipeline:
         owner: str = "fayd_al_ruh",
         min_support: int = DEFAULT_MIN_SUPPORT,
         min_success_rate: float = DEFAULT_MIN_SUCCESS_RATE,
+        capture: Callable[..., Any] | None = None,
     ) -> None:
         if min_support < 1:
             raise ValueError("Minimum support must be at least 1.")
@@ -226,12 +227,13 @@ class ExperienceLearningPipeline:
         self.owner = owner
         self.min_support = min_support
         self.min_success_rate = min_success_rate
+        self._capture = capture or memory.capture
         self._lessons: dict[str, Lesson] = {}
 
     # -- the one entry point ----------------------------------------------
     def learn(self, experience: ExperienceRecord, *, record: bool = True) -> ExperienceLearningResult:
         """Capture an experience, evaluate it, and promote a lesson only when earned."""
-        memory_record = self.memory.capture(
+        memory_record = self._capture(
             experience.to_text(),
             kind=MemoryKind.EPISODIC,
             summary=experience.goal[:120],
@@ -383,7 +385,7 @@ class ExperienceLearningPipeline:
 
     def _promote(self, lesson: Lesson, memory_id: str) -> bool:
         """Store a proven lesson as a procedural memory and a versioned procedure."""
-        procedure = self.memory.capture(
+        procedure = self._capture(
             lesson.statement,
             kind=MemoryKind.PROCEDURAL,
             summary=lesson.topic[:120],

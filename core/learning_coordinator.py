@@ -42,6 +42,11 @@ from core.knowledge_learning import (
     KnowledgeLearningResult,
 )
 from core.knowledge_validation import KnowledgeClaim
+from core.learning_audit import (
+    EVENT_MEMORY_MUTATION,
+    EVENT_MEMORY_PROMOTION,
+    LearningAudit,
+)
 from core.learning_events import LearningEvent
 from core.learning_isolation import (
     MAIN_MODEL_OWNER,
@@ -108,7 +113,14 @@ class CoordinatorStatus:
 
 
 class LearningCoordinator:
-    """The one owner's learning system: knowledge, experience, feedback, patterns."""
+    """The one owner's learning system: knowledge, experience, feedback, patterns.
+
+    When a :class:`core.memory_api.MemorySession` is supplied, the experience
+    and feedback pipelines capture durable memory through that session, so the
+    controller's learning path keeps the session's authorization and mutation
+    audit instead of writing around it. Without a session the coordinator keeps
+    the existing low-level compatibility path.
+    """
 
     def __init__(
         self,
@@ -122,10 +134,20 @@ class LearningCoordinator:
         data_root: str | Path | None = None,
         registry: PersonalityMemoryRegistry | None = None,
         authority: TrustedActor | None = None,
+        session: Any | None = None,
+        audit: LearningAudit | None = None,
     ) -> None:
         self.owner = owner_for(owner)
         assert_owner(self.owner)
+        if session is not None:
+            session_actor = owner_for(getattr(session, "actor", self.owner))
+            if session_actor != self.owner:
+                raise LearningAccessError(
+                    "A learning coordinator session must act as its owner."
+                )
         self._authority = authority
+        self._session = session
+        self._audit = audit or (getattr(session, "audit", None) if session is not None else None)
         self._registry = registry or PersonalityMemoryRegistry(
             data_root=data_root, authority=authority
         )
@@ -151,9 +173,25 @@ class LearningCoordinator:
             store=self.store,
             owner=self.owner,
         )
-        self.experience = ExperienceLearningPipeline(self.memory, store=self.store, owner=self.owner)
-        self.feedback = FeedbackProcessor(self.memory, store=self.store, owner=self.owner)
+        self.experience = ExperienceLearningPipeline(
+            self.memory,
+            store=self.store,
+            owner=self.owner,
+            capture=self._capture_memory,
+        )
+        self.feedback = FeedbackProcessor(
+            self.memory,
+            store=self.store,
+            owner=self.owner,
+            capture=self._capture_memory,
+        )
         self.patterns = PatternLearning(self.memory, store=self.store, owner=self.owner)
+
+    def _capture_memory(self, content: str, **kwargs: Any) -> Any:
+        """Write through the session when present, else the low-level engine."""
+        if self._session is not None:
+            return self._session.remember(content, **kwargs)
+        return self.memory.capture(content, **kwargs)
 
     def _base_dir(self, data_root: str | Path | None) -> Path:
         """The owner's own folder, resolved through the storage registry."""
@@ -224,6 +262,20 @@ class LearningCoordinator:
             evidence=("trusted source records",),
             verify=True,
         )
+        if self._audit is not None:
+            self._audit.log(
+                EVENT_MEMORY_PROMOTION,
+                actor=self.owner,
+                owner=target,
+                detail=outcome.describe(),
+            )
+            if outcome.count:
+                self._audit.log(
+                    EVENT_MEMORY_MUTATION,
+                    actor=self.owner,
+                    owner=target,
+                    detail=f"promoted {outcome.count} record(s) from {target}",
+                )
         events: list[LearningEvent] = []
         for promoted in outcome.promoted:
             copied = self.memory.get(promoted.target_record_id)
