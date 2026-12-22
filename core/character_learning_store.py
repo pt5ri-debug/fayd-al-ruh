@@ -65,6 +65,121 @@ STATS_FILENAME = "stats.json"
 #: How many records a bounded read returns by default.
 DEFAULT_LIMIT = 200
 
+#: The record-metadata fields that make an idempotency key durable without a
+#: schema or contract change. The key is scoped by this store's owner: a record
+#: in one owner's store can never collide with a key in another owner's store.
+IDEMPOTENCY_KEY_FIELD = "idempotency_key"
+IDEMPOTENCY_SCOPE_FIELD = "idempotency_scope"
+MAX_IDEMPOTENCY_KEY_CHARS = 200
+
+
+class LearningIdempotencyConflictError(ValueError):
+    """An idempotency key was reused with a materially different payload.
+
+    The message names the owner and the key, never a path or a record body, so a
+    caller can report the conflict without exposing another owner's data.
+    """
+
+    def __init__(self, owner: str, key: str, existing_record_id: str) -> None:
+        super().__init__(
+            f"{owner} already used idempotency key {key!r} for record {existing_record_id!r}."
+        )
+        self.owner = owner
+        self.idempotency_key = key
+        self.existing_record_id = existing_record_id
+
+
+@dataclass(frozen=True)
+class LearningAppendOutcome:
+    """Whether one learning-store append reached the durable JSONL file."""
+
+    record: LearningRecord
+    appended: bool
+    persisted: bool
+    error_type: str = ""
+    reason: str = ""
+    cause: BaseException | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def ok(self) -> bool:
+        return self.persisted
+
+    @property
+    def failed(self) -> bool:
+        return not self.persisted
+
+    def describe(self) -> str:
+        if self.persisted and self.appended:
+            return f"Stored learning record {self.record.record_id} for {self.record.owner}."
+        if self.persisted:
+            return (
+                f"Learning record {self.record.record_id} was already present for "
+                f"{self.record.owner}; nothing was appended."
+            )
+        return (
+            f"Learning record {self.record.record_id} was not stored for "
+            f"{self.record.owner}: {self.reason or 'the durable append failed'}"
+            + (f" ({self.error_type})." if self.error_type else ".")
+        )
+
+    def to_primitive(self) -> dict[str, Any]:
+        return {
+            "record_id": self.record.record_id,
+            "owner": self.record.owner,
+            "appended": self.appended,
+            "persisted": self.persisted,
+            "error_type": self.error_type,
+            "reason": self.reason,
+        }
+
+
+def learning_payload_signature(record: LearningRecord) -> tuple[Any, ...]:
+    """The material identity of a learning record, for idempotency comparison.
+
+    Lifecycle fields (the record id, timestamp, status, note, supersession link)
+    are deliberately excluded: a retry is about the same logical submission, not
+    about the same stored row. Metadata is excluded too, because it carries the
+    idempotency key itself.
+    """
+    return (
+        record.owner,
+        record.source_type,
+        record.source_reference,
+        record.question,
+        record.answer,
+        record.knowledge,
+        record.confidence,
+        record.statements,
+        record.evidence,
+        record.source_character,
+        record.source_record_id,
+        record.source_date,
+    )
+
+
+def equivalent_learning_payload(first: LearningRecord, second: LearningRecord) -> bool:
+    """Whether two records represent the same logical learning submission."""
+    return learning_payload_signature(first) == learning_payload_signature(second)
+
+
+def normalise_idempotency_key(key: str) -> str:
+    """Validate and strip an optional idempotency key.
+
+    A blank key means "no idempotency" and keeps the historical behaviour. A key
+    that is too long or contains a control character is rejected rather than
+    silently truncated, because truncation could merge two different operations.
+    """
+    value = str(key or "").strip()
+    if not value:
+        return ""
+    if len(value) > MAX_IDEMPOTENCY_KEY_CHARS:
+        raise ValueError(
+            f"An idempotency key may be at most {MAX_IDEMPOTENCY_KEY_CHARS} characters."
+        )
+    if any(ord(char) < 32 for char in value):
+        raise ValueError("An idempotency key may not contain control characters.")
+    return value
+
 
 @dataclass(frozen=True)
 class LearningStats:
@@ -213,6 +328,8 @@ class CharacterLearningStore:
             storage_registry=registry,
         )
         self._audit = audit
+        self._last_append_outcome: LearningAppendOutcome | None = None
+        self._last_append_error: BaseException | None = None
 
     @classmethod
     def read_for(
@@ -284,6 +401,11 @@ class CharacterLearningStore:
         return self._audit if self._audit is not None else default_audit()
 
     @property
+    def last_append_outcome(self) -> LearningAppendOutcome | None:
+        """The outcome of the most recent append, or ``None`` before any append."""
+        return self._last_append_outcome
+
+    @property
     def is_main_model(self) -> bool:
         """True when this store belongs to the project's own model."""
         return is_main_model(self.owner)
@@ -310,15 +432,7 @@ class CharacterLearningStore:
 
     # --------------------------------------------------------------- writing
 
-    def append(self, record: LearningRecord) -> LearningRecord:
-        """Append one record. The owner of the record must be this store's owner.
-
-        A record whose ``owner`` is another character is **refused**, not
-        silently rewritten: writing someone else's record into this store is
-        exactly the cross-character write the task forbids, and it is logged as a
-        refusal.
-        """
-        self._require_writable()
+    def _require_record_owner(self, record: LearningRecord) -> None:
         if record.owner != self.owner:
             from core.learning_isolation import LearningAccessError
 
@@ -327,38 +441,145 @@ class CharacterLearningStore:
             )
             self.audit.log_denied(self.owner, record.owner, str(error))
             raise error
+
+    def append(self, record: LearningRecord) -> LearningRecord:
+        """Append one record. The owner of the record must be this store's owner.
+
+        A record whose ``owner`` is another character is **refused**, not
+        silently rewritten: writing someone else's record into this store is
+        exactly the cross-character write the task forbids, and it is logged as a
+        refusal.
+
+        The return value stays the record for compatibility. A durable failure is
+        available on :attr:`last_append_outcome`; the audit and stats are only
+        updated when the line really reached the file.
+        """
+        self._require_writable()
+        self._require_record_owner(record)
         with self._lock():
-            self._append_line(record.to_primitive())
-            self.audit.log(
-                EVENT_LEARNED,
-                actor=self.owner,
-                owner=self.owner,
-                detail=record.describe(),
-                record_id=record.record_id,
-            )
-            self._refresh_stats()
+            appended = self._append_line(record.to_primitive())
+            outcome = self._append_outcome(record, appended=appended)
+            self._last_append_outcome = outcome
+            if appended:
+                self.audit.log(
+                    EVENT_LEARNED,
+                    actor=self.owner,
+                    owner=self.owner,
+                    detail=record.describe(),
+                    record_id=record.record_id,
+                )
+                self._refresh_stats()
             return record
 
+    def append_idempotent(
+        self,
+        record: LearningRecord,
+        *,
+        idempotency_key: str = "",
+        equivalent: Any | None = None,
+    ) -> LearningAppendOutcome:
+        """Append a record, or return the record already stored for this key.
+
+        The key scan and the append share the owner's existing file lock, so two
+        processes submitting the same key cannot both append a new record. The
+        key is stored in the record's metadata, which makes the association
+        survive a process restart without a schema or contract change.
+
+        A blank key means ordinary append-only behaviour. A non-blank key with a
+        different material payload raises
+        :class:`LearningIdempotencyConflictError`; a matching payload returns the
+        existing record with ``appended=False``.
+        """
+        self._require_writable()
+        self._require_record_owner(record)
+        key = normalise_idempotency_key(idempotency_key)
+        if key and (
+            str(record.metadata.get(IDEMPOTENCY_KEY_FIELD) or "") != key
+            or str(record.metadata.get(IDEMPOTENCY_SCOPE_FIELD) or "") != self.owner
+        ):
+            from dataclasses import replace
+
+            metadata = dict(record.metadata)
+            metadata[IDEMPOTENCY_KEY_FIELD] = key
+            metadata[IDEMPOTENCY_SCOPE_FIELD] = self.owner
+            record = replace(record, metadata=metadata)
+        comparison = equivalent or equivalent_learning_payload
+        with self._lock():
+            if key:
+                existing = self._find_idempotent_locked(key)
+                if existing is not None:
+                    if comparison(existing, record):
+                        outcome = LearningAppendOutcome(
+                            record=existing,
+                            appended=False,
+                            persisted=True,
+                        )
+                        self._last_append_outcome = outcome
+                        return outcome
+                    raise LearningIdempotencyConflictError(
+                        self.owner, key, existing.record_id
+                    )
+            appended = self._append_line(record.to_primitive())
+            outcome = self._append_outcome(record, appended=appended)
+            self._last_append_outcome = outcome
+            if appended:
+                self.audit.log(
+                    EVENT_LEARNED,
+                    actor=self.owner,
+                    owner=self.owner,
+                    detail=record.describe(),
+                    record_id=record.record_id,
+                )
+                self._refresh_stats()
+            return outcome
+
+    def find_idempotent(self, idempotency_key: str) -> LearningRecord | None:
+        """The latest record stored for ``idempotency_key`` in this owner's store."""
+        key = normalise_idempotency_key(idempotency_key)
+        if not key:
+            return None
+        with self._lock():
+            return self._find_idempotent_locked(key)
+
+    def _find_idempotent_locked(self, key: str) -> LearningRecord | None:
+        found: LearningRecord | None = None
+        for record in self._iter():
+            if str(record.metadata.get(IDEMPOTENCY_KEY_FIELD) or "") == key:
+                found = record
+        return found
+
+    def _append_outcome(
+        self, record: LearningRecord, *, appended: bool
+    ) -> LearningAppendOutcome:
+        error = self._last_append_error
+        return LearningAppendOutcome(
+            record=record,
+            appended=appended,
+            persisted=appended,
+            error_type=type(error).__name__ if error is not None else "",
+            reason=(
+                "the learning record could not be appended"
+                if error is not None
+                else ""
+            ),
+            cause=error,
+        )
+
     def append_many(self, records: tuple[LearningRecord, ...]) -> int:
-        """Append several records in one write. Returns how many were stored."""
+        """Append several records in one write. Returns how many were persisted."""
         self._require_writable()
         stored = 0
-        payload = []
+        payload: list[dict[str, Any]] = []
         for record in records:
-            if record.owner != self.owner:
-                from core.learning_isolation import LearningAccessError
-
-                error = LearningAccessError(
-                    f"{self.owner} cannot write a record owned by {record.owner}."
-                )
-                self.audit.log_denied(self.owner, record.owner, str(error))
-                raise error
+            self._require_record_owner(record)
             payload.append(record.to_primitive())
-            stored += 1
         with self._lock():
+            persisted_payload: list[dict[str, Any]] = []
             for item in payload:
-                self._append_line(item)
-            for item in payload:
+                if self._append_line(item):
+                    persisted_payload.append(item)
+                    stored += 1
+            for item in persisted_payload:
                 self.audit.log(
                     EVENT_LEARNED,
                     actor=self.owner,
@@ -394,19 +615,21 @@ class CharacterLearningStore:
             from dataclasses import replace
 
             revised = replace(revised, supersedes=record_id, record_id=_new_id())
-            self._append_line(revised.to_primitive())
-            self.audit.log(
-                EVENT_STATUS,
-                actor=self.owner,
-                owner=self.owner,
-                detail=(
-                    f"{record_id} -> {status} ({note})"
-                    if note
-                    else f"{record_id} -> {status}"
-                ),
-                record_id=revised.record_id,
-            )
-            self._refresh_stats()
+            appended = self._append_line(revised.to_primitive())
+            self._last_append_outcome = self._append_outcome(revised, appended=appended)
+            if appended:
+                self.audit.log(
+                    EVENT_STATUS,
+                    actor=self.owner,
+                    owner=self.owner,
+                    detail=(
+                        f"{record_id} -> {status} ({note})"
+                        if note
+                        else f"{record_id} -> {status}"
+                    ),
+                    record_id=revised.record_id,
+                )
+                self._refresh_stats()
             return revised
 
     def clear(self) -> None:
@@ -543,15 +766,29 @@ class CharacterLearningStore:
                                 continue
                             yield record
 
-    def _append_line(self, payload: dict[str, Any]) -> None:
+    def _append_line(self, payload: dict[str, Any]) -> bool:
+        """Append one JSONL line, reporting whether it reached the file.
+
+        The write is deliberately not swallowed: a caller that reports a stored
+        record must know whether the durable append really happened. The return
+        value keeps the historical non-raising API; the failure is available as
+        the outcome's ``cause``.
+        """
         self._require_writable()
+        self._last_append_error = None
         line = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         with self._lock():
+            # A symlink/hard-link refusal is a security decision, not a transient
+            # write failure: keep it outside the catch so it still raises.
             self._assert_managed_file(self.records_path)
-            with best_effort(f"append to {self.owner}'s learning store"):
+            try:
                 self.root.mkdir(parents=True, exist_ok=True)
                 with self.records_path.open("a", encoding="utf-8") as handle:
                     handle.write(line + "\n")
+            except Exception as error:
+                self._last_append_error = error
+                return False
+        return True
 
     def _compute_stats(self) -> LearningStats:
         by_status: dict[str, int] = dict.fromkeys(LEARNING_STATUSES, 0)
@@ -758,11 +995,19 @@ def character_store(
 
 __all__ = [
     "DEFAULT_LIMIT",
+    "IDEMPOTENCY_KEY_FIELD",
+    "IDEMPOTENCY_SCOPE_FIELD",
+    "MAX_IDEMPOTENCY_KEY_CHARS",
     "RECORDS_FILENAME",
     "STATS_FILENAME",
     "CharacterLearningStore",
+    "LearningAppendOutcome",
+    "LearningIdempotencyConflictError",
     "LearningStats",
     "ReadOnlyCharacterLearningStore",
     "character_store",
+    "equivalent_learning_payload",
+    "learning_payload_signature",
     "main_model_store",
+    "normalise_idempotency_key",
 ]

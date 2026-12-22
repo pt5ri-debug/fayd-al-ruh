@@ -339,6 +339,101 @@ MAX_FACTS = 100
 
 _NAMESPACE = "character_learning"
 
+#: The possible outcomes of a character-learning write. ``persisted`` is the only
+#: status that means the record is durable; ``in_memory`` is an intentional
+#: no-file record, ``not_needed`` means the operation required no write, and
+#: ``failed`` means the in-memory record may have changed but the file did not.
+PERSISTENCE_PERSISTED = "persisted"
+PERSISTENCE_FAILED = "failed"
+PERSISTENCE_IN_MEMORY = "in_memory"
+PERSISTENCE_NOT_NEEDED = "not_needed"
+
+PERSISTENCE_STATUSES: tuple[str, ...] = (
+    PERSISTENCE_PERSISTED,
+    PERSISTENCE_FAILED,
+    PERSISTENCE_IN_MEMORY,
+    PERSISTENCE_NOT_NEEDED,
+)
+
+
+@dataclass(frozen=True)
+class PersistenceOutcome:
+    """Whether one character-learning operation reached durable storage.
+
+    The outcome deliberately carries no filesystem path and no record text: a
+    caller can report or log it without exposing the owner's location. The
+    underlying exception is kept as ``cause`` for a caller that needs it, while
+    ``reason`` is a safe, generic sentence suitable for a UI.
+    """
+
+    operation: str
+    status: str
+    owner: str
+    error_type: str = ""
+    reason: str = ""
+    cause: BaseException | None = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self.status not in PERSISTENCE_STATUSES:
+            raise ValueError(f"Unknown persistence status {self.status!r}.")
+
+    @property
+    def ok(self) -> bool:
+        """True when no error occurred (durable or intentionally non-durable)."""
+        return self.status != PERSISTENCE_FAILED
+
+    @property
+    def persisted(self) -> bool:
+        """True only when the record is durable on disk."""
+        return self.status == PERSISTENCE_PERSISTED
+
+    @property
+    def failed(self) -> bool:
+        return self.status == PERSISTENCE_FAILED
+
+    @property
+    def in_memory(self) -> bool:
+        return self.status == PERSISTENCE_IN_MEMORY
+
+    @property
+    def not_needed(self) -> bool:
+        return self.status == PERSISTENCE_NOT_NEEDED
+
+    def describe(self) -> str:
+        if self.status == PERSISTENCE_PERSISTED:
+            return f"{self.operation} persisted for {self.owner}."
+        if self.status == PERSISTENCE_IN_MEMORY:
+            return f"{self.operation} is in memory only for {self.owner}; nothing was written."
+        if self.status == PERSISTENCE_NOT_NEEDED:
+            return f"{self.operation} required no write for {self.owner}."
+        return (
+            f"{self.operation} was not persisted for {self.owner}: "
+            f"{self.reason or 'the durable write failed'}"
+            + (f" ({self.error_type})." if self.error_type else ".")
+        )
+
+    def to_primitive(self) -> dict[str, Any]:
+        return {
+            "operation": self.operation,
+            "status": self.status,
+            "owner": self.owner,
+            "error_type": self.error_type,
+            "reason": self.reason,
+        }
+
+
+class CharacterLearningPersistenceError(RuntimeError):
+    """A strict character-learning write did not reach durable storage.
+
+    The in-memory record may already reflect the change, so a caller that catches
+    this must inspect :attr:`outcome` and decide whether to retry
+    :meth:`CharacterLearning.flush` or discard the instance.
+    """
+
+    def __init__(self, outcome: PersistenceOutcome) -> None:
+        super().__init__(outcome.describe())
+        self.outcome = outcome
+
 
 @dataclass(frozen=True)
 class CharacterExchange:
@@ -520,6 +615,7 @@ class CharacterLearning:
         # it is still read once, so an upgrade loses nothing.
         self._legacy_key = self.mouth if self.mouth != self.owner else ""
         self._in_memory = in_memory
+        self._last_outcome: PersistenceOutcome | None = None
         self._lock_path: Path | None = None
         store_root: Path | None = None
         if in_memory:
@@ -632,6 +728,46 @@ class CharacterLearning:
         """
         return self._root
 
+    @property
+    def last_outcome(self) -> PersistenceOutcome | None:
+        """The outcome of the most recent write, or ``None`` before any write.
+
+        ``last_outcome.persisted`` is true only when the record reached disk.
+        Existing methods keep their old return values for compatibility, so a
+        caller that needs durability must inspect this property (or use the
+        ``strict=True`` write option).
+        """
+        return self._last_outcome
+
+    @property
+    def persistence_outcome(self) -> PersistenceOutcome | None:
+        """An alias for :attr:`last_outcome`, named for callers that log it."""
+        return self._last_outcome
+
+    @property
+    def persistence_failed(self) -> bool:
+        """True when the most recent write failed to reach durable storage."""
+        return self._last_outcome is not None and self._last_outcome.failed
+
+    def _set_outcome(
+        self,
+        operation: str,
+        status: str,
+        *,
+        error: BaseException | None = None,
+        reason: str = "",
+    ) -> PersistenceOutcome:
+        outcome = PersistenceOutcome(
+            operation=operation,
+            status=status,
+            owner=self.owner,
+            error_type=type(error).__name__ if error is not None else "",
+            reason=reason,
+            cause=error,
+        )
+        self._last_outcome = outcome
+        return outcome
+
     def _require_writable(self) -> None:
         """Refuse a write from a reader that is not the owner."""
         if not self._writable:
@@ -697,7 +833,13 @@ class CharacterLearning:
                     return CharacterRecord(key=self.key)
             return CharacterRecord.from_primitive(self.key, data)
 
-    def _save(self, *, merge: bool = True) -> None:
+    def _save(
+        self,
+        *,
+        merge: bool = True,
+        operation: str = "save",
+        strict: bool = False,
+    ) -> PersistenceOutcome:
         """Write the record, merging with what is already on disk first.
 
         Merging is what makes one shared file safe for *two* live windows: the
@@ -708,17 +850,50 @@ class CharacterLearning:
         merge is a union (facts de-duplicated in order, exchanges by their
         question/answer/timestamp), so nothing is ever lost. ``clear()`` passes
         ``merge=False`` because forgetting must actually empty the file.
+
+        The default stays non-fatal: an optional learning write must not break a
+        chat, and the existing return values are unchanged. The returned outcome
+        and :attr:`last_outcome` still tell the caller whether the write was
+        durable. ``strict=True`` raises :class:`CharacterLearningPersistenceError`
+        instead, for a caller that cannot accept an in-memory-only result.
         """
         self._require_writable()
         if self._in_memory:
-            return
+            return self._set_outcome(operation, PERSISTENCE_IN_MEMORY)
         with self._lock():
             store = self._store()
             self._assert_record_paths(store)
             if merge:
                 self._merge_from_disk()
-            with best_effort(f"save {self.key}'s learning"):
+            try:
                 store.save(_NAMESPACE, self.key, self.record.to_primitive())
+            except Exception as error:  # a failed optional write must not stop a chat
+                outcome = self._set_outcome(
+                    operation,
+                    PERSISTENCE_FAILED,
+                    error=error,
+                    reason="the character-learning file could not be written",
+                )
+                if strict:
+                    raise CharacterLearningPersistenceError(outcome) from error
+                return outcome
+            return self._set_outcome(operation, PERSISTENCE_PERSISTED)
+
+    def flush(self, *, strict: bool = False) -> PersistenceOutcome:
+        """Retry persistence of the current in-memory record.
+
+        This is the safe retry after a failed write: the record is merged with
+        what is on disk (union semantics), so a fact or exchange that another
+        window wrote meanwhile is kept, and the current record is written once.
+        A high-level ``add_fact``/``remember`` call should not be repeated merely
+        to retry a failed write; use this method instead.
+        """
+        self._require_writable()
+        return self._save(merge=True, operation="flush", strict=strict)
+
+    def retry_persistence(self, *, strict: bool = False) -> PersistenceOutcome:
+        """An explicit alias for :meth:`flush`."""
+        return self.flush(strict=strict)
 
     def _merge_from_disk(self) -> None:
         """Fold whatever is already stored into this record (union, order kept)."""
@@ -770,22 +945,40 @@ class CharacterLearning:
         """
         return tuple((fact, self.record.fact_ages.get(fact, "")) for fact in self.record.facts)
 
-    def forget_fact(self, text: str) -> bool:
+    def forget_fact(self, text: str, *, strict: bool = False) -> bool:
         """Drop one fact (and its age). Returns whether it was there to drop.
 
         Used by the decay path to prune a fact that has faded past a floor, so
         forgetting is an explicit, recorded action rather than a silent trim.
+        The default remains non-fatal; inspect :attr:`last_outcome` to know
+        whether the removal reached disk.
         """
         self._require_writable()
         value = text.strip()
         if not value:
+            self._set_outcome("forget_fact", PERSISTENCE_NOT_NEEDED)
             return False
         with self._lock():
             if value not in self.record.facts:
+                self._set_outcome("forget_fact", PERSISTENCE_NOT_NEEDED)
                 return False
+            previous_facts = list(self.record.facts)
+            previous_ages = dict(self.record.fact_ages)
             self.record.facts = [fact for fact in self.record.facts if fact != value]
             self.record.fact_ages.pop(value, None)
-            self._save(merge=False)
+            try:
+                outcome = self._save(merge=False, operation="forget_fact", strict=strict)
+            except CharacterLearningPersistenceError:
+                self.record.facts = previous_facts
+                self.record.fact_ages = previous_ages
+                raise
+            if not outcome.persisted:
+                # Forgetting is destructive; if the durable write failed, keep the
+                # in-memory record in step with the file rather than claiming it
+                # was forgotten. A retry can then call forget_fact again.
+                self.record.facts = previous_facts
+                self.record.fact_ages = previous_ages
+                return False
             return True
 
     def reload(self) -> None:
@@ -840,15 +1033,18 @@ class CharacterLearning:
 
     # ---------------------------------------------------------------- writing
 
-    def add_fact(self, text: str) -> bool:
+    def add_fact(self, text: str, *, strict: bool = False) -> bool:
         """Remember one durable fact. Returns whether it was newly stored.
 
         A blank fact, or one already known, is a no-op -- the record stays a set
-        of distinct things the character was told, not a log of repeats.
+        of distinct things the character was told, not a log of repeats. The
+        default remains non-fatal; ``last_outcome.persisted`` says whether the
+        new fact actually reached disk, and :meth:`flush` is the safe retry.
         """
         self._require_writable()
         value = text.strip()
         if not value:
+            self._set_outcome("add_fact", PERSISTENCE_NOT_NEEDED)
             return False
         with self._lock():
             # Fold in what the shared file already holds first, so a fact another
@@ -856,6 +1052,7 @@ class CharacterLearning:
             # rather than appended a second time.
             self._merge_from_disk()
             if value in self.record.facts:
+                self._set_outcome("add_fact", PERSISTENCE_NOT_NEEDED)
                 return False
             self.record.facts.append(value)
             # Stamp the fact's age so a decay reading has a real reference point; an
@@ -864,7 +1061,7 @@ class CharacterLearning:
             del self.record.facts[:-MAX_FACTS]
             # Already merged above, so the write must not merge a second time (that
             # would re-append the facts the trim just dropped and shuffle the order).
-            self._save(merge=False)
+            self._save(merge=False, operation="add_fact", strict=strict)
             return True
 
     def remember(
@@ -875,12 +1072,15 @@ class CharacterLearning:
         used_web: bool = False,
         learned: bool = False,
         citations: tuple[str, ...] = (),
+        strict: bool = False,
     ) -> CharacterExchange:
         """Record one exchange, so the character's memory grows with the chat.
 
         The exchange carries where the answer came from (the web, a learned
         statement, cited sources), so the record -- and the training text built
-        from it -- is honest about the character's sources.
+        from it -- is honest about the character's sources. The default remains
+        non-fatal; inspect :attr:`last_outcome` for durability, and retry a
+        failed write with :meth:`flush` rather than appending the exchange again.
         """
         self._require_writable()
         exchange = CharacterExchange(
@@ -896,20 +1096,32 @@ class CharacterLearning:
             self._merge_from_disk()
             self.record.exchanges.append(exchange)
             del self.record.exchanges[:-MAX_EXCHANGES]
-            self._save(merge=False)
+            self._save(merge=False, operation="remember", strict=strict)
             return exchange
 
-    def clear(self) -> None:
+    def clear(self, *, strict: bool = False) -> None:
         """Forget everything this character learned."""
         self._require_writable()
         with self._lock():
+            previous = self.record
             self.record = CharacterRecord(key=self.key)
             # ``merge=False``: forgetting must actually empty the shared file rather
             # than fold the old contents straight back in.
-            self._save(merge=False)
+            try:
+                outcome = self._save(merge=False, operation="clear", strict=strict)
+            except CharacterLearningPersistenceError:
+                self.record = previous
+                raise
+            if not outcome.persisted:
+                # A failed reset must not leave the instance looking empty while the
+                # file still holds the old facts; restoring the snapshot keeps the
+                # two in step and lets the caller retry clear().
+                self.record = previous
+                return
             if self._legacy_key:
                 # Drop any pre-unification record too, so a later read cannot revive
-                # what the user just forgot.
+                # what the user just forgot. Only after the current record was really
+                # emptied, so a failed clear cannot remove the legacy fallback.
                 with best_effort(f"remove {self.key}'s legacy learning"):
                     self._store().delete(_NAMESPACE, self._legacy_key)
 
@@ -1095,12 +1307,19 @@ __all__ = [
     "CHARACTER_KEYS",
     "MAX_EXCHANGES",
     "MAX_FACTS",
+    "PERSISTENCE_FAILED",
+    "PERSISTENCE_IN_MEMORY",
+    "PERSISTENCE_NOT_NEEDED",
+    "PERSISTENCE_PERSISTED",
+    "PERSISTENCE_STATUSES",
     "PERSONAS",
     "PROJECT_MODEL_KEY",
     "CharacterExchange",
     "CharacterLearning",
+    "CharacterLearningPersistenceError",
     "CharacterPersona",
     "CharacterRecord",
+    "PersistenceOutcome",
     "ReadOnlyCharacterLearning",
     "character_keys",
     "character_learning_available",

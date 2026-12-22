@@ -12,6 +12,12 @@ This report records what the implementation actually does. It distinguishes
 **verified facts** (read from the source and exercised by the tests) from
 **deferred work** (named with the phase that owns it).
 
+> **Phase 3-M.09 follow-up:** character-learning write outcomes and
+> `LearningPipeline` submission idempotency are documented in
+> [`PHASE_3M_09_PERSISTENCE_IDEMPOTENCY.md`](PHASE_3M_09_PERSISTENCE_IDEMPOTENCY.md).
+> The default write behaviour remains non-fatal; the new outcomes make a failed
+> durable write visible without changing existing return values.
+
 ---
 
 ## 1. What was added
