@@ -34,7 +34,13 @@ from pathlib import Path
 from typing import Any
 
 from core.episodic_memory import Episode
-from core.memory_db import BackupReport, MemoryDatabase, MemoryDatabaseError, MemoryLoadReport
+from core.memory_db import (
+    BackupReport,
+    MemoryConflictError,
+    MemoryDatabase,
+    MemoryDatabaseError,
+    MemoryLoadReport,
+)
 from core.memory_decay import MemoryDecay
 from core.memory_record import (
     DURABLE_KINDS,
@@ -66,6 +72,7 @@ class PromotionReport:
 
     promoted: tuple[str, ...] = ()
     skipped: tuple[str, ...] = ()
+    already_present: tuple[str, ...] = ()
     reasons: list[str] = field(default_factory=list)
 
     @property
@@ -74,6 +81,8 @@ class PromotionReport:
 
     def describe(self) -> str:
         base = f"promoted {len(self.promoted)} working item(s) to episodic memory"
+        if self.already_present:
+            base = f"{base}; {len(self.already_present)} already had an episodic record"
         if self.skipped:
             return f"{base}; left {len(self.skipped)} in working memory"
         return base
@@ -120,7 +129,11 @@ class WorkingMemoryStore:
         self._order: list[str] = []
 
     def put(self, record: MemoryRecord) -> MemoryRecord:
-        """Place a record in working memory, evicting the oldest past capacity."""
+        """Place a record in working memory, evicting the oldest past capacity.
+
+        This remains the explicit replace-or-create operation. Ordinary capture
+        uses :meth:`insert` so a duplicate id keeps what is already present.
+        """
         if record.kind is not MemoryKind.WORKING:
             record = replace(record, kind=MemoryKind.WORKING)
         self._items[record.record_id] = record
@@ -131,6 +144,23 @@ class WorkingMemoryStore:
             oldest = self._order.pop(0)
             self._items.pop(oldest, None)
         return record
+
+    def insert(self, record: MemoryRecord) -> MemoryRecord:
+        """Place a new working item; return the existing item on a duplicate id."""
+        existing = self._items.get(record.record_id)
+        if existing is not None:
+            return existing
+        return self.put(record)
+
+    def update(self, record: MemoryRecord) -> MemoryRecord:
+        """Replace an existing working item only."""
+        if record.record_id not in self._items:
+            raise KeyError(f"No working-memory item {record.record_id!r} to update.")
+        return self.put(record)
+
+    def peek(self, record_id: str) -> MemoryRecord | None:
+        """Read a working item without bumping its recency (unlike :meth:`get`)."""
+        return self._items.get(record_id)
 
     def get(self, record_id: str) -> MemoryRecord | None:
         """Fetch a working item and bump its access (the recency signal)."""
@@ -257,21 +287,29 @@ class LongTermMemory:
         record_id: str | None = None,
         created_at: datetime | None = None,
         persist: bool = True,
+        update_existing: bool = False,
     ) -> MemoryRecord:
         """Capture one memory: normalise, assign a category, link, persist, index.
 
         ``persist=False`` builds the record without writing it -- used by the
-        working-memory path, which is runtime state. A duplicate id is *not* an
-        error: capturing the same content again returns the stored record, which
-        is what makes capture idempotent.
+        working-memory path, which is runtime state. Ordinary capture is
+        insert-only: a duplicate id returns the stored record and never replaces
+        it. ``update_existing=True`` is the explicit replace-or-create operation
+        for a caller that really means to update the existing record.
         """
         kind_value = kind if isinstance(kind, MemoryKind) else MemoryKind(str(kind))
         cleaned = _normalise(content)
         if not cleaned:
             raise ValueError("A memory cannot be captured with empty content.")
         identifier = record_id or make_memory_id(kind_value, cleaned, owner=self.owner)
-        existing = self.database.get(identifier) if persist else None
-        if existing is not None:
+        existing: MemoryRecord | None = None
+        if persist:
+            existing = (
+                self.working.peek(identifier)
+                if kind_value is MemoryKind.WORKING
+                else self.database.get(identifier)
+            )
+        if existing is not None and not update_existing:
             return existing
         record = MemoryRecord(
             record_id=identifier,
@@ -283,10 +321,14 @@ class LongTermMemory:
             source_reference=source_reference,
             confidence=confidence,
             importance=importance,
-            verification=VERIFICATION_UNVERIFIED,
-            created_at=created_at or now_utc(),
-            valid_from=valid_from,
-            valid_until=valid_until,
+            verification=existing.verification if existing is not None else VERIFICATION_UNVERIFIED,
+            created_at=created_at or (existing.created_at if existing is not None else now_utc()),
+            valid_from=valid_from if valid_from is not None else (
+                existing.valid_from if existing is not None else None
+            ),
+            valid_until=valid_until if valid_until is not None else (
+                existing.valid_until if existing is not None else None
+            ),
             entities=tuple(entities),
             relations=tuple(relations),
             evidence_ids=tuple(evidence_ids),
@@ -294,9 +336,30 @@ class LongTermMemory:
             tags=tuple(tags),
             metadata=dict(metadata or {}),
         )
-        if kind_value is MemoryKind.WORKING or not persist:
-            return self.working.put(record) if kind_value is MemoryKind.WORKING else record
-        return self.database.save(record)
+        if existing is not None and update_existing:
+            record = replace(
+                record,
+                access_count=existing.access_count,
+                last_accessed=existing.last_accessed,
+                superseded_by=existing.superseded_by,
+                supersedes=existing.supersedes,
+                archived=existing.archived,
+            )
+        if not persist:
+            return record
+        if kind_value is MemoryKind.WORKING:
+            if existing is not None:
+                return self.working.update(record)
+            return self.working.insert(record)
+        if existing is not None:
+            return self.database.update(record)
+        try:
+            return self.database.insert(record)
+        except MemoryConflictError:
+            current = self.database.get(identifier)
+            if current is None:
+                raise
+            return self.database.update(record) if update_existing else current
 
     # -- lifecycle: read ----------------------------------------------------
     def get(self, record_id: str) -> MemoryRecord | None:
@@ -455,19 +518,37 @@ class LongTermMemory:
         memory (they are the current context). A promotion writes a **new**
         episodic record and leaves the working item in place, so the short-term
         context is not disturbed.
+
+        Promotion is insert-only. An episodic record that already exists for the
+        item's content is preserved exactly and reported as ``already_present``;
+        it is never refreshed or overwritten.
         """
         if not 0.0 <= minimum_importance <= 1.0:
             raise ValueError("Minimum importance must be between 0 and 1.")
         report = PromotionReport()
         promoted: list[str] = []
         skipped: list[str] = []
+        already_present: list[str] = []
         durable: list[MemoryRecord] = []
+        planned: set[str] = set()
+        below_floor = 0
         for item in self.working.items():
             if item.importance < minimum_importance:
                 skipped.append(item.record_id)
+                below_floor += 1
+                continue
+            destination = make_memory_id(
+                MemoryKind.EPISODIC, item.content, owner=self.owner
+            )
+            if destination in planned or self.database.get(destination) is not None:
+                # A promoted record is never replaced: the existing episodic
+                # content and metadata stay exactly as they are, so a retry is
+                # idempotent and cannot progressively rewrite provenance.
+                skipped.append(item.record_id)
+                already_present.append(item.record_id)
                 continue
             episodic = MemoryRecord(
-                record_id=make_memory_id(MemoryKind.EPISODIC, item.content, owner=self.owner),
+                record_id=destination,
                 kind=MemoryKind.EPISODIC,
                 content=item.content,
                 summary=item.summary,
@@ -476,23 +557,44 @@ class LongTermMemory:
                 source_reference=item.source_reference,
                 confidence=item.confidence,
                 importance=item.importance,
+                verification=item.verification,
+                created_at=item.created_at,
+                valid_from=item.valid_from,
+                valid_until=item.valid_until,
+                access_count=item.access_count,
+                last_accessed=item.last_accessed,
+                superseded_by=item.superseded_by,
+                supersedes=item.supersedes,
+                # ``archived`` is deliberately reset: promotion creates a new,
+                # active episodic record; an archived working item is not a
+                # meaningful source state to carry into durable knowledge.
                 entities=item.entities,
                 relations=item.relations,
                 evidence_ids=item.evidence_ids,
                 task_refs=item.task_refs,
                 tags=item.tags,
-                metadata={**item.metadata, "promoted_from": "working"},
+                metadata={
+                    **item.metadata,
+                    "promoted_from": "working",
+                    "source_record": item.record_id,
+                },
             )
             durable.append(episodic)
             promoted.append(episodic.record_id)
+            planned.add(destination)
         if durable:
             # One transaction: a failure promotes nothing rather than a prefix.
-            self.database.save_many(durable)
+            self.database.insert_many(durable)
         report.promoted = tuple(promoted)
         report.skipped = tuple(skipped)
-        if skipped:
+        report.already_present = tuple(already_present)
+        if below_floor:
             report.reasons.append(
-                f"{len(skipped)} item(s) below importance {minimum_importance:.2f}"
+                f"{below_floor} item(s) below importance {minimum_importance:.2f}"
+            )
+        if already_present:
+            report.reasons.append(
+                f"{len(already_present)} item(s) already had an episodic record"
             )
         return report
 

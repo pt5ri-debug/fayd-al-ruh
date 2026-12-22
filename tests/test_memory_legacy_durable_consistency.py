@@ -630,10 +630,29 @@ def test_updating_a_record_through_the_session_keeps_its_stable_id(tmp_path: Pat
 
     session = open_session("jarvis", data_root=tmp_path, audit=LearningAudit(tmp_path / "audit"))
     first = session.remember("First value.", kind=MemoryKind.SEMANTIC, record_id="stable-update")
-    second = session.remember("Second value.", kind=MemoryKind.SEMANTIC, record_id="stable-update")
+    second = session.remember(
+        "Second value.",
+        kind=MemoryKind.SEMANTIC,
+        record_id="stable-update",
+        update_existing=True,
+    )
     assert second.record_id == first.record_id
     stored = session.get("stable-update")
     assert stored is not None and stored.content == "Second value."
+
+
+def test_a_duplicate_stable_id_is_idempotent_not_an_implicit_update(tmp_path: Path) -> None:
+    from core.learning_audit import LearningAudit
+    from core.memory_api import MemoryConflictError, open_session
+
+    session = open_session("jarvis", data_root=tmp_path, audit=LearningAudit(tmp_path / "audit"))
+    first = session.remember("First value.", kind=MemoryKind.SEMANTIC, record_id="stable-duplicate")
+    repeated = session.remember("First value.", kind=MemoryKind.SEMANTIC, record_id="stable-duplicate")
+    assert repeated.record_id == first.record_id
+    with pytest.raises(MemoryConflictError):
+        session.remember("Second value.", kind=MemoryKind.SEMANTIC, record_id="stable-duplicate")
+    stored = session.get("stable-duplicate")
+    assert stored is not None and stored.content == "First value."
 
 
 def test_unsupported_rich_content_is_text_after_restart_but_preserved_in_process(
