@@ -43,6 +43,8 @@ from core.memory_record import (
     DURABLE_KINDS,
     MemoryKind,
     MemoryRecord,
+    as_utc,
+    normalise_window,
     now_utc,
 )
 from core.memory_retrieval import DEFAULT_LIMIT, MemoryRetriever, RetrievalReport
@@ -358,9 +360,9 @@ class ReadOnlyMemory:
     hidden.
     """
 
-    def __init__(self, memory: LongTermMemory) -> None:
+    def __init__(self, memory: LongTermMemory, *, page_size: int = 500) -> None:
         self._owner = memory.owner
-        records = tuple(memory.all_records(include_archived=True))
+        records = tuple(memory.all_records(include_archived=True, page_size=page_size))
         self._records = MappingProxyType({record.record_id: record for record in records})
         terms: dict[str, set[str]] = {}
         for record in records:
@@ -396,12 +398,16 @@ class ReadOnlyMemory:
         kind_value = kind.value if isinstance(kind, MemoryKind) else (
             str(kind) if kind is not None else None
         )
-        start, end = created_between if created_between is not None else (None, None)
+        window = normalise_window(created_between)
+        if valid_at is not None and not isinstance(valid_at, datetime):
+            raise ValueError("A validity filter must be a datetime or None.")
+        normalised_valid_at = as_utc(valid_at) if valid_at is not None else None
+        start, end = window if window is not None else (None, None)
         selected = []
         for record in self._records.values():
             if kind_value is not None and record.kind.value != kind_value:
                 continue
-            if not include_archived and record.archived:
+            if not include_archived and not record.active:
                 continue
             if verification is not None and record.verification != verification:
                 continue
@@ -411,10 +417,14 @@ class ReadOnlyMemory:
                 continue
             if end is not None and record.created_at > end:
                 continue
-            if valid_at is not None and not record.is_valid_at(valid_at):
+            if normalised_valid_at is not None and not record.is_valid_at(normalised_valid_at):
                 continue
             selected.append(record)
-        selected.sort(key=lambda record: (record.created_at, record.record_id), reverse=newest_first)
+        # Match ``MemoryDatabase.list_records`` exactly: created_at DESC/ASC, then
+        # record_id ASC in both directions. Two stable sorts express that without
+        # reversing the tie-breaker along with the timestamp.
+        selected.sort(key=lambda record: record.record_id)
+        selected.sort(key=lambda record: record.created_at, reverse=newest_first)
         return selected
 
     def page(self, **kwargs: Any) -> tuple[list[MemoryRecord], MemoryLoadReport]:
@@ -426,7 +436,7 @@ class ReadOnlyMemory:
             raise ValueError("A memory page offset cannot be negative.")
         selected = self._selected(**kwargs)
         page = selected[offset : offset + limit]
-        return page, MemoryLoadReport(loaded=len(page))
+        return page, MemoryLoadReport(loaded=len(page), scanned=len(page))
 
     def all_records(self, **kwargs: Any) -> tuple[MemoryRecord, ...]:
         return tuple(self._selected(**kwargs))
@@ -475,12 +485,47 @@ class _ReadOnlyDatabase:
         self._records = records
         self._terms = terms
 
-    def search_terms(self, terms: Sequence[str], *, limit: int = 50) -> list[str]:
+    def search_terms(
+        self,
+        terms: Sequence[str],
+        *,
+        limit: int | None = 50,
+        kinds: Sequence[MemoryKind | str] | None = None,
+        include_archived: bool = False,
+        created_between: tuple[datetime | None, datetime | None] | None = None,
+        valid_at: datetime | None = None,
+    ) -> list[str]:
+        if limit is not None and limit < 1:
+            raise ValueError("A term search limit must be positive or None.")
+        window = normalise_window(created_between)
+        if valid_at is not None and not isinstance(valid_at, datetime):
+            raise ValueError("A validity filter must be a datetime or None.")
+        normalised_valid_at = as_utc(valid_at) if valid_at is not None else None
+        kind_values = {
+            kind.value if isinstance(kind, MemoryKind) else str(kind)
+            for kind in (kinds or ())
+        }
         hits: dict[str, int] = {}
         for term in {term for term in terms if term}:
             for record_id in self._terms.get(term, ()):
+                record = self._records.get(record_id)
+                if record is None:
+                    continue
+                if not include_archived and not record.active:
+                    continue
+                if kind_values and record.kind.value not in kind_values:
+                    continue
+                if window is not None:
+                    start, end = window
+                    if start is not None and record.created_at < start:
+                        continue
+                    if end is not None and record.created_at > end:
+                        continue
+                if normalised_valid_at is not None and not record.is_valid_at(normalised_valid_at):
+                    continue
                 hits[record_id] = hits.get(record_id, 0) + 1
-        return sorted(hits, key=lambda record_id: (-hits[record_id], record_id))[:limit]
+        ordered = sorted(hits, key=lambda record_id: (-hits[record_id], record_id))
+        return ordered if limit is None else ordered[:limit]
 
     def get(self, record_id: str) -> MemoryRecord | None:
         return self._records.get(record_id)

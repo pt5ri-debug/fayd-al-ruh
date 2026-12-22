@@ -242,6 +242,35 @@ def test_contract_validation_malformed_json_and_versions(server: LocalApiServer)
     assert status in (400, 422)
     assert payload["error"]["code"] == "UNSUPPORTED_CONTRACT_VERSION"
     status, payload = _request(
+        server,
+        "POST",
+        "/v1/memory/search",
+        body={
+            "contract_version": "1.0",
+            "owner": "fayd_al_ruh",
+            "valid_at": "not-a-date",
+        },
+        token=server.token,
+    )
+    assert status == 422
+    assert payload["error"]["code"] == "VALIDATION_FAILED"
+    status, payload = _request(
+        server,
+        "POST",
+        "/v1/memory/search",
+        body={
+            "contract_version": "1.0",
+            "owner": "fayd_al_ruh",
+            "created_between": [
+                "2026-01-02T00:00:00+00:00",
+                "2026-01-01T00:00:00+00:00",
+            ],
+        },
+        token=server.token,
+    )
+    assert status == 422
+    assert payload["error"]["code"] == "VALIDATION_FAILED"
+    status, payload = _request(
         server, "POST", "/v1/memory/search", raw=b"{", token=server.token
     )
     assert status == 400

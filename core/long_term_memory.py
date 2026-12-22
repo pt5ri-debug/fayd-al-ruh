@@ -333,11 +333,19 @@ class LongTermMemory:
             offset=offset,
         )
 
-    def all_records(self, *, kind: MemoryKind | str | None = None,
-                    include_archived: bool = False):
+    def all_records(
+        self,
+        *,
+        kind: MemoryKind | str | None = None,
+        include_archived: bool = False,
+        page_size: int = 500,
+    ):
         """Stream every matching record in bounded pages."""
         return self.database.all_records(
-            kind=kind, owner=self.owner, include_archived=include_archived
+            kind=kind,
+            owner=self.owner,
+            include_archived=include_archived,
+            page_size=page_size,
         )
 
     def count(self, *, kind: MemoryKind | str | None = None,
