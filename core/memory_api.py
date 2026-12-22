@@ -56,6 +56,7 @@ from core.memory_contracts import (
     validate_query,
     validate_record,
 )
+from core.memory_db import MemoryConflictError
 from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import PromotionOutcome, promote_memory_records
 from core.memory_record import MemoryKind, MemoryRecord, as_utc
@@ -511,6 +512,132 @@ class MemorySession:
         self._require_open()
         self.audit.log(kind, actor=self.actor, owner=owner, detail=detail, record_id=record_id)
 
+    def _log_duplicate(self, owner: str, kind: MemoryKind, record_id: str) -> None:
+        """Record an idempotent duplicate without claiming a mutation happened."""
+        self._log(
+            EVENT_MEMORY_ACCESS,
+            owner,
+            f"remember duplicate kind={kind.value}; existing record preserved",
+            record_id,
+        )
+
+    @staticmethod
+    def _records_equivalent(existing: MemoryRecord, candidate: MemoryRecord) -> bool:
+        """Whether a retry carries the same material record data.
+
+        Lifecycle fields (``created_at``, access counters, verification,
+        supersession, archive state) are deliberately excluded: they describe
+        what happened to the record, not what the caller asked to store.
+        """
+        fields = (
+            "owner",
+            "kind",
+            "content",
+            "summary",
+            "source",
+            "source_reference",
+            "confidence",
+            "importance",
+            "valid_from",
+            "valid_until",
+            "entities",
+            "relations",
+            "evidence_ids",
+            "task_refs",
+            "tags",
+            "metadata",
+        )
+        return all(getattr(existing, name) == getattr(candidate, name) for name in fields)
+
+    @staticmethod
+    def _existing_record(
+        memory: Any, kind: MemoryKind, record_id: str
+    ) -> MemoryRecord | None:
+        if kind is MemoryKind.WORKING:
+            return memory.working.peek(record_id)
+        return memory.database.get(record_id)
+
+    @staticmethod
+    def _preserve_lifecycle(
+        existing: MemoryRecord, candidate: MemoryRecord
+    ) -> MemoryRecord:
+        """Keep the lifecycle of the record an explicit update is replacing."""
+        return replace(
+            candidate,
+            created_at=existing.created_at,
+            valid_from=(
+                candidate.valid_from if candidate.valid_from is not None else existing.valid_from
+            ),
+            valid_until=(
+                candidate.valid_until if candidate.valid_until is not None else existing.valid_until
+            ),
+            verification=existing.verification,
+            access_count=existing.access_count,
+            last_accessed=existing.last_accessed,
+            superseded_by=existing.superseded_by,
+            supersedes=existing.supersedes,
+            archived=existing.archived,
+        )
+
+    def _persist_record(
+        self,
+        memory: Any,
+        record: MemoryRecord,
+        *,
+        target: str,
+        update_existing: bool,
+    ) -> tuple[MemoryRecord, bool]:
+        """Store a preview under the governed write rules.
+
+        Returns ``(record, changed)``. A duplicate is idempotent when the
+        material data matches; a materially different duplicate is a conflict
+        unless the caller explicitly asked to update. A conflict never writes.
+        """
+        existing = self._existing_record(memory, record.kind, record.record_id)
+        if existing is not None:
+            if self._records_equivalent(existing, record):
+                self._log_duplicate(target, record.kind, existing.record_id)
+                return existing, False
+            if not update_existing:
+                self._log(
+                    EVENT_MEMORY_ACCESS,
+                    target,
+                    f"remember conflict kind={record.kind.value}; existing record preserved",
+                    record.record_id,
+                )
+                raise MemoryConflictError(
+                    f"A record with id {record.record_id!r} already exists with different data."
+                )
+            record = self._preserve_lifecycle(existing, record)
+            if record.kind is MemoryKind.WORKING:
+                return memory.working.update(record), True
+            return memory.database.update(record), True
+        try:
+            if record.kind is MemoryKind.WORKING:
+                return memory.working.insert(record), True
+            return memory.database.insert(record), True
+        except MemoryConflictError:
+            current = self._existing_record(memory, record.kind, record.record_id)
+            if current is None:
+                raise
+            if self._records_equivalent(current, record):
+                self._log_duplicate(target, record.kind, current.record_id)
+                return current, False
+            if not update_existing:
+                self._log(
+                    EVENT_MEMORY_ACCESS,
+                    target,
+                    f"remember conflict kind={record.kind.value}; existing record preserved",
+                    record.record_id,
+                )
+                raise MemoryConflictError(
+                    f"A record with id {record.record_id!r} already exists with different data."
+                ) from None
+            record = self._preserve_lifecycle(current, record)
+            if record.kind is MemoryKind.WORKING:
+                return memory.working.put(record), True
+            return memory.database.update(record), True
+
     # -- write ------------------------------------------------------------
     def remember(
         self,
@@ -533,12 +660,19 @@ class MemorySession:
         metadata: Mapping[str, Any] | None = None,
         record_id: str | None = None,
         created_at: datetime | None = None,
+        update_existing: bool = False,
     ) -> MemoryRecord:
         """Capture one memory into the actor's own store.
 
         ``record_id`` is optional and keeps a caller's own stable identifier
         (the legacy cognitive loop names an observation by its own id). Normal
         callers omit it and receive the content-addressed id.
+
+        Ordinary capture is insert-only: a duplicate id returns the existing
+        record when the material data matches, and raises
+        :class:`~core.memory_db.MemoryConflictError` when it differs.
+        ``update_existing=True`` is the explicit replace-or-create operation for
+        a caller that really means to update.
         """
         target = self._require_own(owner)
         kind_value = kind if isinstance(kind, MemoryKind) else MemoryKind(str(kind))
@@ -561,23 +695,33 @@ class MemorySession:
             "record_id": record_id,
             "created_at": created_at,
         }
-        if kind_value is MemoryKind.WORKING:
-            record = memory.capture(content, **kwargs)
-            record_payload(record)
-        else:
-            preview = memory.capture(content, persist=False, **kwargs)
-            record_payload(preview)
-            record = memory.database.save(preview)
-        self._log(
-            EVENT_MEMORY_MUTATION,
-            target,
-            f"remembered kind={record.kind.value}",
-            record.record_id,
+        preview = memory.capture(content, persist=False, **kwargs)
+        record_payload(preview)
+        record, changed = self._persist_record(
+            memory,
+            preview,
+            target=target,
+            update_existing=update_existing,
         )
+        if changed:
+            self._log(
+                EVENT_MEMORY_MUTATION,
+                target,
+                f"remembered kind={record.kind.value}",
+                record.record_id,
+            )
         return record
 
-    def remember_contract(self, payload: Mapping[str, Any]) -> MemoryRecord:
-        """Validate a ``MemoryRecord.v1`` payload and store it in the actor's store."""
+    def remember_contract(
+        self, payload: Mapping[str, Any], *, update_existing: bool = False
+    ) -> MemoryRecord:
+        """Validate a ``MemoryRecord.v1`` payload and store it in the actor's store.
+
+        A repeated id is idempotent when the material record data matches; a
+        materially different duplicate raises
+        :class:`~core.memory_db.MemoryConflictError` unless
+        ``update_existing=True`` explicitly asks for a replace-or-create write.
+        """
         stamped = validate_record(dict(payload))
         record = MemoryRecord.from_primitive(stamped)
         record_owner = owner_for(record.owner or self.actor)
@@ -590,16 +734,19 @@ class MemorySession:
             # payload agree; the identity is still exactly the actor's own.
             record = replace(record, owner=target)
         memory = self._registry.owner_memory(target, reader=self.actor)
-        if record.kind is MemoryKind.WORKING:
-            saved = memory.working.put(record)
-        else:
-            saved = memory.database.save(record)
-        self._log(
-            EVENT_MEMORY_MUTATION,
-            target,
-            f"remembered kind={saved.kind.value}",
-            saved.record_id,
+        saved, changed = self._persist_record(
+            memory,
+            record,
+            target=target,
+            update_existing=update_existing,
         )
+        if changed:
+            self._log(
+                EVENT_MEMORY_MUTATION,
+                target,
+                f"remembered kind={saved.kind.value}",
+                saved.record_id,
+            )
         return saved
 
     def correct(
@@ -668,10 +815,15 @@ class MemorySession:
         memory = self._registry.owner_memory(target, reader=self.actor)
         report = memory.promote_working(minimum_importance=minimum_importance)
         if report.changed:
+            already = len(getattr(report, "already_present", ()))
+            skipped = len(report.skipped) - already
             self._log(
                 EVENT_MEMORY_MUTATION,
                 target,
-                f"promoted {len(report.promoted)} working item(s)",
+                (
+                    f"promoted {len(report.promoted)} working item(s); "
+                    f"already present={already}; below threshold={skipped}"
+                ),
             )
         return report
 
@@ -908,6 +1060,7 @@ __all__ = [
     "LEGACY_OWNERS",
     "LEGACY_TITLES",
     "LegacyStoreAdapter",
+    "MemoryConflictError",
     "MemorySession",
     "MemoryStoreRegistry",
     "default_session",

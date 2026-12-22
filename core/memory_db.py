@@ -97,6 +97,15 @@ class MemoryDatabaseError(RuntimeError):
     """A memory-database failure a caller must handle (never swallowed)."""
 
 
+class MemoryConflictError(MemoryDatabaseError):
+    """A write conflicts with the record already stored under that id.
+
+    Ordinary capture is insert-only: a duplicate id is either an idempotent
+    retry or a conflict, never a silent replacement. An explicit update or
+    upsert is the caller's deliberate choice.
+    """
+
+
 @dataclass
 class MemoryLoadReport:
     """What one read actually did -- including what it could not read."""
@@ -490,16 +499,153 @@ class MemoryDatabase:
         return self.schema_version
 
     # -- writes -------------------------------------------------------------
+    @staticmethod
+    def _row_values(record: MemoryRecord, payload: str) -> tuple[Any, ...]:
+        """The 16 bound values of one ``memories`` row, in column order."""
+        return (
+            record.record_id,
+            record.kind.value,
+            record.owner,
+            record.source,
+            record.verification,
+            record.confidence,
+            record.importance,
+            record.created_at.isoformat(),
+            record.valid_from.isoformat() if record.valid_from else None,
+            record.valid_until.isoformat() if record.valid_until else None,
+            record.access_count,
+            record.last_accessed.isoformat() if record.last_accessed else None,
+            record.superseded_by,
+            record.supersedes,
+            1 if record.archived else 0,
+            payload,
+        )
+
+    @staticmethod
+    def _write_terms(
+        connection: sqlite3.Connection, record: MemoryRecord, terms: Sequence[str]
+    ) -> None:
+        connection.execute(
+            "DELETE FROM memory_terms WHERE record_id=?", (record.record_id,)
+        )
+        connection.executemany(
+            "INSERT INTO memory_terms(record_id, term) VALUES(?,?)",
+            [(record.record_id, term) for term in terms],
+        )
+
+    @classmethod
+    def _insert_row(
+        cls,
+        connection: sqlite3.Connection,
+        record: MemoryRecord,
+        payload: str,
+        terms: Sequence[str],
+    ) -> None:
+        """Insert one row; an existing id is an IntegrityError, never an update."""
+        try:
+            connection.execute(
+                """
+                INSERT INTO memories(
+                    record_id, kind, owner, source, verification, confidence,
+                    importance, created_at, valid_from, valid_until, access_count,
+                    last_accessed, superseded_by, supersedes, archived, payload
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                cls._row_values(record, payload),
+            )
+        except sqlite3.IntegrityError as error:
+            raise MemoryConflictError(
+                f"A record with id {record.record_id!r} already exists."
+            ) from error
+        cls._write_terms(connection, record, terms)
+
+    @classmethod
+    def _update_row(
+        cls,
+        connection: sqlite3.Connection,
+        record: MemoryRecord,
+        payload: str,
+        terms: Sequence[str],
+    ) -> None:
+        """Update one existing row; never create one."""
+        values = cls._row_values(record, payload)
+        cursor = connection.execute(
+            """
+            UPDATE memories SET
+                kind=?, owner=?, source=?, verification=?, confidence=?,
+                importance=?, created_at=?, valid_from=?, valid_until=?,
+                access_count=?, last_accessed=?, superseded_by=?, supersedes=?,
+                archived=?, payload=?
+            WHERE record_id=?
+            """,
+            (*values[1:], record.record_id),
+        )
+        if cursor.rowcount == 0:
+            raise MemoryConflictError(
+                f"No record with id {record.record_id!r} exists to update."
+            )
+        cls._write_terms(connection, record, terms)
+
+    @classmethod
+    def _upsert_row(
+        cls,
+        connection: sqlite3.Connection,
+        record: MemoryRecord,
+        payload: str,
+        terms: Sequence[str],
+    ) -> None:
+        """Explicit replace-or-create write for the compatibility path."""
+        connection.execute(
+            """
+            INSERT INTO memories(
+                record_id, kind, owner, source, verification, confidence,
+                importance, created_at, valid_from, valid_until, access_count,
+                last_accessed, superseded_by, supersedes, archived, payload
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(record_id) DO UPDATE SET
+                kind=excluded.kind, owner=excluded.owner, source=excluded.source,
+                verification=excluded.verification, confidence=excluded.confidence,
+                importance=excluded.importance, created_at=excluded.created_at,
+                valid_from=excluded.valid_from, valid_until=excluded.valid_until,
+                access_count=excluded.access_count, last_accessed=excluded.last_accessed,
+                superseded_by=excluded.superseded_by, supersedes=excluded.supersedes,
+                archived=excluded.archived, payload=excluded.payload
+            """,
+            cls._row_values(record, payload),
+        )
+        cls._write_terms(connection, record, terms)
+
+    def _payloads(
+        self, records: Sequence[MemoryRecord]
+    ) -> list[tuple[MemoryRecord, str, list[str]]]:
+        for record in records:
+            self._check_owner(record.owner)
+        return [
+            (
+                record,
+                json.dumps(record.to_primitive(), ensure_ascii=False, sort_keys=True),
+                sorted(record.terms),
+            )
+            for record in records
+        ]
+
     def save(self, record: MemoryRecord) -> MemoryRecord:
+        """Compatibility alias for :meth:`upsert`.
+
+        Existing callers use ``save`` to land a correction or an explicit
+        lifecycle update. New ordinary capture should use :meth:`insert` so a
+        duplicate id is a conflict rather than a replacement.
+        """
+        return self.upsert(record)
+
+    def upsert(self, record: MemoryRecord) -> MemoryRecord:
         """Insert or replace one record and its search terms, atomically.
 
-        Replacing is how a *revision* lands: the caller stores the new record and
-        the superseded old one together through
-        :meth:`core.long_term_memory.LongTermMemory.correct`, so both are kept.
+        This is the explicit replace-or-create operation. It is deliberately
+        distinct from :meth:`insert`; a caller that uses it is saying that
+        replacing the stored record is intended.
         """
-        self._check_owner(record.owner)
-        payload = json.dumps(record.to_primitive(), ensure_ascii=False, sort_keys=True)
-        terms = sorted(record.terms)
+        payload, terms = self._payloads((record,))[0][1:]
         with self._transaction() as connection:
             existing = connection.execute(
                 "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
@@ -508,64 +654,94 @@ class MemoryDatabase:
                 raise MemoryDatabaseError(
                     "A record id already belongs to another owner; refusing to overwrite it."
                 )
-            connection.execute(
-                """
-                INSERT INTO memories(
-                    record_id, kind, owner, source, verification, confidence,
-                    importance, created_at, valid_from, valid_until, access_count,
-                    last_accessed, superseded_by, supersedes, archived, payload
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(record_id) DO UPDATE SET
-                    kind=excluded.kind, owner=excluded.owner, source=excluded.source,
-                    verification=excluded.verification, confidence=excluded.confidence,
-                    importance=excluded.importance, created_at=excluded.created_at,
-                    valid_from=excluded.valid_from, valid_until=excluded.valid_until,
-                    access_count=excluded.access_count, last_accessed=excluded.last_accessed,
-                    superseded_by=excluded.superseded_by, supersedes=excluded.supersedes,
-                    archived=excluded.archived, payload=excluded.payload
-                """,
-                (
-                    record.record_id,
-                    record.kind.value,
-                    record.owner,
-                    record.source,
-                    record.verification,
-                    record.confidence,
-                    record.importance,
-                    record.created_at.isoformat(),
-                    record.valid_from.isoformat() if record.valid_from else None,
-                    record.valid_until.isoformat() if record.valid_until else None,
-                    record.access_count,
-                    record.last_accessed.isoformat() if record.last_accessed else None,
-                    record.superseded_by,
-                    record.supersedes,
-                    1 if record.archived else 0,
-                    payload,
-                ),
-            )
-            connection.execute(
-                "DELETE FROM memory_terms WHERE record_id=?", (record.record_id,)
-            )
-            connection.executemany(
-                "INSERT INTO memory_terms(record_id, term) VALUES(?,?)",
-                [(record.record_id, term) for term in terms],
-            )
+            self._upsert_row(connection, record, payload, terms)
         return record
 
-    def save_many(self, records: Sequence[MemoryRecord]) -> int:
-        """Store several records in **one** transaction (all or nothing)."""
+    def insert(self, record: MemoryRecord) -> MemoryRecord:
+        """Insert one record, refusing an existing ``record_id`` atomically."""
+        payload, terms = self._payloads((record,))[0][1:]
+        with self._transaction() as connection:
+            existing = connection.execute(
+                "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
+            ).fetchone()
+            if existing is not None:
+                if str(existing[0]) != record.owner:
+                    raise MemoryDatabaseError(
+                        "A record id already belongs to another owner; refusing to overwrite it."
+                    )
+                raise MemoryConflictError(
+                    f"A record with id {record.record_id!r} already exists."
+                )
+            self._insert_row(connection, record, payload, terms)
+        return record
+
+    def update(self, record: MemoryRecord) -> MemoryRecord:
+        """Update one existing record, refusing a missing ``record_id`` atomically.
+
+        Schema v1 has no revision column, so this is deliberately a
+        last-writer-wins update. The insert-only path is the safe default for
+        ordinary capture; optimistic concurrency is deferred rather than
+        pretending a revision guard exists.
+        """
+        payload, terms = self._payloads((record,))[0][1:]
+        with self._transaction() as connection:
+            existing = connection.execute(
+                "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
+            ).fetchone()
+            if existing is None:
+                raise MemoryConflictError(
+                    f"No record with id {record.record_id!r} exists to update."
+                )
+            if str(existing[0]) != record.owner:
+                raise MemoryDatabaseError(
+                    "A record id already belongs to another owner; refusing to overwrite it."
+                )
+            self._update_row(connection, record, payload, terms)
+        return record
+
+    def insert_many(self, records: Sequence[MemoryRecord]) -> int:
+        """Insert several records in one transaction, refusing any duplicate id.
+
+        The duplicate check and every insert share one transaction, so a
+        concurrent writer cannot turn this into a check-then-upsert race. If any
+        id already exists, nothing in the batch is written.
+        """
         if not records:
             return 0
-        for record in records:
-            self._check_owner(record.owner)
-        payloads = [
-            (
-                record,
-                json.dumps(record.to_primitive(), ensure_ascii=False, sort_keys=True),
-                sorted(record.terms),
-            )
-            for record in records
-        ]
+        payloads = self._payloads(records)
+        identifiers = [record.record_id for record in records]
+        if len(set(identifiers)) != len(identifiers):
+            raise MemoryConflictError("A batch cannot contain the same record id twice.")
+        with self._transaction() as connection:
+            for record, _payload, _terms in payloads:
+                existing = connection.execute(
+                    "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
+                ).fetchone()
+                if existing is not None:
+                    if str(existing[0]) != record.owner:
+                        raise MemoryDatabaseError(
+                            "A record id already belongs to another owner; refusing to overwrite it."
+                        )
+                    raise MemoryConflictError(
+                        f"A record with id {record.record_id!r} already exists."
+                    )
+            for record, payload, terms in payloads:
+                self._insert_row(connection, record, payload, terms)
+        return len(records)
+
+    def save_many(self, records: Sequence[MemoryRecord]) -> int:
+        """Store several records in **one** transaction (all or nothing).
+
+        This is the compatibility upsert batch used by correction, decay,
+        expiry, and explicit lifecycle writes. A duplicate id *inside one batch*
+        is refused rather than silently letting the last writer win.
+        """
+        if not records:
+            return 0
+        payloads = self._payloads(records)
+        identifiers = [record.record_id for record in records]
+        if len(set(identifiers)) != len(identifiers):
+            raise MemoryConflictError("A batch cannot contain the same record id twice.")
         with self._transaction() as connection:
             for record, payload, terms in payloads:
                 existing = connection.execute(
@@ -575,48 +751,7 @@ class MemoryDatabase:
                     raise MemoryDatabaseError(
                         "A record id already belongs to another owner; refusing to overwrite it."
                     )
-                connection.execute(
-                    """
-                    INSERT INTO memories(
-                        record_id, kind, owner, source, verification, confidence,
-                        importance, created_at, valid_from, valid_until, access_count,
-                        last_accessed, superseded_by, supersedes, archived, payload
-                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    ON CONFLICT(record_id) DO UPDATE SET
-                        kind=excluded.kind, owner=excluded.owner, source=excluded.source,
-                        verification=excluded.verification, confidence=excluded.confidence,
-                        importance=excluded.importance, created_at=excluded.created_at,
-                        valid_from=excluded.valid_from, valid_until=excluded.valid_until,
-                        access_count=excluded.access_count, last_accessed=excluded.last_accessed,
-                        superseded_by=excluded.superseded_by, supersedes=excluded.supersedes,
-                        archived=excluded.archived, payload=excluded.payload
-                    """,
-                    (
-                        record.record_id,
-                        record.kind.value,
-                        record.owner,
-                        record.source,
-                        record.verification,
-                        record.confidence,
-                        record.importance,
-                        record.created_at.isoformat(),
-                        record.valid_from.isoformat() if record.valid_from else None,
-                        record.valid_until.isoformat() if record.valid_until else None,
-                        record.access_count,
-                        record.last_accessed.isoformat() if record.last_accessed else None,
-                        record.superseded_by,
-                        record.supersedes,
-                        1 if record.archived else 0,
-                        payload,
-                    ),
-                )
-                connection.execute(
-                    "DELETE FROM memory_terms WHERE record_id=?", (record.record_id,)
-                )
-                connection.executemany(
-                    "INSERT INTO memory_terms(record_id, term) VALUES(?,?)",
-                    [(record.record_id, term) for term in terms],
-                )
+                self._upsert_row(connection, record, payload, terms)
         return len(records)
 
     def touch(self, record_ids: Sequence[str], *, moment: datetime | None = None) -> int:
@@ -1240,6 +1375,7 @@ __all__ = [
     "MEMORY_OWNER_KEY",
     "SCHEMA_VERSION",
     "BackupReport",
+    "MemoryConflictError",
     "MemoryDatabase",
     "MemoryDatabaseError",
     "MemoryLoadReport",

@@ -407,7 +407,7 @@ def test_working_promotion_is_atomic_when_the_durable_write_fails(tmp_path, monk
     def fail(_records):
         raise sqlite3.OperationalError("simulated write failure")
 
-    monkeypatch.setattr(memory.database, "save_many", fail)
+    monkeypatch.setattr(memory.database, "insert_many", fail)
     with pytest.raises(sqlite3.OperationalError):
         memory.promote_working(minimum_importance=0.5)
     assert memory.database.count(include_archived=True) == 0
@@ -474,7 +474,7 @@ def test_a_failed_durable_write_does_not_emit_a_mutation_event(tmp_path, monkeyp
     def fail(_record):
         raise sqlite3.OperationalError("simulated write failure")
 
-    monkeypatch.setattr(memory.database, "save", fail)
+    monkeypatch.setattr(memory.database, "insert", fail)
     with pytest.raises(sqlite3.OperationalError):
         session.remember("this must not look stored", kind="semantic")
     assert not [

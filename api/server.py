@@ -30,7 +30,7 @@ from core.learning_isolation import (
     PRIVATE_OWNERS,
     LearningAccessError,
 )
-from core.memory_api import MemorySession, open_session
+from core.memory_api import MemoryConflictError, MemorySession, open_session
 from core.memory_contracts import CONTRACT_VERSION, ContractError, record_payload
 from core.memory_record import SOURCES, VERIFICATIONS, MemoryKind, MemoryRecord
 from core.offline import NetworkDisabled, is_loopback_host
@@ -336,6 +336,10 @@ class _LocalApiHandler(BaseHTTPRequestHandler):
                     "VALIDATION_FAILED",
                     "The payload does not satisfy its versioned contract.",
                 )
+            )
+        except MemoryConflictError:
+            self._send_error(
+                ApiError(409, "MEMORY_DUPLICATE", "A record with this id already exists.")
             )
         except ValueError:
             self._send_error(
