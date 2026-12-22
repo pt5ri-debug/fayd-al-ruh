@@ -1,19 +1,22 @@
 """One unified, read-only view over a character's whole memory.
 
-A character's memory is spread across **three** stores, each written by a
+A character's memory is spread across **four** sources, each written by a
 different subsystem:
 
 * :class:`core.character_learning.CharacterLearning` -- the durable facts it was
   told and the exchanges it took part in (its personality memory);
 * :class:`core.character_learning_store.CharacterLearningStore` -- the
   provenance-carrying learning records the pipeline wrote;
+* :class:`core.long_term_memory.LongTermMemory` -- the owner's durable episodic,
+  semantic, and procedural records, read through the existing
+  :class:`core.memory_management.PersonalityMemoryRegistry`;
 * the character's isolated learning directory (the same store, resolved through
   the isolation policy).
 
 Each is bounded and correct on its own, but a *reader* -- the evaluation window,
-the CLI, the per-mouth chat -- has to open three things and know which one holds
-what. This module is the **one** place that answers "what does this character
-remember?" with a single object: :class:`CharacterMemoryView`.
+the CLI, the per-mouth chat -- has to open several things and know which one
+holds what. This module is the **one** place that answers "what does this
+character remember?" with a single object: :class:`CharacterMemoryView`.
 
 Honest by construction:
 
@@ -35,7 +38,7 @@ reader can rank or prune without a second formula.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -56,6 +59,8 @@ from core.learning_isolation import (
     is_private,
     owner_for,
 )
+from core.memory_record import DURABLE_KINDS, MemoryRecord
+from core.trusted_identity import TrustedIdentityError, require_private_authority
 
 #: The number of entries one view keeps per store, so a huge character memory
 #: cannot blow up a caller's transcript. Bounded like every other reader here.
@@ -83,25 +88,83 @@ class _ReadOnlyLearningStore:
 
 @dataclass(frozen=True)
 class MemoryEntry:
-    """One remembered thing, from any of the three stores.
+    """One remembered thing, from any of the view's read-only sources.
 
-    ``kind`` names which store it came from (``fact``, ``exchange``, ``record``),
-    ``text`` is the readable content, and ``provenance`` says where the knowledge
-    originated (the source reference, the citations, or ``""``). ``at`` is the
-    timestamp when one is known, so a decay reading has something to age.
+    ``kind`` names what it is (``fact``, ``exchange``, ``record``, or a durable
+    memory kind such as ``episodic``), ``text`` is the readable content, and
+    ``provenance`` says where the knowledge originated. ``at`` is the timestamp
+    when one is known, so a decay reading has something to age.
+
+    The remaining fields are additive: older callers construct an entry with
+    ``kind``/``text``/``provenance``/``at`` and keep working unchanged. A durable
+    record fills them from its own :class:`core.memory_record.MemoryRecord`; a
+    learning record fills the fields that record actually carries. The view never
+    invents a value, so an absent field stays empty.
     """
 
     kind: str
     text: str
     provenance: str = ""
     at: str = ""
+    store: str = ""
+    record_id: str = ""
+    owner: str = ""
+    memory_kind: str = ""
+    summary: str = ""
+    source: str = ""
+    source_reference: str = ""
+    confidence: float = 0.0
+    verification: str = ""
+    created_at: str = ""
+    valid_from: str = ""
+    valid_until: str = ""
+    archived: bool = False
+    superseded_by: str = ""
+    supersedes: str = ""
+    access_count: int = 0
+    last_accessed: str = ""
+    entities: tuple[str, ...] = ()
+    relations: tuple[tuple[str, str, str], ...] = ()
+    evidence_ids: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+    task_refs: tuple[str, ...] = ()
+    metadata: dict[str, Any] = field(default_factory=dict, hash=False)
 
     def describe(self) -> str:
-        suffix = f" ({self.provenance})" if self.provenance else ""
+        details = [value for value in (self.provenance, self.verification) if value]
+        suffix = f" ({', '.join(details)})" if details else ""
         return f"[{self.kind}] {self.text}{suffix}"
 
-    def to_primitive(self) -> dict[str, str]:
-        return {"kind": self.kind, "text": self.text, "provenance": self.provenance, "at": self.at}
+    def to_primitive(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "text": self.text,
+            "provenance": self.provenance,
+            "at": self.at,
+            "store": self.store,
+            "record_id": self.record_id,
+            "owner": self.owner,
+            "memory_kind": self.memory_kind,
+            "summary": self.summary,
+            "source": self.source,
+            "source_reference": self.source_reference,
+            "confidence": self.confidence,
+            "verification": self.verification,
+            "created_at": self.created_at,
+            "valid_from": self.valid_from,
+            "valid_until": self.valid_until,
+            "archived": self.archived,
+            "superseded_by": self.superseded_by,
+            "supersedes": self.supersedes,
+            "access_count": self.access_count,
+            "last_accessed": self.last_accessed,
+            "entities": list(self.entities),
+            "relations": [list(relation) for relation in self.relations],
+            "evidence_ids": list(self.evidence_ids),
+            "tags": list(self.tags),
+            "task_refs": list(self.task_refs),
+            "metadata": dict(self.metadata),
+        }
 
 
 @dataclass(frozen=True)
@@ -119,7 +182,14 @@ class MemorySearchHit:
 
 @dataclass(frozen=True)
 class MemoryStats:
-    """An honest count of what one character's memory holds."""
+    """An honest count of what one character's memory holds.
+
+    The original four counts stay exactly where they were, so an existing caller
+    (including one that constructs the dataclass positionally) is unaffected.
+    ``episodic``/``semantic``/``procedural`` are the additive durable counts;
+    ``total`` keeps its original meaning and ``all_total`` adds the durable
+    records.
+    """
 
     owner: str
     facts: int
@@ -128,10 +198,18 @@ class MemoryStats:
     private: bool
     allowed: bool = True
     reason: str = ""
+    episodic: int = 0
+    semantic: int = 0
+    procedural: int = 0
+    durable_total: int = 0
 
     @property
     def total(self) -> int:
         return self.facts + self.exchanges + self.records
+
+    @property
+    def all_total(self) -> int:
+        return self.total + self.durable_total
 
     def describe(self) -> str:
         flag = " (private)" if self.private else ""
@@ -139,7 +217,9 @@ class MemoryStats:
             return f"{self.owner}{flag}: access denied ({self.reason})"
         return (
             f"{self.owner}{flag}: {self.facts}/{MAX_FACTS} facts, "
-            f"{self.exchanges}/{MAX_EXCHANGES} exchanges, {self.records} records"
+            f"{self.exchanges}/{MAX_EXCHANGES} exchanges, {self.records} records; "
+            f"durable: episodic={self.episodic}, semantic={self.semantic}, "
+            f"procedural={self.procedural}"
         )
 
 
@@ -172,6 +252,18 @@ class CharacterMemoryView:
         self.decision = decide(self.reader, self.owner)
         self.allowed = self.decision.allowed
         self.denied_reason = "" if self.allowed else self.decision.reason
+        # A private owner's own view still needs that owner's trusted capability.
+        # Check it before any store is opened, so a missing capability is an
+        # honest denial rather than a late exception from deep inside a reader.
+        if self.allowed and is_private(self.owner):
+            try:
+                require_private_authority(
+                    self.owner, self._authority, operation="reading memory"
+                )
+            except TrustedIdentityError as error:
+                self.allowed = False
+                self.denied_reason = str(error)
+        self._durable_registry: Any | None = None
 
     @property
     def root(self) -> str | Path | None:
@@ -185,18 +277,28 @@ class CharacterMemoryView:
     # -- reading ------------------------------------------------------------
 
     def entries(self, *, limit: int = DEFAULT_LIMIT) -> tuple[MemoryEntry, ...]:
-        """Every remembered entry, facts and exchanges and records, bounded.
+        """Every remembered entry, facts, exchanges, records, and durable memory.
 
-        Records are included only when the owner's records may be read (a private
-        character's records are omitted rather than exposed), so the view is
-        isolation-safe by construction.
+        Records and durable records are included only when the owner may be read
+        (a private character's records are omitted rather than exposed), so the
+        view is isolation-safe by construction. The durable half is bounded by the
+        same ``limit`` and is read through the existing policy-enforcing
+        :class:`core.memory_management.PersonalityMemoryRegistry`.
         """
         if not self.allowed:
             return ()
         collected: list[MemoryEntry] = []
         learning = self._learning()
         for fact in learning.facts():
-            collected.append(MemoryEntry(kind="fact", text=fact, provenance="told"))
+            collected.append(
+                MemoryEntry(
+                    kind="fact",
+                    text=fact,
+                    provenance="told",
+                    store="facts",
+                    owner=self.owner,
+                )
+            )
         for exchange in learning.exchanges():
             collected.append(
                 MemoryEntry(
@@ -204,13 +306,18 @@ class CharacterMemoryView:
                     text=f"Q: {exchange.question} → A: {exchange.answer}",
                     provenance=", ".join(exchange.citations) or ("web" if exchange.used_web else ""),
                     at=exchange.at,
+                    store="exchanges",
+                    owner=self.owner,
                 )
             )
         collected.extend(self._record_entries())
+        remaining = max(0, limit - len(collected))
+        if remaining:
+            collected.extend(self._durable_entries(limit=remaining))
         return tuple(collected[:limit])
 
     def stats(self) -> MemoryStats:
-        """The counts of the three stores, read honestly (zero when denied)."""
+        """The counts of every store, read honestly (zero when denied)."""
         if not self.allowed:
             return MemoryStats(
                 owner=self.owner,
@@ -222,12 +329,17 @@ class CharacterMemoryView:
                 reason=self.denied_reason,
             )
         learning = self._learning()
+        durable = self._durable_counts()
         return MemoryStats(
             owner=self.owner,
             facts=len(learning.facts()),
             exchanges=len(learning.exchanges()),
             records=self._record_count(),
             private=is_private(self.owner),
+            episodic=durable["episodic"],
+            semantic=durable["semantic"],
+            procedural=durable["procedural"],
+            durable_total=sum(durable.values()),
         )
 
     def describe(self) -> str:
@@ -440,11 +552,87 @@ class CharacterMemoryView:
                         text=str(text),
                         provenance=str(provenance),
                         at=str(getattr(record, "created_at", "")),
+                        store="learning_records",
+                        record_id=str(getattr(record, "record_id", "")),
+                        owner=str(getattr(record, "owner", self.owner)),
+                        memory_kind="record",
+                        source=str(getattr(record, "source_type", "")),
+                        source_reference=str(getattr(record, "source_reference", "")),
+                        confidence=float(getattr(record, "confidence", 0.0)),
+                        verification=str(getattr(record, "verification", "")),
+                        created_at=str(getattr(record, "created_at", "")),
+                        evidence_ids=tuple(getattr(record, "evidence", ()) or ()),
+                        metadata=dict(getattr(record, "metadata", {}) or {}),
                     )
                 )
         except Exception:
             return []
         return out
+
+    def _durable_memory(self):
+        """The owner's durable memory as this reader, or ``None``.
+
+        The existing :class:`core.memory_management.PersonalityMemoryRegistry`
+        resolves the path from the owner and applies the isolation policy; the
+        view never constructs an owner path itself. The registry's public
+        ``db_path`` is consulted only after the private-owner capability check,
+        and the database is opened only when the file already exists, so a
+        read-only view never creates an empty store merely by being built.
+        """
+        if not self.allowed:
+            return None
+        try:
+            require_private_authority(
+                self.owner, self._authority, operation="reading memory"
+            )
+            from core.memory_management import PersonalityMemoryRegistry
+
+            if self._durable_registry is None:
+                self._durable_registry = PersonalityMemoryRegistry(
+                    data_root=self._root, authority=self._authority
+                )
+            path = self._durable_registry.db_path(self.owner)
+            if not path.is_file():
+                return None
+            return self._durable_registry.owner_memory(
+                self.owner, reader=self.reader
+            )
+        except (LearningAccessError, OSError, ValueError):
+            return None
+
+    def _durable_counts(self) -> dict[str, int]:
+        """The durable counts by kind, zero-filled and honest."""
+        counts = {kind.value: 0 for kind in DURABLE_KINDS}
+        memory = self._durable_memory()
+        if memory is None:
+            return counts
+        for kind in DURABLE_KINDS:
+            try:
+                counts[kind.value] = int(
+                    memory.count(kind=kind, include_archived=True)
+                )
+            except Exception:
+                counts[kind.value] = 0
+        return counts
+
+    def _durable_entries(self, *, limit: int) -> list[MemoryEntry]:
+        """A bounded page of durable records, read without touching them."""
+        if limit <= 0:
+            return []
+        memory = self._durable_memory()
+        if memory is None:
+            return []
+        try:
+            page, _report = memory.page(
+                include_archived=True, limit=limit, offset=0
+            )
+        except Exception:
+            return []
+        return [
+            _durable_entry(record)
+            for record in page
+            if record.kind in DURABLE_KINDS
+        ]
 
     def _record_store(self):
         """The character's own record store, or ``None`` when it may not be read.
@@ -486,6 +674,46 @@ class CharacterMemoryView:
         lowered = text.lower()
         hits = sum(1 for token in tokens if token in lowered)
         return hits / len(tokens)
+
+
+def _durable_entry(record: MemoryRecord) -> MemoryEntry:
+    """Project one durable record into the view's additive entry shape.
+
+    Every value comes from the record itself. The function does not read a
+    database, normalise content, or invent a missing provenance field.
+    """
+    created_at = record.created_at.isoformat()
+    return MemoryEntry(
+        kind=record.kind.value,
+        text=record.content,
+        provenance=record.source_reference or record.source,
+        at=created_at,
+        store="durable",
+        record_id=record.record_id,
+        owner=record.owner,
+        memory_kind=record.kind.value,
+        summary=record.summary,
+        source=record.source,
+        source_reference=record.source_reference,
+        confidence=record.confidence,
+        verification=record.verification,
+        created_at=created_at,
+        valid_from=record.valid_from.isoformat() if record.valid_from else "",
+        valid_until=record.valid_until.isoformat() if record.valid_until else "",
+        archived=record.archived,
+        superseded_by=record.superseded_by,
+        supersedes=record.supersedes,
+        access_count=record.access_count,
+        last_accessed=(
+            record.last_accessed.isoformat() if record.last_accessed else ""
+        ),
+        entities=tuple(record.entities),
+        relations=tuple(record.relations),
+        evidence_ids=tuple(record.evidence_ids),
+        tags=tuple(record.tags),
+        task_refs=tuple(record.task_refs),
+        metadata=dict(record.metadata),
+    )
 
 
 def apply_fact_decay(
