@@ -425,11 +425,17 @@ class MemoryDatabase:
         return connection
 
     @contextmanager
-    def _transaction(self) -> Iterator[sqlite3.Connection]:
-        """Run a block in one transaction; roll back on any error."""
+    def _transaction(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+        """Run a block in one transaction; roll back on any error.
+
+        ``immediate=True`` takes the write lock before the block reads, so an
+        insert-only check-and-write cannot race another writer between the
+        existence check and the insert. Existing callers keep the deferred
+        behaviour.
+        """
         connection = self._connect()
         try:
-            connection.execute("BEGIN")
+            connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
             yield connection
             connection.commit()
         except BaseException:
@@ -658,9 +664,14 @@ class MemoryDatabase:
         return record
 
     def insert(self, record: MemoryRecord) -> MemoryRecord:
-        """Insert one record, refusing an existing ``record_id`` atomically."""
+        """Insert one record, refusing an existing ``record_id`` atomically.
+
+        The transaction takes the write lock before checking the id, so a
+        competing insert cannot slip between the check and the write; the
+        primary-key constraint remains the final guard.
+        """
         payload, terms = self._payloads((record,))[0][1:]
-        with self._transaction() as connection:
+        with self._transaction(immediate=True) as connection:
             existing = connection.execute(
                 "SELECT owner FROM memories WHERE record_id=?", (record.record_id,)
             ).fetchone()
