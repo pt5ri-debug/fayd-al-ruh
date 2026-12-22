@@ -28,7 +28,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +58,7 @@ from core.memory_contracts import (
 )
 from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import PromotionOutcome, promote_memory_records
-from core.memory_record import MemoryKind, MemoryRecord
+from core.memory_record import MemoryKind, MemoryRecord, as_utc
 from core.memory_retrieval import MemoryRetriever, RetrievalReport
 from core.storage_registry import (
     LEGACY_OWNERS as REGISTRY_LEGACY_OWNERS,
@@ -703,9 +703,13 @@ class MemorySession:
             include_archived = bool(payload.get("include_archived", include_archived))
             touch = bool(payload.get("touch", touch))
             tags = payload.get("tags", tags)
-            valid_at = _parse_time(payload.get("valid_at")) or valid_at
+            parsed_valid_at = _parse_time(payload.get("valid_at"))
+            if parsed_valid_at is not None:
+                valid_at = parsed_valid_at
             window = payload.get("created_between")
             if window is not None:
+                if not isinstance(window, (list, tuple)) or len(window) != 2:
+                    raise ValueError("A creation-time window must contain exactly two entries.")
                 created_between = (_parse_time(window[0]), _parse_time(window[1]))
         else:
             query_text = str(query)
@@ -756,13 +760,27 @@ class MemorySession:
         return int(value)
 
     def search_terms(
-        self, terms: Sequence[str], *, owner: str | None = None, limit: int = 50
+        self,
+        terms: Sequence[str],
+        *,
+        owner: str | None = None,
+        limit: int = 50,
+        include_archived: bool = False,
     ) -> tuple[str, ...]:
-        """Owner-scoped term index; never exposes another owner's ids."""
+        """Owner-scoped term index; never exposes another owner's ids.
+
+        Ordinary lookup excludes archived and superseded records, so a caller
+        cannot use the raw index to discover ids the retrieval path would hide.
+        ``include_archived=True`` is the explicit historical read.
+        """
         target = owner_for(owner or self.actor)
         self._authorize(target, "search")
         memory = self._registry.read_memory(self.actor, target)
-        ids = tuple(memory.database.search_terms(list(terms), limit=limit))
+        ids = tuple(
+            memory.database.search_terms(
+                list(terms), limit=limit, include_archived=include_archived
+            )
+        )
         self._log(EVENT_MEMORY_SEARCH, target, f"term index ({len(ids)} id(s))")
         return ids
 
@@ -866,17 +884,24 @@ def default_session(
 
 
 def _parse_time(value: Any) -> datetime | None:
+    """Parse an optional ISO timestamp; a malformed value is rejected.
+
+    ``None`` and the empty string mean "no filter". Any other non-datetime value
+    must be a parseable ISO timestamp. Silently returning ``None`` for a typo
+    would drop the filter and broaden the query, so this raises ``ValueError``
+    instead; the HTTP layer already maps that to a 422 validation response.
+    """
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
-        return value
+        return as_utc(value)
+    if not isinstance(value, str):
+        raise ValueError("A temporal filter must be an ISO timestamp string or datetime.")
     try:
-        parsed = datetime.fromisoformat(str(value))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed
+        parsed = datetime.fromisoformat(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError("A temporal filter is not a valid ISO timestamp.") from error
+    return as_utc(parsed)
 
 
 __all__ = [

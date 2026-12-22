@@ -47,6 +47,8 @@ from core.memory_record import (
     SOURCE_USER,
     MemoryKind,
     MemoryRecord,
+    as_utc,
+    normalise_window,
     now_utc,
 )
 from core.tokenize import tokenize
@@ -222,35 +224,81 @@ class MemoryRetriever:
         one access per returned hit -- the frequency signal -- and nothing else is
         reinforced.
         """
-        if limit < 1:
+        if not isinstance(query, str):
+            raise ValueError("A retrieval query must be a string.")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
             raise ValueError("Retrieval limit must be at least 1.")
         if limit > MAX_LIMIT:
             limit = MAX_LIMIT
-        cleaned = (query or "").strip()
+        if (
+            not isinstance(min_score, (int, float))
+            or isinstance(min_score, bool)
+            or not 0.0 <= min_score <= 1.0
+        ):
+            raise ValueError("Retrieval min_score must be between 0 and 1.")
+        window = normalise_window(created_between)
+        if valid_at is not None and not isinstance(valid_at, datetime):
+            raise ValueError("A validity filter must be a datetime or None.")
+        normalised_valid_at = as_utc(valid_at) if valid_at is not None else None
+        cleaned = query.strip()
         query_terms = tokenize(cleaned) if cleaned else set()
         kind_values = [kind if isinstance(kind, MemoryKind) else MemoryKind(str(kind))
                        for kind in (kinds or ())]
         wanted_tags = {tag.casefold() for tag in tags if tag}
         wanted_entities = {entity.casefold() for entity in entities if entity}
+        user_filter = bool(
+            kind_values
+            or window is not None
+            or normalised_valid_at is not None
+            or wanted_tags
+            or wanted_entities
+        )
 
-        # Candidate pool: the term index narrows it, then a bounded page covers
-        # the entity/tag filters the index cannot express.
+        # Candidate pool. Database-side filters are applied before any limit; a
+        # tag/entity filter (which lives in the JSON payload) is applied while
+        # paging, and paging continues until the source is exhausted.
         candidates: dict[str, MemoryRecord] = {}
         report = RetrievalReport(query=cleaned, terms=tuple(sorted(query_terms)))
         if query_terms:
             for record_id in self.memory.database.search_terms(
-                sorted(query_terms), limit=max(limit * 8, 64)
+                sorted(query_terms),
+                limit=None if user_filter else max(limit * 8, 64),
+                kinds=kind_values or None,
+                include_archived=include_archived,
+                created_between=window,
+                valid_at=normalised_valid_at,
             ):
                 record = self.memory.database.get(record_id)
                 if record is not None:
                     candidates[record_id] = record
-        # Always include a bounded page so a filter-only query (no terms) works.
-        page, page_report = self.memory.page(
-            include_archived=include_archived, limit=max(limit * 4, 100)
-        )
-        report.skipped += page_report.skipped
-        for record in page:
-            candidates.setdefault(record.record_id, record)
+        # A query with user filters is already covered by the filtered term index;
+        # a filter-only query (no terms) still needs a paged scan. With no user
+        # filter at all, keep the original bounded fallback page.
+        page_size = max(limit * 4, 100)
+        if not (query_terms and user_filter):
+            kind_scan = kind_values or (None,)
+            for kind_value in kind_scan:
+                offset = 0
+                while True:
+                    page, page_report = self.memory.page(
+                        kind=kind_value,
+                        include_archived=include_archived,
+                        created_between=window,
+                        valid_at=normalised_valid_at,
+                        limit=page_size,
+                        offset=offset,
+                    )
+                    report.skipped += page_report.skipped
+                    for record in page:
+                        candidates.setdefault(record.record_id, record)
+                    scanned = getattr(page_report, "scanned", len(page))
+                    # With no query and no user filter this is the original
+                    # bounded fallback page, not a scan of the whole store.
+                    if not query_terms and not user_filter:
+                        break
+                    if scanned == 0 or scanned < page_size:
+                        break
+                    offset += scanned
 
         semantic_scores = (
             self._semantic_scores(cleaned, candidates.values()) if cleaned else {}
@@ -272,13 +320,13 @@ class MemoryRetriever:
                 {entity.casefold() for entity in record.entities}
             ):
                 continue
-            if created_between is not None:
-                start, end = created_between
+            if window is not None:
+                start, end = window
                 if start is not None and record.created_at < start:
                     continue
                 if end is not None and record.created_at > end:
                     continue
-            if valid_at is not None and not record.is_valid_at(valid_at):
+            if normalised_valid_at is not None and not record.is_valid_at(normalised_valid_at):
                 continue
             record_terms = record.terms
             overlap = query_terms & record_terms

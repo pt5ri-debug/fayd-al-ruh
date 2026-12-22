@@ -112,6 +112,40 @@ def _aware(moment: datetime | None) -> datetime | None:
     return moment.astimezone(UTC)
 
 
+def as_utc(moment: datetime) -> datetime:
+    """Return an aware UTC timestamp; a naive value is read as UTC."""
+    return _aware(moment) or now_utc()
+
+
+def normalise_window(
+    window: tuple[datetime | None, datetime | None] | None,
+) -> tuple[datetime | None, datetime | None] | None:
+    """Validate and normalise an inclusive creation-time window.
+
+    A window must contain exactly two entries, each a ``datetime`` or ``None``.
+    The start may not be after the end. Naive timestamps are read as UTC, matching
+    the record contract, so an aware record and a naive filter never compare
+    inconsistently. ``None`` means "no window"; an empty string is not accepted.
+    """
+    if window is None:
+        return None
+    if not isinstance(window, (tuple, list)) or len(window) != 2:
+        raise ValueError("A creation-time window must contain exactly two entries.")
+    start, end = window
+    for moment in (start, end):
+        if moment is not None and not isinstance(moment, datetime):
+            raise ValueError("A creation-time window entry must be a datetime or None.")
+    normalised_start = as_utc(start) if start is not None else None
+    normalised_end = as_utc(end) if end is not None else None
+    if (
+        normalised_start is not None
+        and normalised_end is not None
+        and normalised_start > normalised_end
+    ):
+        raise ValueError("A creation-time window cannot start after it ends.")
+    return normalised_start, normalised_end
+
+
 def make_memory_id(kind: MemoryKind | str, content: str, *, owner: str = "") -> str:
     """A stable, content-addressed memory id.
 
@@ -385,8 +419,10 @@ __all__ = [
     "VERIFICATION_VERIFIED",
     "MemoryKind",
     "MemoryRecord",
+    "as_utc",
     "content_tokens",
     "make_memory_id",
+    "normalise_window",
     "now_utc",
     "supersede",
     "term_list",

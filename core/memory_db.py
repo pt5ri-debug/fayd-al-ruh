@@ -40,9 +40,12 @@ from typing import Any
 
 from core.memory_record import (
     DURABLE_KINDS,
+    VERIFICATION_SUPERSEDED,
     MemoryKind,
     MemoryRecord,
+    as_utc,
     make_memory_id,
+    normalise_window,
 )
 from core.storage_registry import StorageRegistry, _reject_symlink_components
 from core.trusted_identity import TrustedActor, require_private_authority
@@ -101,6 +104,7 @@ class MemoryLoadReport:
     loaded: int = 0
     skipped: int = 0
     reasons: list[str] = field(default_factory=list)
+    scanned: int = 0
 
     @property
     def ok(self) -> bool:
@@ -735,6 +739,10 @@ class MemoryDatabase:
             raise ValueError("A memory page must have a positive limit.")
         if offset < 0:
             raise ValueError("A memory page offset cannot be negative.")
+        window = normalise_window(created_between)
+        if valid_at is not None and not isinstance(valid_at, datetime):
+            raise ValueError("A validity filter must be a datetime or None.")
+        normalised_valid_at = as_utc(valid_at) if valid_at is not None else None
         clauses: list[str] = []
         params: list[Any] = []
         if kind is not None:
@@ -755,16 +763,18 @@ class MemoryDatabase:
             params.append(source)
         if not include_archived:
             clauses.append("archived=0")
-        if created_between is not None:
-            start, end = created_between
+            clauses.append("verification!=?")
+            params.append(VERIFICATION_SUPERSEDED)
+        if window is not None:
+            start, end = window
             if start is not None:
                 clauses.append("created_at>=?")
                 params.append(start.isoformat())
             if end is not None:
                 clauses.append("created_at<=?")
                 params.append(end.isoformat())
-        if valid_at is not None:
-            stamp = valid_at.isoformat()
+        if normalised_valid_at is not None:
+            stamp = normalised_valid_at.isoformat()
             clauses.append("(valid_from IS NULL OR valid_from<=?)")
             params.append(stamp)
             clauses.append("(valid_until IS NULL OR valid_until>=?)")
@@ -782,7 +792,7 @@ class MemoryDatabase:
         finally:
             connection.close()
         records: list[MemoryRecord] = []
-        report = MemoryLoadReport()
+        report = MemoryLoadReport(scanned=len(rows))
         for row in rows:
             if not self._row_consistent(row, self.owner or None):
                 report.skipped += 1
@@ -806,46 +816,105 @@ class MemoryDatabase:
         self, *, kind: MemoryKind | str | None = None, owner: str | None = None,
         include_archived: bool = False, page_size: int = 500,
     ) -> Iterator[MemoryRecord]:
-        """Stream every matching record in bounded pages (never all at once)."""
+        """Stream every matching record in bounded pages (never all at once).
+
+        Pagination advances by the number of *rows scanned*, not the number of
+        successfully decoded records. A page can contain corrupt rows that are
+        skipped; stopping because the decoded page is shorter would hide every
+        later valid record. A page with no scanned rows is the real end.
+        """
+        if page_size < 1:
+            raise ValueError("A memory page must have a positive limit.")
         offset = 0
         while True:
-            page, _ = self.list_records(
+            page, report = self.list_records(
                 kind=kind, owner=owner, include_archived=include_archived,
                 limit=page_size, offset=offset,
             )
-            if not page:
+            if report.scanned == 0:
                 return
             yield from page
-            if len(page) < page_size:
+            offset += report.scanned
+            if report.scanned < page_size:
                 return
-            offset += page_size
 
-    def search_terms(self, terms: Sequence[str], *, limit: int = 50) -> list[str]:
+    def search_terms(
+        self,
+        terms: Sequence[str],
+        *,
+        limit: int | None = 50,
+        kinds: Sequence[MemoryKind | str] | None = None,
+        include_archived: bool = False,
+        created_between: tuple[datetime | None, datetime | None] | None = None,
+        valid_at: datetime | None = None,
+    ) -> list[str]:
         """Record ids that share **any** of ``terms``, ordered by match count.
 
         The index is a plain term table (no FTS extension), so this works on every
         SQLite build including the one bundled with Python on Windows. It is the
         exact/keyword leg of retrieval; the caller fuses it with the other legs.
+
+        Lifecycle, kind, and temporal filters are applied in SQL **before** the
+        limit, so archived or superseded rows cannot consume a retrieval budget.
+        ``limit=None`` returns every matching id; the retriever uses that when an
+        application-side tag/entity filter must still be applied.
         """
+        if limit is not None and limit < 1:
+            raise ValueError("A term search limit must be positive or None.")
         cleaned = sorted({term for term in terms if term})
         if not cleaned:
             return []
+        window = normalise_window(created_between)
+        if valid_at is not None and not isinstance(valid_at, datetime):
+            raise ValueError("A validity filter must be a datetime or None.")
+        normalised_valid_at = as_utc(valid_at) if valid_at is not None else None
         placeholders = ",".join("?" for _ in cleaned)
+        clauses = [f"t.term IN ({placeholders})"]
+        parameters: list[Any] = [*cleaned]
+        if self.owner:
+            clauses.append("m.owner=?")
+            parameters.append(self.owner)
+        kind_values = [
+            kind.value if isinstance(kind, MemoryKind) else str(kind)
+            for kind in (kinds or ())
+        ]
+        if kind_values:
+            clauses.append(f"m.kind IN ({','.join('?' for _ in kind_values)})")
+            parameters.extend(kind_values)
+        if not include_archived:
+            clauses.append("m.archived=0")
+            clauses.append("m.verification!=?")
+            parameters.append(VERIFICATION_SUPERSEDED)
+        if window is not None:
+            start, end = window
+            if start is not None:
+                clauses.append("m.created_at>=?")
+                parameters.append(start.isoformat())
+            if end is not None:
+                clauses.append("m.created_at<=?")
+                parameters.append(end.isoformat())
+        if normalised_valid_at is not None:
+            stamp = normalised_valid_at.isoformat()
+            clauses.append("(m.valid_from IS NULL OR m.valid_from<=?)")
+            parameters.append(stamp)
+            clauses.append("(m.valid_until IS NULL OR m.valid_until>=?)")
+            parameters.append(stamp)
+        where = " AND ".join(clauses)
+        limit_clause = ""
+        if limit is not None:
+            limit_clause = " LIMIT ?"
+            parameters.append(limit)
         connection = self._connect()
         try:
-            owner_clause = " AND m.owner=?" if self.owner else ""
-            parameters: list[Any] = [*cleaned]
-            if self.owner:
-                parameters.append(self.owner)
             rows = connection.execute(
                 f"""
                 SELECT t.record_id AS record_id, m.owner AS owner, m.payload AS payload,
                        COUNT(*) AS hits
                 FROM memory_terms t
                 JOIN memories m ON m.record_id = t.record_id
-                WHERE t.term IN ({placeholders}){owner_clause}
+                WHERE {where}
                 GROUP BY t.record_id, m.owner, m.payload
-                ORDER BY hits DESC, t.record_id ASC
+                ORDER BY hits DESC, t.record_id ASC{limit_clause}
                 """,
                 parameters,
             ).fetchall()
@@ -855,7 +924,9 @@ class MemoryDatabase:
             row for row in rows if self._row_consistent(row, self.owner or None)
         ]
         hits.sort(key=lambda row: (-int(row["hits"]), str(row["record_id"])))
-        return [str(row["record_id"]) for row in hits[:limit]]
+        if limit is not None:
+            hits = hits[:limit]
+        return [str(row["record_id"]) for row in hits]
 
     def count(self, *, kind: MemoryKind | str | None = None, include_archived: bool = True) -> int:
         """How many records match -- used by the status line and the gate."""
