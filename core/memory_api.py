@@ -964,6 +964,12 @@ class MemorySession:
         except LearningAccessError as error:
             self.audit.log_denied(self.actor, owner_for(source), str(error))
             raise
+        if outcome.count:
+            self._log(
+                EVENT_MEMORY_MUTATION,
+                self.actor,
+                f"promoted {outcome.count} record(s) from {owner_for(source)}",
+            )
         self._log(
             EVENT_MEMORY_PROMOTION,
             owner_for(source),
