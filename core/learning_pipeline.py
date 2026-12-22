@@ -43,7 +43,14 @@ from core.character_config import (
     MODE_AUTOMATIC,
     CharacterConfig,
 )
-from core.character_learning_store import CharacterLearningStore
+from core.character_learning_store import (
+    IDEMPOTENCY_KEY_FIELD,
+    IDEMPOTENCY_SCOPE_FIELD,
+    CharacterLearningStore,
+    LearningIdempotencyConflictError,
+    equivalent_learning_payload,
+    normalise_idempotency_key,
+)
 from core.learning_audit import EVENT_LEARNED, LearningAudit, default_audit
 from core.learning_isolation import MAIN_MODEL_OWNER
 from core.learning_records import (
@@ -84,12 +91,25 @@ BASE_CONFIDENCE: dict[str, float] = {
 
 @dataclass
 class LearningOutcome:
-    """What one pass of the pipeline did."""
+    """What one pass of the pipeline did.
+
+    ``stored`` is the logical record the caller should use. It is the existing
+    record on an idempotent retry (``idempotent=True``), and empty when a
+    conflict or a persistence failure prevented storage. ``persistence_failed``
+    is true only when the durable append did not happen, so a caller can never
+    mistake an in-process result for a stored one.
+    """
 
     owner: str
     stored: tuple[LearningRecord, ...] = ()
     skipped_reason: str = ""
     contradictions: int = 0
+    idempotency_key: str = ""
+    idempotent: bool = False
+    conflict: bool = False
+    persistence_failed: bool = False
+    persistence_reason: str = ""
+    existing_record_id: str = ""
 
     @property
     def count(self) -> int:
@@ -99,7 +119,31 @@ class LearningOutcome:
     def learned(self) -> bool:
         return bool(self.stored)
 
+    @property
+    def newly_stored(self) -> bool:
+        """True only for a first, durable, non-idempotent storage."""
+        return bool(self.stored) and not self.idempotent and not self.persistence_failed
+
+    @property
+    def persisted(self) -> bool:
+        """True when the resolved logical record is durable on disk."""
+        return bool(self.stored) and not self.persistence_failed
+
+    @property
+    def record(self) -> LearningRecord | None:
+        """The logical record this outcome resolved to, if any."""
+        return self.stored[0] if self.stored else None
+
     def describe(self) -> str:
+        if self.conflict:
+            return f"{self.owner} rejected a conflicting idempotent submission: {self.skipped_reason}"
+        if self.persistence_failed:
+            return f"{self.owner} could not persist the learning record: {self.persistence_reason}"
+        if self.idempotent and self.stored:
+            return (
+                f"{self.owner} resolved the idempotent submission to "
+                f"{self.stored[0].record_id}; nothing new was appended."
+            )
         if self.skipped_reason:
             return f"{self.owner} learned nothing: {self.skipped_reason}"
         if not self.stored:
@@ -217,20 +261,35 @@ class LearningPipeline:
         source_record_id: str = "",
         source_date: str = "",
         verify: bool = False,
+        idempotency_key: str = "",
     ) -> LearningOutcome:
         """Run the whole pipeline for one response.
 
         Returns a :class:`LearningOutcome`; nothing is raised for a merely
         uninteresting response (an empty answer, a disabled source), because
         "nothing worth learning" is a normal result, not an error.
+
+        ``idempotency_key`` is optional. A repeated submission with the same
+        non-blank key and equivalent material payload returns the record already
+        stored, without appending history or re-running verification. The same
+        key with a different payload is reported as ``conflict=True``. The key is
+        scoped by this pipeline's owner store and is persisted in the record's
+        metadata, so it survives a process restart without a schema change.
         """
+        key = normalise_idempotency_key(idempotency_key)
         if not self._source_allowed(source_type):
             return LearningOutcome(
-                owner=self.owner, skipped_reason=f"learning from {source_type} is off."
+                owner=self.owner,
+                skipped_reason=f"learning from {source_type} is off.",
+                idempotency_key=key,
             )
         text = (knowledge or answer).strip()
         if not text:
-            return LearningOutcome(owner=self.owner, skipped_reason="there was nothing to learn.")
+            return LearningOutcome(
+                owner=self.owner,
+                skipped_reason="there was nothing to learn.",
+                idempotency_key=key,
+            )
 
         statements = factual_statements(text)
         base = BASE_CONFIDENCE.get(source_type, 0.5)
@@ -259,7 +318,20 @@ class LearningPipeline:
             note="below the confidence threshold; kept for the record."
             if status == STATUS_REJECTED
             else "",
+            metadata=(
+                {
+                    IDEMPOTENCY_KEY_FIELD: key,
+                    IDEMPOTENCY_SCOPE_FIELD: self.owner,
+                }
+                if key
+                else None
+            ),
         )
+
+        if key:
+            existing = self._store.find_idempotent(key)
+            if existing is not None:
+                return self._idempotent_outcome(existing, record, key)
 
         # (4) check for contradictions against what is already held.
         contradiction = self._find_contradiction(statements)
@@ -269,7 +341,29 @@ class LearningPipeline:
                 note=f"contradicts record {contradiction.record_id}: {contradiction.knowledge}",
             )
 
-        self._store.append(record)
+        try:
+            append_outcome = self._store.append_idempotent(
+                record, idempotency_key=key
+            )
+        except LearningIdempotencyConflictError as error:
+            return LearningOutcome(
+                owner=self.owner,
+                skipped_reason=str(error),
+                conflict=True,
+                idempotency_key=key,
+                existing_record_id=error.existing_record_id,
+            )
+        if not append_outcome.persisted:
+            return LearningOutcome(
+                owner=self.owner,
+                skipped_reason="the learning record was not persisted.",
+                persistence_failed=True,
+                persistence_reason=append_outcome.describe(),
+                idempotency_key=key,
+            )
+        if not append_outcome.appended:
+            return self._idempotent_outcome(append_outcome.record, record, key)
+        record = append_outcome.record
 
         # (6/7) a supervised or explicit verification may raise the status -- never
         # automatically for a model answer, and never for a contradiction.
@@ -293,6 +387,16 @@ class LearningPipeline:
                 note="verified automatically (user/system source).",
             )
         if promoted is not None:
+            last = self._store.last_append_outcome
+            if last is not None and not last.persisted:
+                return LearningOutcome(
+                    owner=self.owner,
+                    stored=(record,),
+                    contradictions=1 if contradiction is not None else 0,
+                    idempotency_key=key,
+                    persistence_failed=True,
+                    persistence_reason=last.describe(),
+                )
             record = promoted
 
         self._audit.log(
@@ -306,6 +410,29 @@ class LearningPipeline:
             owner=self.owner,
             stored=(record,),
             contradictions=1 if contradiction is not None else 0,
+            idempotency_key=key,
+        )
+
+    def _idempotent_outcome(
+        self, existing: LearningRecord, candidate: LearningRecord, key: str
+    ) -> LearningOutcome:
+        """Resolve a repeated submission without appending or re-verifying it."""
+        if not equivalent_learning_payload(existing, candidate):
+            return LearningOutcome(
+                owner=self.owner,
+                skipped_reason=(
+                    f"idempotency key {key!r} was already used with a different payload."
+                ),
+                conflict=True,
+                idempotency_key=key,
+                existing_record_id=existing.record_id,
+            )
+        return LearningOutcome(
+            owner=self.owner,
+            stored=(existing,),
+            idempotent=True,
+            idempotency_key=key,
+            existing_record_id=existing.record_id,
         )
 
     def learn_from_model(
@@ -506,6 +633,7 @@ __all__ = [
     "MODEL_BASE_CONFIDENCE",
     "SYSTEM_BASE_CONFIDENCE",
     "USER_BASE_CONFIDENCE",
+    "LearningIdempotencyConflictError",
     "LearningOutcome",
     "LearningPipeline",
     "factual_statements",

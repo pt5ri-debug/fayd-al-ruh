@@ -121,6 +121,12 @@ cannot smuggle an unknown field (including private content) past a consumer.
 `metadata` and `details` are the only free-form objects, and both are documented
 as "must not carry another owner's private content".
 
+`LearningRecord.metadata` may carry the Phase 3-M.09 idempotency association
+(`idempotency_key` and `idempotency_scope`). It is an **owner-local** operation
+key, not an authorization credential: the store resolves the owner first and
+scans only that owner's records. No contract-version or schema change is
+required, and a consumer that does not understand the fields ignores them.
+
 ### 4.7 Existing vs proposed
 | Field / shape | Status |
 |---|---|
