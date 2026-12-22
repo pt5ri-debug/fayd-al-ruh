@@ -10,6 +10,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from typing import Any
 
 import pytest
 from core.learning_audit import LearningAudit
@@ -61,7 +62,7 @@ def _promotion_metadata(source: MemoryRecord, evidence=("doc:1",)) -> dict:
 
 def _put_target(root, source: MemoryRecord, **overrides) -> MemoryRecord:
     """Create a target row directly, with the same id the promotion will use."""
-    values = {
+    values: dict[str, Any] = {
         "record_id": _target_id(source),
         "kind": source.kind,
         "content": source.content,
