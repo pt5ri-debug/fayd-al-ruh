@@ -12,10 +12,11 @@ task names -- receive, validate structure, identify existing entities, resolve
 duplicates, extract/validate relationships, attach evidence, detect conflicts,
 evaluate confidence, decide, update the graph, preserve history -- and it is
 **transactional**: it snapshots exactly the state it is about to change (the
-entity/relation/evidence dictionaries and the learner's own learned set) and
-restores it byte-for-byte if any step raises. A failed integration therefore
-leaves the graph **exactly** as it was -- no half-written entity, no dangling
-relation -- which is what "safe transactions and rollback" means here.
+entity/relation/evidence/belief values and the learner's own learned set) and
+restores it if any step raises. A failed integration therefore leaves the graph
+**exactly** as it was -- no half-written entity, no dangling relation, no
+in-place confidence or evidence mutation -- which is what "safe transactions and
+rollback" means here.
 
 Three rules keep it honest:
 
@@ -33,6 +34,7 @@ Local-only, CPU-cheap, and it imports no model.
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -114,20 +116,63 @@ class IntegrationRecord:
 
 
 class _Snapshot:
-    """An exact copy of the graph state a transaction may touch."""
+    """An exact, value-level copy of the state a graph transaction may touch.
 
-    def __init__(self, graph: KnowledgeGraph) -> None:
-        self.entities = dict(graph.entities)
-        self.relations = dict(graph.relations)
-        self.evidence = dict(graph.evidence)
+    The copies are deep because integration mutates existing objects in place
+    (a duplicate relation is reinforced, evidence is appended, a validator or
+    learner may touch an existing record). Restoring only dictionary membership
+    would reinsert the already-mutated object and leave the failed write behind.
+    """
+
+    def __init__(self, graph: KnowledgeGraph, learner: Any = None) -> None:
+        self.entities = deepcopy(graph.entities)
+        self.relations = deepcopy(graph.relations)
+        self.evidence = deepcopy(graph.evidence)
+        self.beliefs = deepcopy(graph.beliefs)
+        self.learner = learner
+        self.ontology = getattr(learner, "ontology", None)
+        ontology_relations = getattr(self.ontology, "relations", None)
+        self.ontology_relations = (
+            dict(ontology_relations) if isinstance(ontology_relations, dict) else None
+        )
+        self.learned_relations = set(getattr(learner, "_learned", ()))
 
     def restore(self, graph: KnowledgeGraph) -> None:
-        graph.entities.clear()
-        graph.entities.update(self.entities)
-        graph.relations.clear()
-        graph.relations.update(self.relations)
-        graph.evidence.clear()
-        graph.evidence.update(self.evidence)
+        """Restore the graph without replacing unchanged object identities."""
+        with graph.transaction():
+            self._restore_mapping(graph.relations, self.relations)
+            self._restore_mapping(graph.beliefs, self.beliefs)
+            self._restore_mapping(graph.evidence, self.evidence)
+            self._restore_mapping(graph.entities, self.entities)
+            self._restore_learner()
+
+    @staticmethod
+    def _restore_mapping(current: dict[str, Any], before: dict[str, Any]) -> None:
+        for key in list(current):
+            if key not in before:
+                del current[key]
+        for key, original in before.items():
+            existing = current.get(key)
+            if existing is None:
+                current[key] = deepcopy(original)
+                continue
+            # Existing references must observe the rollback, so restore the
+            # object in place rather than swapping in the copy.
+            existing.__dict__.clear()
+            existing.__dict__.update(deepcopy(original.__dict__))
+
+    def _restore_learner(self) -> None:
+        """Undo a learner's ontology mutation when the learner exposes one."""
+        if self.ontology is None or self.ontology_relations is None:
+            return
+        relations = getattr(self.ontology, "relations", None)
+        if isinstance(relations, dict):
+            relations.clear()
+            relations.update(self.ontology_relations)
+        learned = getattr(self.learner, "_learned", None)
+        if isinstance(learned, set):
+            learned.clear()
+            learned.update(self.learned_relations)
 
 
 class KnowledgeIntegrator:
@@ -169,8 +214,13 @@ class KnowledgeIntegrator:
     # -- the one entry point ----------------------------------------------
 
     def integrate(self, claim: KnowledgeClaim, graph: KnowledgeGraph) -> IntegrationRecord:
+        """Run the pipeline under the graph transaction lock."""
+        with graph.transaction():
+            return self._integrate(claim, graph)
+
+    def _integrate(self, claim: KnowledgeClaim, graph: KnowledgeGraph) -> IntegrationRecord:
         """Run the pipeline; on any failure restore the graph and report the error."""
-        snapshot = _Snapshot(graph)
+        snapshot = _Snapshot(graph, self.learner)
         steps: list[IntegrationStep] = []
         relation_id = ""
         entity_ids: tuple[str, ...] = ()
@@ -235,7 +285,21 @@ class KnowledgeIntegrator:
                 graph=graph,
             )
         except Exception as error:
-            snapshot.restore(graph)
+            try:
+                snapshot.restore(graph)
+            except Exception as rollback_error:
+                return self._record(
+                    claim,
+                    None,
+                    stored=False,
+                    steps=steps,
+                    graph=graph,
+                    rolled_back=False,
+                    error=(
+                        f"{type(error).__name__}: {error}; "
+                        f"rollback failed: {type(rollback_error).__name__}: {rollback_error}"
+                    ),
+                )
             return self._record(
                 claim,
                 None,

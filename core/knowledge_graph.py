@@ -1,11 +1,38 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from functools import wraps
+from threading import RLock
+from typing import Any, cast
 
 from core.belief import Belief
 from core.entity import Entity
 from core.evidence import Evidence
 from core.relation import Relation
+
+
+def _locked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
+    """Run a graph mutation under the graph's re-entrant mutation lock."""
+
+    @wraps(method)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with cast(Any, args[0])._lock:
+            return method(*args, **kwargs)
+
+    return wrapper
+
+
+def graph_locked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
+    """Run a manager operation under its graph's re-entrant transaction lock."""
+
+    @wraps(method)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with cast(Any, args[0]).graph.transaction():
+            return method(*args, **kwargs)
+
+    return wrapper
 
 
 class KnowledgeGraph:
@@ -29,11 +56,21 @@ class KnowledgeGraph:
         self.evidence: dict[str, Evidence] = {}
         self.beliefs: dict[str, Belief] = {}
         self.relations: dict[str, Relation] = {}
+        # Serializes multi-step mutations (notably knowledge integration) so a
+        # failed transaction cannot overwrite a writer that ran concurrently.
+        self._lock = RLock()
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Hold the graph's re-entrant mutation lock for a multi-step operation."""
+        with self._lock:
+            yield
 
     # =========================================================
     # Entity management
     # =========================================================
 
+    @_locked
     def add_entity(self, entity: Entity) -> None:
         if entity.id in self.entities:
             raise ValueError(
@@ -45,6 +82,7 @@ class KnowledgeGraph:
     def get_entity(self, entity_id: str) -> Entity | None:
         return self.entities.get(entity_id)
 
+    @_locked
     def remove_entity(self, entity_id: str) -> None:
         if entity_id not in self.entities:
             return
@@ -65,6 +103,7 @@ class KnowledgeGraph:
     # Evidence management
     # =========================================================
 
+    @_locked
     def add_evidence(self, evidence: Evidence) -> None:
         if evidence.id in self.evidence:
             raise ValueError(
@@ -76,6 +115,7 @@ class KnowledgeGraph:
     def get_evidence(self, evidence_id: str) -> Evidence | None:
         return self.evidence.get(evidence_id)
 
+    @_locked
     def remove_evidence(self, evidence_id: str) -> None:
         if evidence_id not in self.evidence:
             return
@@ -99,6 +139,7 @@ class KnowledgeGraph:
     # Belief management
     # =========================================================
 
+    @_locked
     def add_belief(self, belief: Belief) -> None:
         if belief.id in self.beliefs:
             raise ValueError(
@@ -112,6 +153,7 @@ class KnowledgeGraph:
     def get_belief(self, belief_id: str) -> Belief | None:
         return self.beliefs.get(belief_id)
 
+    @_locked
     def remove_belief(self, belief_id: str) -> None:
         if belief_id not in self.beliefs:
             return
@@ -127,6 +169,7 @@ class KnowledgeGraph:
     # Relation management
     # =========================================================
 
+    @_locked
     def add_relation(self, relation: Relation) -> None:
 
         if relation.id in self.relations:
@@ -161,6 +204,7 @@ class KnowledgeGraph:
     def get_relation(self, relation_id: str) -> Relation | None:
         return self.relations.get(relation_id)
 
+    @_locked
     def remove_relation(self, relation_id: str) -> None:
         self.relations.pop(relation_id, None)
 
@@ -454,6 +498,7 @@ class KnowledgeGraph:
     def belief_count(self) -> int:
         return len(self.beliefs)
 
+    @_locked
     def clear(self) -> None:
         self.entities.clear()
         self.evidence.clear()

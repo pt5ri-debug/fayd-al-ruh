@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from core.knowledge_graph import KnowledgeGraph
+from core.knowledge_graph import KnowledgeGraph, graph_locked
 from core.relation import Relation
 from core.relation_polarity import opposes
 
@@ -89,6 +89,7 @@ class RelationManager:
 
     # -- create ------------------------------------------------------------
 
+    @graph_locked
     def create(
         self,
         source_id: str,
@@ -146,6 +147,7 @@ class RelationManager:
             self._record(relation, "conflict", "an opposing relation is preserved beside it")
         return RelationResult(relation=relation, created=True, conflict=conflict)
 
+    @graph_locked
     def attach_evidence(self, relation_id: str, evidence_id: str) -> Relation:
         """Attach one evidence item to a relation (idempotent)."""
         relation = self.graph.get_relation(relation_id)
@@ -157,6 +159,7 @@ class RelationManager:
         self._record(relation, "evidence", evidence_id)
         return relation
 
+    @graph_locked
     def deactivate(self, relation_id: str, *, reason: str = "deactivated") -> Relation:
         """Mark a relation inactive **without deleting it** -- history is preserved."""
         relation = self.graph.get_relation(relation_id)
@@ -166,6 +169,7 @@ class RelationManager:
         self._record(relation, "deactivated", reason)
         return relation
 
+    @graph_locked
     def reactivate(self, relation_id: str, *, reason: str = "reactivated") -> Relation:
         """Bring a deactivated relation back."""
         relation = self.graph.get_relation(relation_id)
