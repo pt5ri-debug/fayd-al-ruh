@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-reference-validation-policy.v1.schema.json",
+  "title": "MemoryReferenceValidationPolicy.v1",
+  "description": "A caller-selected reference-validation policy. The default is off, so every existing caller is unchanged. Strict mode rejects malformed or unresolved references before a durable write and, by default, an unavailable lookup too. Unsupported fields are reported and are never treated as valid.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "mode",
+    "fail_closed_unavailable",
+    "fail_on_unsupported",
+    "assess_unsupported"
+  ],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["off", "lenient", "strict"]
+    },
+    "fail_closed_unavailable": {
+      "type": "boolean",
+      "description": "Strict mode rejects unavailable lookups when true."
+    },
+    "fail_on_unsupported": {
+      "type": "boolean",
+      "description": "Strict mode also rejects explicitly requested unsupported fields when true. The default is false; unsupported is still reported and never accepted as valid."
+    },
+    "assess_unsupported": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Opaque fields the caller explicitly wants the validator to assess and report as unsupported, such as metadata or source_reference. No values are read from these fields."
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "mode": "strict",
+      "fail_closed_unavailable": true,
+      "fail_on_unsupported": false,
+      "assess_unsupported": ["metadata", "source_reference"]
+    }
+  ]
+}

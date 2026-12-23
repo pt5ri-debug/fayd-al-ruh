@@ -37,6 +37,8 @@ CONTRACT_FILES: dict[str, str] = {
     "MemoryPromotionRequest.v1": "memory-promotion-request.v1.schema.json",
     "MemoryPromotionResult.v1": "memory-promotion-result.v1.schema.json",
     "CharacterIdentity.v1": "character-identity.v1.schema.json",
+    "MemoryReferenceValidationResult.v1": "memory-reference-validation-result.v1.schema.json",
+    "MemoryReferenceValidationPolicy.v1": "memory-reference-validation-policy.v1.schema.json",
 }
 
 _DATE_TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
@@ -108,6 +110,20 @@ def validate_promotion_result(payload: dict[str, Any]) -> dict[str, Any]:
     """Stamp and validate a ``MemoryPromotionResult.v1`` payload."""
     stamped = with_contract_version(payload)
     validate_contract("MemoryPromotionResult.v1", stamped)
+    return stamped
+
+
+def validate_reference_validation_result(payload: dict[str, Any]) -> dict[str, Any]:
+    """Stamp and validate a ``MemoryReferenceValidationResult.v1`` payload."""
+    stamped = with_contract_version(payload)
+    validate_contract("MemoryReferenceValidationResult.v1", stamped)
+    return stamped
+
+
+def validate_reference_validation_policy(payload: dict[str, Any]) -> dict[str, Any]:
+    """Stamp and validate a ``MemoryReferenceValidationPolicy.v1`` payload."""
+    stamped = with_contract_version(payload)
+    validate_contract("MemoryReferenceValidationPolicy.v1", stamped)
     return stamped
 
 
@@ -298,5 +314,7 @@ __all__ = [
     "validate_promotion_result",
     "validate_query",
     "validate_record",
+    "validate_reference_validation_policy",
+    "validate_reference_validation_result",
     "with_contract_version",
 ]

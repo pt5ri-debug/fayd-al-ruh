@@ -810,6 +810,12 @@
       },
       "CharacterIdentity": {
         "$ref": "../../json-schema/v1/character-identity.v1.schema.json"
+      },
+      "MemoryReferenceValidationResult": {
+        "$ref": "../../json-schema/v1/memory-reference-validation-result.v1.schema.json"
+      },
+      "MemoryReferenceValidationPolicy": {
+        "$ref": "../../json-schema/v1/memory-reference-validation-policy.v1.schema.json"
       }
     },
     "responses": {

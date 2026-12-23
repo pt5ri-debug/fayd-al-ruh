@@ -29,6 +29,13 @@ from core.learning_isolation import (
 )
 from core.memory_db import MemoryConflictError
 from core.memory_record import MemoryKind, MemoryRecord
+from core.memory_reference_validation import (
+    MODE_OFF,
+    MemoryReferenceValidator,
+    ReferenceValidationMode,
+    ReferenceValidationReport,
+    resolve_mode,
+)
 
 CONTRACT_VERSION = "1.0"
 
@@ -107,6 +114,8 @@ class PromotionOutcome:
     at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     # Added after the existing fields so positional construction is unchanged.
     conflicts: list[PromotionConflict] = field(default_factory=list)
+    # Additive reporting for M.15A; not part of the closed v1 payload.
+    validation_reports: list[ReferenceValidationReport] = field(default_factory=list)
 
     @property
     def count(self) -> int:
@@ -178,6 +187,8 @@ def promote_memory_records(
     verify: bool = False,
     min_confidence: float = 0.0,
     limit: int = 200,
+    reference_validator: MemoryReferenceValidator | None = None,
+    reference_validation: ReferenceValidationMode | str = MODE_OFF,
 ) -> PromotionOutcome:
     """Copy trusted ``MemoryRecord`` rows into the actor's own store.
 
@@ -197,6 +208,12 @@ def promote_memory_records(
     target_memory = registry.owner_memory(reader_owner, reader=reader_owner)
     wanted = {str(record_id) for record_id in (record_ids or ()) if str(record_id).strip()}
     outcome = PromotionOutcome(source_owner=source, target_owner=reader_owner)
+    mode = resolve_mode(reference_validation)
+    validator = (
+        reference_validator or MemoryReferenceValidator()
+        if mode is not ReferenceValidationMode.OFF
+        else None
+    )
 
     if wanted:
         candidates = []
@@ -239,6 +256,22 @@ def promote_memory_records(
         if existing is not None:
             _classify_existing(outcome, record, copied, existing)
             continue
+        if validator is not None:
+            report = validator.validate(
+                copied,
+                mode=mode,
+                owner=reader_owner,
+                record_lookup=target_memory.get,
+            )
+            outcome.validation_reports.append(report)
+            if report.fatal:
+                outcome.refused.append(
+                    SkippedRecord(
+                        record.record_id,
+                        "reference validation failed: " + report.describe(),
+                    )
+                )
+                continue
         try:
             # ``insert`` is the insert-only primitive: the unique record id is
             # the atomic check, so two competing promotions cannot both write.

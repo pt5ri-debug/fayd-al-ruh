@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fayd-al-ruh.local/contracts/json-schema/v1/memory-reference-validation-result.v1.schema.json",
+  "title": "MemoryReferenceValidationResult.v1",
+  "description": "The result of validating a MemoryRecord.v1 reference. It reports only field names, reference values, statuses, reasons, and owner scope. It must never contain memory content, question text, secrets, or unrelated stored data. This is a data-quality result, never an authorization decision.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "mode",
+    "checked",
+    "findings",
+    "valid",
+    "invalid",
+    "unresolved",
+    "unavailable",
+    "unsupported",
+    "ok",
+    "fail_closed_unavailable",
+    "fail_on_unsupported"
+  ],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["off", "lenient", "strict"]
+    },
+    "checked": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Supported references inspected; unsupported fields are not counted."
+    },
+    "findings": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/finding"}
+    },
+    "valid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "invalid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unresolved": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unavailable": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unsupported": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "True only when every inspected reference is valid and no unsupported field was requested."
+    },
+    "fail_closed_unavailable": {
+      "type": "boolean",
+      "description": "Whether strict mode rejects an unavailable lookup."
+    },
+    "fail_on_unsupported": {
+      "type": "boolean",
+      "description": "Whether strict mode rejects a requested unsupported field."
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "value", "status", "reason", "owner_scope"],
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The MemoryRecord field inspected (entities, relations, evidence_ids, supersedes, superseded_by, or an explicitly requested opaque field)."
+        },
+        "value": {
+          "type": "string",
+          "description": "The reference value or field name. Never memory content."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["valid", "invalid", "unresolved", "unavailable", "unsupported"],
+          "description": "A distinct outcome: invalid means malformed; unresolved means the lookup found no object; unavailable means the lookup could not be performed; unsupported means the field is not a formal v1 reference."
+        },
+        "reason": {
+          "type": "string",
+          "description": "A non-content reason such as unknown_entity or unknown_record; may be empty."
+        },
+        "owner_scope": {
+          "type": "string",
+          "description": "own for an actor-owned record lookup, owner_resolver for an owner-scoped graph resolver, or an owner name for an unsupported field report."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "1.0",
+      "mode": "lenient",
+      "checked": 2,
+      "findings": [
+        {
+          "field": "entities",
+          "value": "porosity",
+          "status": "valid",
+          "reason": "",
+          "owner_scope": "owner_resolver"
+        },
+        {
+          "field": "supersedes",
+          "value": "mem:semantic:missing",
+          "status": "unresolved",
+          "reason": "unknown_record",
+          "owner_scope": "own"
+        }
+      ],
+      "valid": 1,
+      "invalid": 0,
+      "unresolved": 1,
+      "unavailable": 0,
+      "unsupported": 0,
+      "ok": false,
+      "fail_closed_unavailable": true,
+      "fail_on_unsupported": false
+    }
+  ]
+}
