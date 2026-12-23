@@ -48,6 +48,8 @@ from perception.schema import (
     PerceptionStatus,
 )
 
+from core.memory_record import SOURCE_DOCUMENT
+
 #: The namespace prefix for documents the bridge adds, so they are easy to spot
 #: and to detach again (matching the attachment namespace convention).
 PERCEPTION_SOURCE = "perception"
@@ -369,6 +371,7 @@ class PerceptionBridge:
         self.evidence_manager = evidence_manager
         self.memory = memory
         self.ontology = ontology
+        self.session = getattr(controller, "memory_session", None)
         if self.ontology is None:
             self.ontology = getattr(controller, "ontology", None)
         if self.graph is None:
@@ -522,20 +525,24 @@ class PerceptionBridge:
         if not content:
             return ()
         try:
-            record = self.memory.capture(
-                content,
-                kind=memory_kind,
-                summary=f"perceived {describe_source(result)}",
-                source="perception",
-                source_reference=result.source_reference,
-                confidence=result.confidence,
-                metadata={
+            kwargs: dict[str, Any] = {
+                "kind": memory_kind,
+                "summary": f"perceived {describe_source(result)}",
+                "source": SOURCE_DOCUMENT,
+                "source_reference": result.source_reference,
+                "confidence": result.confidence,
+                "metadata": {
+                    "perception_source": PERCEPTION_SOURCE,
                     "result_id": result.result_id,
                     "content_type": result.content_type.value,
                     "extraction_method": result.extraction_method.value,
                     "source_digest": result.provenance.get("source_digest", ""),
                 },
-            )
+            }
+            if self.session is not None:
+                record = self.session.remember(content, **kwargs)
+            else:
+                record = self.memory.capture(content, **kwargs)
         except Exception:
             return ()
         record_id = getattr(record, "record_id", "")

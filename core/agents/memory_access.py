@@ -103,7 +103,13 @@ class PersonalityMemoryAccess:
     # ------------------------------------------------------------ own store
 
     def own_memory(self) -> Any:
-        """This reader's **own** long-term memory (no check -- it is its own)."""
+        """This reader's **own** low-level long-term memory store.
+
+        Internal agent services and tests use this accessor. Application-level
+        mutations must use :class:`core.memory_api.MemorySession` so the
+        authenticated actor and mutation audit are applied; this accessor does
+        not create an audit event.
+        """
         return self._registry().owner_memory(self.reader, reader=self.reader)
 
     def memory_for(self, owner: str) -> Any:

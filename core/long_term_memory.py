@@ -198,8 +198,12 @@ class WorkingMemoryStore:
 class LongTermMemory:
     """One owner's four memory categories over one durable store.
 
-    The owner is supplied by the caller -- and the caller is expected to resolve
-    it through :mod:`core.learning_isolation` -- so this class never chooses a
+    This is the low-level storage engine. Application-level writes should use
+    :class:`core.memory_api.MemorySession`, which applies the authenticated
+    owner policy and records the mutation audit; the engine is retained for
+    internal services, migrations, maintenance, and legacy compatibility. The
+    owner is supplied by the caller -- and the caller is expected to resolve it
+    through :mod:`core.learning_isolation` -- so this class never chooses a
     path. The database is opened lazily on first use, so constructing the engine
     is cheap and a read-only caller never writes a file.
     """

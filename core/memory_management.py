@@ -111,7 +111,14 @@ class ManagementReport:
 
 
 class MemoryManager:
-    """The management surface over one owner's long-term memory."""
+    """The internal management surface over one owner's long-term memory.
+
+    Application-level mutations must go through
+    :class:`core.memory_api.MemorySession`, which supplies the authenticated
+    actor, the isolation check, and the mutation audit. This manager is the
+    low-level service ``MemorySession`` delegates to; a direct caller gets the
+    storage operation but not the session audit.
+    """
 
     def __init__(
         self,
@@ -258,12 +265,21 @@ class MemoryManager:
 
         if status not in VERIFICATIONS:
             return ManagementReport("verify", 0, (), f"refused: unknown status {status!r}")
+        if record.verification == status:
+            return ManagementReport(
+                "verify", 0, (record_id,), f"already {status}; no change"
+            )
         self.memory.database.save(replace(record, verification=status))
         return ManagementReport("verify", 1, (record_id,), f"verification set to {status}")
 
     # -- archive ------------------------------------------------------------
     def archive(self, record_id: str) -> ManagementReport:
         """Archive a record: kept, and excluded from default reads."""
+        record = self.memory.database.get(record_id)
+        if record is None:
+            return ManagementReport("archive", 0, (), f"refused: no record {record_id!r}")
+        if record.archived:
+            return ManagementReport("archive", 0, (record_id,), "already archived; no change")
         if not self.memory.archive(record_id):
             return ManagementReport("archive", 0, (), f"refused: no record {record_id!r}")
         return ManagementReport("archive", 1, (record_id,), "archived")

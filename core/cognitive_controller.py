@@ -1378,14 +1378,20 @@ class CognitiveController:
         if self._learning_coordinator is None:
             from core.learning_coordinator import LearningCoordinator
 
+            owner = (
+                self.memory_session.actor
+                if self.memory_session is not None
+                else "fayd_al_ruh"
+            )
             self._learning_coordinator = LearningCoordinator(
-                "fayd_al_ruh",
+                owner,
                 graph=self.graph,
                 ontology=self.ontology,
                 learner=self.ontology_learner,
                 memory=self.long_term_memory,
                 store=store or self._learning_store,
                 data_root=data_root or self._learning_data_root,
+                session=self.memory_session,
             )
         return self._learning_coordinator
 
