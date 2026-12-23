@@ -212,7 +212,7 @@ class KnowledgePersistence:
                 "beliefs": len(graph.beliefs),
                 "versions": versions or {},
                 "record_namespaces": write_namespaces,
-                "retired_namespaces": [] if first_save else list(retired) + [current],
+                "retired_namespaces": [] if first_save else [*retired, current],
             }
             try:
                 for namespace, records in primitives.items():
