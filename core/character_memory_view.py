@@ -509,7 +509,7 @@ class CharacterMemoryView:
                 authority=self._authority,
             )
             for fact in faded:
-                learning.forget_fact(fact)
+                learning.forget_fact(fact, strict=False)
         return faded
 
     # -- internals ----------------------------------------------------------

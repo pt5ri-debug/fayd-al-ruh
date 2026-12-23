@@ -501,6 +501,7 @@ class CharacterMouth:
                 used_web=used_web,
                 learned=learned,
                 citations=citations,
+                strict=False,
             )
         self._record_learning(question, text, used_web=used_web, citations=citations)
         return answer
@@ -607,7 +608,7 @@ class CharacterMouth:
             raise TrustedIdentityError(
                 "This private character has no trusted memory authority."
             )
-        stored = self.learning.add_fact(text)
+        stored = self.learning.add_fact(text, strict=False)
         if stored:
             self._apply_instruction()
         return stored
@@ -626,7 +627,7 @@ class CharacterMouth:
             raise TrustedIdentityError(
                 "This private character has no trusted memory authority."
             )
-        self.learning.clear()
+        self.learning.clear(strict=False)
         self._apply_instruction()
 
     def __getattr__(self, name: str) -> Any:

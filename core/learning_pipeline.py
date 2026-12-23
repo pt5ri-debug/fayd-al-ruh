@@ -36,7 +36,7 @@ existing bounded learners, and only when a caller supplies one.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from core.character_config import (
@@ -48,10 +48,11 @@ from core.character_learning_store import (
     IDEMPOTENCY_SCOPE_FIELD,
     CharacterLearningStore,
     LearningIdempotencyConflictError,
+    derive_idempotency_key,
     equivalent_learning_payload,
     normalise_idempotency_key,
 )
-from core.learning_audit import EVENT_LEARNED, LearningAudit, default_audit
+from core.learning_audit import LearningAudit, default_audit
 from core.learning_isolation import MAIN_MODEL_OWNER
 from core.learning_records import (
     SOURCE_CHARACTER,
@@ -105,6 +106,7 @@ class LearningOutcome:
     skipped_reason: str = ""
     contradictions: int = 0
     idempotency_key: str = ""
+    idempotency_key_source: str = ""
     idempotent: bool = False
     conflict: bool = False
     persistence_failed: bool = False
@@ -269,26 +271,32 @@ class LearningPipeline:
         uninteresting response (an empty answer, a disabled source), because
         "nothing worth learning" is a normal result, not an error.
 
-        ``idempotency_key`` is optional. A repeated submission with the same
-        non-blank key and equivalent material payload returns the record already
-        stored, without appending history or re-running verification. The same
-        key with a different payload is reported as ``conflict=True``. The key is
-        scoped by this pipeline's owner store and is persisted in the record's
-        metadata, so it survives a process restart without a schema change.
+        ``idempotency_key`` is optional. A caller-supplied key is authoritative:
+        a repeated submission with the same non-blank key and equivalent material
+        payload returns the record already stored, without appending history or
+        re-running verification, while the same key with a different payload is
+        reported as ``conflict=True``. With no caller key, a stable identity is
+        derived from the submission's material payload and provenance, so a retry
+        is idempotent while two observations with the same words but different
+        sources stay distinct. The key is scoped by this pipeline's owner store and
+        is persisted in the record's metadata, so it survives a process restart
+        without a schema change.
         """
-        key = normalise_idempotency_key(idempotency_key)
+        caller_key = normalise_idempotency_key(idempotency_key)
         if not self._source_allowed(source_type):
             return LearningOutcome(
                 owner=self.owner,
                 skipped_reason=f"learning from {source_type} is off.",
-                idempotency_key=key,
+                idempotency_key=caller_key,
+                idempotency_key_source="caller" if caller_key else "",
             )
         text = (knowledge or answer).strip()
         if not text:
             return LearningOutcome(
                 owner=self.owner,
                 skipped_reason="there was nothing to learn.",
-                idempotency_key=key,
+                idempotency_key=caller_key,
+                idempotency_key_source="caller" if caller_key else "",
             )
 
         statements = factual_statements(text)
@@ -318,20 +326,22 @@ class LearningPipeline:
             note="below the confidence threshold; kept for the record."
             if status == STATUS_REJECTED
             else "",
-            metadata=(
-                {
-                    IDEMPOTENCY_KEY_FIELD: key,
-                    IDEMPOTENCY_SCOPE_FIELD: self.owner,
-                }
-                if key
-                else None
-            ),
+            metadata=None,
+        )
+        key = caller_key or derive_idempotency_key(record)
+        key_source = "caller" if caller_key else "derived"
+        record = replace(
+            record,
+            metadata={
+                **record.metadata,
+                IDEMPOTENCY_KEY_FIELD: key,
+                IDEMPOTENCY_SCOPE_FIELD: self.owner,
+            },
         )
 
-        if key:
-            existing = self._store.find_idempotent(key)
-            if existing is not None:
-                return self._idempotent_outcome(existing, record, key)
+        existing = self._store.find_idempotent(key)
+        if existing is not None:
+            return self._idempotent_outcome(existing, record, key, key_source=key_source)
 
         # (4) check for contradictions against what is already held.
         contradiction = self._find_contradiction(statements)
@@ -351,6 +361,7 @@ class LearningPipeline:
                 skipped_reason=str(error),
                 conflict=True,
                 idempotency_key=key,
+                idempotency_key_source=key_source,
                 existing_record_id=error.existing_record_id,
             )
         if not append_outcome.persisted:
@@ -360,9 +371,12 @@ class LearningPipeline:
                 persistence_failed=True,
                 persistence_reason=append_outcome.describe(),
                 idempotency_key=key,
+                idempotency_key_source=key_source,
             )
         if not append_outcome.appended:
-            return self._idempotent_outcome(append_outcome.record, record, key)
+            return self._idempotent_outcome(
+                append_outcome.record, record, key, key_source=key_source
+            )
         record = append_outcome.record
 
         # (6/7) a supervised or explicit verification may raise the status -- never
@@ -394,37 +408,38 @@ class LearningPipeline:
                     stored=(record,),
                     contradictions=1 if contradiction is not None else 0,
                     idempotency_key=key,
+                    idempotency_key_source=key_source,
                     persistence_failed=True,
                     persistence_reason=last.describe(),
                 )
             record = promoted
 
-        self._audit.log(
-            EVENT_LEARNED,
-            actor=self.owner,
-            owner=self.owner,
-            detail=record.describe(),
-            record_id=record.record_id,
-        )
         return LearningOutcome(
             owner=self.owner,
             stored=(record,),
             contradictions=1 if contradiction is not None else 0,
             idempotency_key=key,
+            idempotency_key_source=key_source,
         )
 
     def _idempotent_outcome(
-        self, existing: LearningRecord, candidate: LearningRecord, key: str
+        self,
+        existing: LearningRecord,
+        candidate: LearningRecord,
+        key: str,
+        *,
+        key_source: str = "",
     ) -> LearningOutcome:
         """Resolve a repeated submission without appending or re-verifying it."""
         if not equivalent_learning_payload(existing, candidate):
             return LearningOutcome(
                 owner=self.owner,
                 skipped_reason=(
-                    f"idempotency key {key!r} was already used with a different payload."
+                    f"submission identity {key!r} was already used with a different payload."
                 ),
                 conflict=True,
                 idempotency_key=key,
+                idempotency_key_source=key_source,
                 existing_record_id=existing.record_id,
             )
         return LearningOutcome(
@@ -432,6 +447,7 @@ class LearningPipeline:
             stored=(existing,),
             idempotent=True,
             idempotency_key=key,
+            idempotency_key_source=key_source,
             existing_record_id=existing.record_id,
         )
 

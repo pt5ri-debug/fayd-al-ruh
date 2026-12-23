@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from core.character_learning import CharacterLearning
+from core.character_learning import CharacterLearning, CharacterLearningPersistenceError
 from core.character_learning_store import CharacterLearningStore
 from core.learning_isolation import LearningAccessError
 from core.learning_records import LearningRecord
@@ -211,7 +211,9 @@ def test_failed_json_save_keeps_the_previous_valid_record(
         raise OSError("simulated disk failure")
 
     monkeypatch.setattr(JsonStore, "save", fail_save)
-    assert learning.add_fact("second fact") is True
+    with pytest.raises(CharacterLearningPersistenceError):
+        learning.add_fact("second fact")
+    assert learning.facts() == before
     assert CharacterLearning("jarvis", root=root).facts() == before
 
     monkeypatch.undo()

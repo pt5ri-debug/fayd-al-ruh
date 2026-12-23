@@ -26,6 +26,7 @@ with no display.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -160,6 +161,24 @@ def learning_payload_signature(record: LearningRecord) -> tuple[Any, ...]:
 def equivalent_learning_payload(first: LearningRecord, second: LearningRecord) -> bool:
     """Whether two records represent the same logical learning submission."""
     return learning_payload_signature(first) == learning_payload_signature(second)
+
+
+def derive_idempotency_key(record: LearningRecord) -> str:
+    """A stable submission identity derived from the record's material payload.
+
+    The key is deterministic across retries and process restarts, owner-scoped by
+    the store, and includes the record's provenance (source type/reference,
+    source record, character, and date). Two observations with the same words but
+    different provenance therefore stay distinct. Caller-supplied keys remain
+    authoritative; this is only the fallback for legacy callers that pass none.
+    """
+    payload = json.dumps(
+        list(learning_payload_signature(record)),
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return f"auto:{digest}"
 
 
 def normalise_idempotency_key(key: str) -> str:
@@ -1006,6 +1025,7 @@ __all__ = [
     "LearningStats",
     "ReadOnlyCharacterLearningStore",
     "character_store",
+    "derive_idempotency_key",
     "equivalent_learning_payload",
     "learning_payload_signature",
     "main_model_store",

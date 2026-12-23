@@ -41,7 +41,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from core.best_effort import best_effort
+from core.best_effort import best_effort as best_effort_scope
 from core.owner_file_lock import (
     OwnerFileLock,
     character_learning_lock_path,
@@ -423,11 +423,13 @@ class PersistenceOutcome:
 
 
 class CharacterLearningPersistenceError(RuntimeError):
-    """A strict character-learning write did not reach durable storage.
+    """A durable character-learning write did not reach storage.
 
-    The in-memory record may already reflect the change, so a caller that catches
-    this must inspect :attr:`outcome` and decide whether to retry
-    :meth:`CharacterLearning.flush` or discard the instance.
+    The attempted mutation has been rolled back before this is raised, so the
+    in-memory record still agrees with the last durable file. A caller that
+    explicitly wants a pending in-memory write can pass ``best_effort=True`` and
+    retry it with :meth:`CharacterLearning.flush`; :attr:`outcome` carries the
+    failure.
     """
 
     def __init__(self, outcome: PersistenceOutcome) -> None:
@@ -851,11 +853,11 @@ class CharacterLearning:
         question/answer/timestamp), so nothing is ever lost. ``clear()`` passes
         ``merge=False`` because forgetting must actually empty the file.
 
-        The default stays non-fatal: an optional learning write must not break a
-        chat, and the existing return values are unchanged. The returned outcome
-        and :attr:`last_outcome` still tell the caller whether the write was
-        durable. ``strict=True`` raises :class:`CharacterLearningPersistenceError`
-        instead, for a caller that cannot accept an in-memory-only result.
+        The returned outcome and :attr:`last_outcome` always tell the caller
+        whether the write was durable. ``strict=True`` raises
+        :class:`CharacterLearningPersistenceError` on failure; a caller that
+        explicitly accepts a pending in-memory write passes ``best_effort=True``
+        to the mutation, which keeps the candidate for :meth:`flush`.
         """
         self._require_writable()
         if self._in_memory:
@@ -945,15 +947,26 @@ class CharacterLearning:
         """
         return tuple((fact, self.record.fact_ages.get(fact, "")) for fact in self.record.facts)
 
-    def forget_fact(self, text: str, *, strict: bool = False) -> bool:
+    def forget_fact(
+        self,
+        text: str,
+        *,
+        strict: bool = True,
+        best_effort: bool = False,
+    ) -> bool:
         """Drop one fact (and its age). Returns whether it was there to drop.
 
         Used by the decay path to prune a fact that has faded past a floor, so
         forgetting is an explicit, recorded action rather than a silent trim.
-        The default remains non-fatal; inspect :attr:`last_outcome` to know
-        whether the removal reached disk.
+        A durable removal is the default: a failed write restores the previous
+        record and raises :class:`CharacterLearningPersistenceError`.
+        ``strict=False`` (or the explicit ``best_effort=True``) restores the
+        record and returns ``False`` without raising, with the failure visible in
+        :attr:`last_outcome`.
         """
         self._require_writable()
+        if best_effort:
+            strict = False
         value = text.strip()
         if not value:
             self._set_outcome("forget_fact", PERSISTENCE_NOT_NEEDED)
@@ -968,7 +981,7 @@ class CharacterLearning:
             self.record.fact_ages.pop(value, None)
             try:
                 outcome = self._save(merge=False, operation="forget_fact", strict=strict)
-            except CharacterLearningPersistenceError:
+            except BaseException:
                 self.record.facts = previous_facts
                 self.record.fact_ages = previous_ages
                 raise
@@ -1033,15 +1046,31 @@ class CharacterLearning:
 
     # ---------------------------------------------------------------- writing
 
-    def add_fact(self, text: str, *, strict: bool = False) -> bool:
+    def add_fact(
+        self,
+        text: str,
+        *,
+        strict: bool = True,
+        best_effort: bool = False,
+    ) -> bool:
         """Remember one durable fact. Returns whether it was newly stored.
 
         A blank fact, or one already known, is a no-op -- the record stays a set
-        of distinct things the character was told, not a log of repeats. The
-        default remains non-fatal; ``last_outcome.persisted`` says whether the
-        new fact actually reached disk, and :meth:`flush` is the safe retry.
+        of distinct things the character was told, not a log of repeats.
+
+        A durable write is the default: if the JSON file cannot be written the
+        candidate record is rolled back and
+        :class:`CharacterLearningPersistenceError` is raised, so a successful
+        ``True`` can never mean "only in memory". ``strict=False`` keeps the
+        non-raising result convention (``False`` on a failed write, with the
+        in-memory record rolled back). ``best_effort=True`` is the explicit
+        legacy mode for a caller that cannot accept an exception: the new fact
+        stays pending in memory and can be retried with :meth:`flush`, while
+        :attr:`last_outcome` still reports the failed durable write.
         """
         self._require_writable()
+        if best_effort:
+            strict = False
         value = text.strip()
         if not value:
             self._set_outcome("add_fact", PERSISTENCE_NOT_NEEDED)
@@ -1054,14 +1083,29 @@ class CharacterLearning:
             if value in self.record.facts:
                 self._set_outcome("add_fact", PERSISTENCE_NOT_NEEDED)
                 return False
-            self.record.facts.append(value)
+            previous = self.record
+            candidate = CharacterRecord(
+                key=previous.key,
+                facts=list(previous.facts),
+                exchanges=list(previous.exchanges),
+                fact_ages=dict(previous.fact_ages),
+            )
+            candidate.facts.append(value)
             # Stamp the fact's age so a decay reading has a real reference point; an
             # older fact keeps its original stamp, so re-telling it never refreshes it.
-            self.record.fact_ages.setdefault(value, datetime.now(UTC).isoformat())
-            del self.record.facts[:-MAX_FACTS]
+            candidate.fact_ages.setdefault(value, datetime.now(UTC).isoformat())
+            del candidate.facts[:-MAX_FACTS]
             # Already merged above, so the write must not merge a second time (that
             # would re-append the facts the trim just dropped and shuffle the order).
-            self._save(merge=False, operation="add_fact", strict=strict)
+            self.record = candidate
+            try:
+                outcome = self._save(merge=False, operation="add_fact", strict=strict)
+            except BaseException:
+                self.record = previous
+                raise
+            if not outcome.persisted and not outcome.in_memory and not best_effort:
+                self.record = previous
+                return False
             return True
 
     def remember(
@@ -1072,17 +1116,27 @@ class CharacterLearning:
         used_web: bool = False,
         learned: bool = False,
         citations: tuple[str, ...] = (),
-        strict: bool = False,
+        strict: bool = True,
+        best_effort: bool = False,
     ) -> CharacterExchange:
         """Record one exchange, so the character's memory grows with the chat.
 
         The exchange carries where the answer came from (the web, a learned
         statement, cited sources), so the record -- and the training text built
-        from it -- is honest about the character's sources. The default remains
-        non-fatal; inspect :attr:`last_outcome` for durability, and retry a
-        failed write with :meth:`flush` rather than appending the exchange again.
+        from it -- is honest about the character's sources.
+
+        A durable write is the default: on failure the candidate record is
+        rolled back and :class:`CharacterLearningPersistenceError` is raised, so
+        the returned exchange can never be mistaken for a durable one.
+        ``strict=False`` rolls back and returns the attempted exchange without
+        raising; inspect :attr:`last_outcome` to distinguish that case.
+        ``best_effort=True`` is the explicit legacy mode: the exchange stays
+        pending in memory for :meth:`flush`, and ``last_outcome`` reports the
+        failed write.
         """
         self._require_writable()
+        if best_effort:
+            strict = False
         exchange = CharacterExchange(
             question=question.strip(),
             answer=answer.strip(),
@@ -1094,14 +1148,37 @@ class CharacterLearning:
             # Fold in any exchange another window recorded first, so this write appends
             # to the character's whole memory rather than replacing it.
             self._merge_from_disk()
-            self.record.exchanges.append(exchange)
-            del self.record.exchanges[:-MAX_EXCHANGES]
-            self._save(merge=False, operation="remember", strict=strict)
+            previous = self.record
+            candidate = CharacterRecord(
+                key=previous.key,
+                facts=list(previous.facts),
+                exchanges=list(previous.exchanges),
+                fact_ages=dict(previous.fact_ages),
+            )
+            candidate.exchanges.append(exchange)
+            del candidate.exchanges[:-MAX_EXCHANGES]
+            self.record = candidate
+            try:
+                outcome = self._save(merge=False, operation="remember", strict=strict)
+            except BaseException:
+                self.record = previous
+                raise
+            if not outcome.persisted and not outcome.in_memory and not best_effort:
+                self.record = previous
             return exchange
 
-    def clear(self, *, strict: bool = False) -> None:
-        """Forget everything this character learned."""
+    def clear(self, *, strict: bool = True, best_effort: bool = False) -> None:
+        """Forget everything this character learned.
+
+        A durable reset is the default: a failed write restores the previous
+        record and raises :class:`CharacterLearningPersistenceError`.
+        ``strict=False`` (or the explicit ``best_effort=True``) restores the
+        record and returns without raising; :attr:`last_outcome` reports the
+        failed reset.
+        """
         self._require_writable()
+        if best_effort:
+            strict = False
         with self._lock():
             previous = self.record
             self.record = CharacterRecord(key=self.key)
@@ -1109,7 +1186,7 @@ class CharacterLearning:
             # than fold the old contents straight back in.
             try:
                 outcome = self._save(merge=False, operation="clear", strict=strict)
-            except CharacterLearningPersistenceError:
+            except BaseException:
                 self.record = previous
                 raise
             if not outcome.persisted:
@@ -1122,7 +1199,7 @@ class CharacterLearning:
                 # Drop any pre-unification record too, so a later read cannot revive
                 # what the user just forgot. Only after the current record was really
                 # emptied, so a failed clear cannot remove the legacy fallback.
-                with best_effort(f"remove {self.key}'s legacy learning"):
+                with best_effort_scope(f"remove {self.key}'s legacy learning"):
                     self._store().delete(_NAMESPACE, self._legacy_key)
 
     def describe(self) -> str:
