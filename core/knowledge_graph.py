@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import wraps
 from threading import RLock
+from typing import Any, cast
 
 from core.belief import Belief
 from core.entity import Entity
@@ -17,7 +18,7 @@ def _locked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
 
     @wraps(method)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-        with args[0]._lock:
+        with cast(Any, args[0])._lock:
             return method(*args, **kwargs)
 
     return wrapper
@@ -28,7 +29,7 @@ def graph_locked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
 
     @wraps(method)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-        with args[0].graph.transaction():
+        with cast(Any, args[0]).graph.transaction():
             return method(*args, **kwargs)
 
     return wrapper

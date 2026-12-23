@@ -796,7 +796,9 @@ class CognitiveController:
             self.causal_graph = restored.causal_graph
             self.provenance = restored.provenance
             self._rebind_graph_consumers()
-            if self.long_term_memory is not None:
+            if self.long_term_memory is not None and isinstance(
+                self.memory, DurableCognitiveMemory
+            ):
                 self.memory.persist_local_items()
         except Exception:
             (
