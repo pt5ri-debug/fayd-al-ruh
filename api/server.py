@@ -686,7 +686,7 @@ class _LocalApiHandler(BaseHTTPRequestHandler):
         self._no_body()
         session = self._require_session()
         report = session.archive(record_id)
-        if not report.changed:
+        if not report.changed and not report.message.startswith("already archived"):
             raise ApiError(404, "MEMORY_NOT_FOUND", "The requested record was not found.")
         archived = session.get(record_id)
         if archived is None:
