@@ -34,7 +34,7 @@ from typing import Any
 
 from core.evidence import Evidence
 from core.evidence_weighting import EvidenceWeighting
-from core.knowledge_graph import KnowledgeGraph
+from core.knowledge_graph import KnowledgeGraph, graph_locked
 
 #: The metadata keys this manager writes into ``Evidence.data``. Declared as
 #: constants so a reader and a writer cannot drift on a literal.
@@ -129,6 +129,7 @@ class EvidenceManager:
 
     # -- record ------------------------------------------------------------
 
+    @graph_locked
     def record(
         self,
         description: str,

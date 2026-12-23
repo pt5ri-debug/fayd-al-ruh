@@ -12,6 +12,8 @@ import pytest
 from core.belief import Belief
 from core.cognitive_controller import CognitiveController
 from core.evidence_processor import EvidencePolarity
+from core.knowledge_store import KnowledgeStore
+from core.long_term_memory import LongTermMemory
 from core.observation import Observation
 from core.retention_policy import RetentionPolicy
 from core.snapshot import SNAPSHOT_SCHEMA_VERSION
@@ -76,6 +78,147 @@ def test_controller_restore_rebuilds_state_and_provenance(tmp_path):
     assert restored.provenance.dump() == controller.provenance.dump()
     assert restored.provenance_for(belief.id) is not None
     assert restored.validate_contexts() == []
+
+
+def _write_episode_snapshot(tmp_path):
+    controller = CognitiveController()
+    _run_episode(controller)
+    store = JsonStore(tmp_path)
+    controller.create_snapshot("episode", store)
+    return controller, store
+
+
+def test_restore_snapshot_rebinds_all_graph_consumers(tmp_path):
+    _source, store = _write_episode_snapshot(tmp_path)
+    controller = CognitiveController()
+    old_graph = controller.graph
+    old_entity_manager = controller.entity_manager
+    old_relation_manager = controller.relation_manager
+    old_evidence_manager = controller.evidence_manager
+    old_query = controller.knowledge_query
+    old_loop = controller.loop
+    controller.proactive_mind()
+    old_mind = controller._proactive_mind
+
+    assert controller.restore_snapshot("episode", store) is True
+
+    assert controller.graph is not old_graph
+    assert controller.entity_manager is not old_entity_manager
+    assert controller.relation_manager is not old_relation_manager
+    assert controller.evidence_manager is not old_evidence_manager
+    assert controller.knowledge_query is not old_query
+    assert controller.loop is not old_loop
+    assert controller.entity_manager.graph is controller.graph
+    assert controller.relation_manager.graph is controller.graph
+    assert controller.evidence_manager.graph is controller.graph
+    assert controller.knowledge_query.graph is controller.graph
+    assert controller.loop.graph is controller.graph
+    assert controller.loop.cognitive_cycle.graph is controller.graph
+    assert controller._learning_coordinator is None
+    assert controller._proactive_mind is None
+    assert old_mind is not None
+
+
+def test_no_graph_consumer_retains_the_pre_restore_graph(tmp_path):
+    _source, store = _write_episode_snapshot(tmp_path)
+    controller = CognitiveController()
+    old_graph = controller.graph
+
+    assert controller.restore_snapshot("episode", store) is True
+
+    consumers = (
+        controller.entity_manager,
+        controller.relation_manager,
+        controller.evidence_manager,
+        controller.knowledge_query,
+        controller.loop,
+    )
+    assert all(consumer.graph is controller.graph for consumer in consumers)
+    assert all(consumer.graph is not old_graph for consumer in consumers)
+
+
+def test_memory_retriever_rebinds_to_the_restored_graph(tmp_path):
+    _source, store = _write_episode_snapshot(tmp_path)
+    memory = LongTermMemory("fayd_al_ruh", tmp_path / "target-memory.sqlite3")
+    controller = CognitiveController(long_term_memory=memory)
+    old_retriever = controller.memory_retriever
+
+    assert controller.restore_snapshot("episode", store) is True
+
+    assert controller.memory_retriever is not old_retriever
+    assert controller.memory_retriever is not None
+    assert controller.memory_retriever.graph is controller.graph
+
+
+def test_restore_snapshot_invalidates_stale_learning_coordinator(tmp_path):
+    _source, store = _write_episode_snapshot(tmp_path)
+    controller = CognitiveController()
+    stale = controller.learning(data_root=tmp_path)
+    old_graph = controller.graph
+    assert stale.knowledge.graph is old_graph
+
+    assert controller.restore_snapshot("episode", store) is True
+
+    assert controller._learning_coordinator is None
+    rebuilt = controller.learning(data_root=tmp_path)
+    assert rebuilt is not stale
+    assert rebuilt.knowledge.graph is controller.graph
+    assert rebuilt.knowledge.graph is not old_graph
+
+
+def test_controller_learning_uses_restored_graph(tmp_path):
+    _source, store = _write_episode_snapshot(tmp_path)
+    controller = CognitiveController()
+    stale = controller.learning(data_root=tmp_path)
+
+    assert controller.restore_snapshot("episode", store) is True
+
+    coordinator = controller.learning(data_root=tmp_path)
+    assert coordinator is not stale
+    assert coordinator.knowledge.graph is controller.graph
+    assert coordinator.memory is not None
+
+
+def test_restore_failure_preserves_previous_controller_state(tmp_path, monkeypatch):
+    controller = CognitiveController()
+    _run_episode(controller)
+    old_state = (
+        controller.graph,
+        controller.memory,
+        controller.state,
+        controller.contexts,
+        controller.causal_graph,
+        controller.provenance,
+        controller.loop,
+        controller.entity_manager,
+        controller.relation_manager,
+        controller.evidence_manager,
+        controller.knowledge_query,
+        controller.memory_retriever,
+    )
+
+    def boom(_store, _name):
+        raise RuntimeError("restore failed")
+
+    monkeypatch.setattr(KnowledgeStore, "restore_snapshot", boom)
+
+    with pytest.raises(RuntimeError):
+        controller.restore_snapshot("episode", JsonStore(tmp_path))
+
+    assert (
+        controller.graph,
+        controller.memory,
+        controller.state,
+        controller.contexts,
+        controller.causal_graph,
+        controller.provenance,
+        controller.loop,
+        controller.entity_manager,
+        controller.relation_manager,
+        controller.evidence_manager,
+        controller.knowledge_query,
+        controller.memory_retriever,
+    ) == old_state
 
 
 def test_v1_record_is_migrated_on_load(tmp_path):

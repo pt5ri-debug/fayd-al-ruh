@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import copy
+import threading
+import time
+
 import pytest
+from core.belief import Belief, BeliefStatus
+from core.entity import Entity, EntityType
 from core.evidence import Evidence
 from core.knowledge_graph import KnowledgeGraph
 from core.knowledge_integration import (
@@ -14,6 +20,7 @@ from core.knowledge_validation import (
     KnowledgeValidator,
     ValidationVerdict,
 )
+from core.relation import Relation
 
 
 def _evidence(source: str = "SPE", strength: float = 0.9) -> Evidence:
@@ -132,6 +139,177 @@ def test_rollback_leaves_a_prior_write_untouched():
     failing = KnowledgeIntegrator(validator=_BoomValidator())
     failing.integrate(_claim("x", "causes", "y"), graph)
     assert (len(graph.entities), len(graph.relations), len(graph.evidence)) == before
+
+
+def _populated_graph() -> tuple[KnowledgeGraph, Entity, Entity, Evidence, Evidence, Relation, Belief]:
+    graph = KnowledgeGraph()
+    source = Entity(EntityType.CONCEPT, "porosity", properties={"grade": "A"})
+    target = Entity(EntityType.CONCEPT, "permeability", properties={"grade": "B"})
+    graph.add_entity(source)
+    graph.add_entity(target)
+    first_evidence = Evidence("first measurement", "SPE", strength=0.8)
+    second_evidence = Evidence("second measurement", "OnePetro", strength=0.7)
+    graph.add_evidence(first_evidence)
+    graph.add_evidence(second_evidence)
+    belief = Belief(
+        "porosity increases permeability",
+        confidence=0.6,
+        status=BeliefStatus.PROVISIONAL,
+    )
+    belief.add_evidence(first_evidence)
+    graph.add_belief(belief)
+    relation = Relation(
+        source.id,
+        target.id,
+        "increases",
+        confidence=0.6,
+        belief_id=belief.id,
+        evidence_ids=[first_evidence.id],
+        metadata={"source": "seed"},
+    )
+    graph.add_relation(relation)
+    return graph, source, target, first_evidence, second_evidence, relation, belief
+
+
+def _graph_state(graph: KnowledgeGraph):
+    return (
+        copy.deepcopy(graph.entities),
+        copy.deepcopy(graph.relations),
+        copy.deepcopy(graph.evidence),
+        copy.deepcopy(graph.beliefs),
+    )
+
+
+class _MutatingBoomValidator(KnowledgeValidator):
+    def validate(self, claim, *, graph=None, now=None):  # type: ignore[override]
+        assert graph is not None
+        entity = next(iter(graph.entities.values()))
+        entity.name = "mutated entity"
+        entity.set_property("mutated", True)
+        relation = next(iter(graph.relations.values()))
+        relation.set_confidence(0.01)
+        evidence = next(iter(graph.evidence.values()))
+        evidence.description = "mutated evidence"
+        relation.add_evidence(evidence.id)
+        belief = next(iter(graph.beliefs.values()))
+        belief.set_confidence(0.02)
+        belief.set_status(BeliefStatus.SUSPENDED)
+        graph.add_entity(Entity(EntityType.CONCEPT, "partial entity"))
+        raise RuntimeError("validator mutated the graph then failed")
+
+
+def test_integrator_rollback_is_deep_equal():
+    graph, *_ = _populated_graph()
+    before = _graph_state(graph)
+
+    record = KnowledgeIntegrator(validator=_MutatingBoomValidator()).integrate(
+        _claim(), graph
+    )
+
+    assert record.rolled_back is True
+    assert _graph_state(graph) == before
+    assert "mutated" not in next(iter(graph.entities.values())).properties
+
+
+def test_failure_after_existing_entity_mutation_restores_original_state():
+    graph, source, *_ = _populated_graph()
+
+    class _EntityBoomValidator(KnowledgeValidator):
+        def validate(self, claim, *, graph=None, now=None):  # type: ignore[override]
+            source.name = "wrong name"
+            source.set_property("wrong", "value")
+            raise RuntimeError("entity mutation then failure")
+
+    KnowledgeIntegrator(validator=_EntityBoomValidator()).integrate(_claim(), graph)
+
+    assert source.name == "porosity"
+    assert source.properties == {"grade": "A"}
+    assert "wrong" not in source.properties
+
+
+def test_failure_after_relation_evidence_and_belief_mutation_leaves_no_partial_change():
+    graph, source, target, first, _second, relation, belief = _populated_graph()
+    new_evidence = _evidence("new source")
+
+    class _PostWriteBoomIntegrator(KnowledgeIntegrator):
+        def _write_relation(self, *args, **kwargs):
+            super()._write_relation(*args, **kwargs)
+            raise RuntimeError("failure after relation reinforcement")
+
+    record = _PostWriteBoomIntegrator().integrate(
+        _claim(confidence=0.95, evidence=(new_evidence,)), graph
+    )
+
+    assert record.rolled_back is True
+    assert relation.confidence == 0.6
+    assert relation.evidence_ids == [first.id]
+    assert belief.confidence == 0.6
+    assert belief.status is BeliefStatus.PROVISIONAL
+    assert new_evidence.id not in graph.evidence
+    assert source.name == "porosity"
+    assert target.name == "permeability"
+
+
+def test_rollback_does_not_erase_unrelated_concurrent_graph_change():
+    graph = KnowledgeGraph()
+    started = threading.Event()
+    attempted = threading.Event()
+    unrelated = Entity(EntityType.CONCEPT, "unrelated concurrent entity")
+    errors: list[BaseException] = []
+
+    class _ConcurrentBoomValidator(KnowledgeValidator):
+        def validate(self, claim, *, graph=None, now=None):  # type: ignore[override]
+            started.set()
+            if not attempted.wait(timeout=2):
+                raise RuntimeError("the concurrent writer never started")
+            time.sleep(0.02)
+            raise RuntimeError("transaction failed")
+
+    def add_unrelated() -> None:
+        try:
+            started.wait(timeout=2)
+            attempted.set()
+            graph.add_entity(unrelated)
+        except BaseException as error:  # pragma: no cover - reported below
+            errors.append(error)
+
+    writer = threading.Thread(target=add_unrelated)
+    writer.start()
+    record = KnowledgeIntegrator(validator=_ConcurrentBoomValidator()).integrate(
+        _claim(), graph
+    )
+    writer.join(timeout=2)
+
+    assert record.rolled_back is True
+    assert not writer.is_alive()
+    assert errors == []
+    assert unrelated.id in graph.entities
+
+
+def test_successful_integration_remains_behaviorally_compatible():
+    graph = KnowledgeGraph()
+    record = KnowledgeIntegrator().integrate(_claim(), graph)
+
+    assert record.stored is True
+    assert record.rolled_back is False
+    assert len(graph.entities) == 2
+    assert len(graph.relations) == 1
+    assert len(graph.evidence) == 1
+
+
+def test_rolled_back_integration_never_reports_a_successful_event():
+    graph, *_ = _populated_graph()
+    seen: list[IntegrationRecord] = []
+
+    record = KnowledgeIntegrator(
+        validator=_MutatingBoomValidator(), on_event=seen.append
+    ).integrate(_claim(), graph)
+
+    assert record.stored is False
+    assert record.rolled_back is True
+    assert len(seen) == 1
+    assert seen[0].stored is False
+    assert seen[0].rolled_back is True
 
 
 # -- learner wiring -------------------------------------------------------

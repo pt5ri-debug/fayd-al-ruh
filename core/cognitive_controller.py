@@ -754,25 +754,95 @@ class CognitiveController:
         )
 
     def restore_snapshot(self, name: str, persistence: Persistence) -> bool:
-        """Restore a verified snapshot while preserving graph, memory, state, and contexts."""
+        """Restore a verified snapshot while preserving graph, memory, state, and contexts.
+
+        The restore is committed as one controller-state swap. Every graph-bound
+        consumer is rebuilt before the method returns, and a failure while
+        rebinding restores the previous controller state rather than leaving a
+        mixture of old and restored graph references.
+        """
         restored = KnowledgeStore(persistence).restore_snapshot(name)
         if restored is None:
             return False
-        self.graph = restored.graph
-        self.memory = restored.memory
+
+        previous = (
+            self.graph,
+            self.memory,
+            self.state,
+            self.contexts,
+            self.causal_graph,
+            self.provenance,
+            self.loop,
+            self.entity_manager,
+            self.relation_manager,
+            self.evidence_manager,
+            self.knowledge_query,
+            self.memory_retriever,
+            self._learning_coordinator,
+            getattr(self, "_proactive_mind", None),
+        )
+        new_memory: Any = restored.memory
         if self.long_term_memory is not None:
-            self.memory = DurableCognitiveMemory(
+            new_memory = DurableCognitiveMemory(
                 self.long_term_memory,
-                local=self.memory,
+                local=restored.memory,
                 session=self.memory_session,
             )
-            self.memory.persist_local_items()
-        self.state = restored.state
-        self.contexts = restored.contexts
-        self.causal_graph = restored.causal_graph
-        self.provenance = restored.provenance
-        self.loop = CognitiveLoop(self.graph, self.memory, self.state)
+        try:
+            self.graph = restored.graph
+            self.memory = new_memory
+            self.state = restored.state
+            self.contexts = restored.contexts
+            self.causal_graph = restored.causal_graph
+            self.provenance = restored.provenance
+            self._rebind_graph_consumers()
+            if self.long_term_memory is not None:
+                self.memory.persist_local_items()
+        except Exception:
+            (
+                self.graph,
+                self.memory,
+                self.state,
+                self.contexts,
+                self.causal_graph,
+                self.provenance,
+                self.loop,
+                self.entity_manager,
+                self.relation_manager,
+                self.evidence_manager,
+                self.knowledge_query,
+                self.memory_retriever,
+                self._learning_coordinator,
+                proactive_mind,
+            ) = previous
+            self._proactive_mind = proactive_mind
+            raise
         return True
+
+    def _rebind_graph_consumers(self) -> None:
+        """Point every graph-bound consumer at ``self.graph``.
+
+        Restoring a snapshot replaces the graph object. Managers, the query
+        engine, the retriever, the cognitive loop, the cached learning
+        coordinator, and the proactive mind all retain graph references, so the
+        controller must rebuild them together. Leaving any one behind creates a
+        split-brain controller that writes to, or reads from, the old graph.
+        """
+        self.loop = CognitiveLoop(self.graph, self.memory, self.state)
+        self.entity_manager = EntityManager(self.graph)
+        self.relation_manager = RelationManager(self.graph)
+        self.evidence_manager = EvidenceManager(self.graph)
+        self.knowledge_query = KnowledgeQueryEngine(self.graph)
+        self.memory_retriever = (
+            MemoryRetriever(self.long_term_memory, graph=self.graph)
+            if self.long_term_memory is not None
+            else None
+        )
+        # A coordinator captured the old graph and old memory. Rebuild it on
+        # the next learning() call, preserving its owner, store, and data root.
+        self._learning_coordinator = None
+        # The proactive mind captured the old causal graph.
+        self._proactive_mind = None
 
     def explain(self, conclusion: str, evidence_ids: list[str] | None = None, reasoning_trace: ReasoningTrace | None = None, decision_trace: DecisionTrace | None = None, causal: tuple[str, ...] = ()) -> Explanation:
         evidence = [self.graph.evidence[item_id] for item_id in (evidence_ids or []) if item_id in self.graph.evidence]

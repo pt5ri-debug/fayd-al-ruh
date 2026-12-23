@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.entity import Entity, EntityType
-from core.knowledge_graph import KnowledgeGraph
+from core.knowledge_graph import KnowledgeGraph, graph_locked
 from core.tokenize import normalize_phrase
 
 #: How many versions of one entity are kept (bounded, newest last).
@@ -97,6 +97,7 @@ class EntityManager:
 
     # -- create / update ---------------------------------------------------
 
+    @graph_locked
     def create(
         self,
         name: str,
@@ -126,6 +127,7 @@ class EntityManager:
         self._record_version(entity, "created")
         return entity
 
+    @graph_locked
     def update(
         self,
         entity_id: str,
@@ -206,6 +208,7 @@ class EntityManager:
 
     # -- merge -------------------------------------------------------------
 
+    @graph_locked
     def merge(self, survivor_id: str, merged_id: str) -> MergeResult:
         """Merge ``merged_id`` into ``survivor_id``, preserving both histories.
 
@@ -275,6 +278,7 @@ class EntityManager:
             properties_added=tuple(added),
         )
 
+    @graph_locked
     def merge_duplicates(self, *, threshold: float = 1.0) -> tuple[MergeResult, ...]:
         """Merge every exact duplicate (threshold 1.0 by default), oldest kept.
 
