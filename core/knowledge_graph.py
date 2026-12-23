@@ -5,36 +5,33 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import wraps
 from threading import RLock
-from typing import Any, TypeVar
 
 from core.belief import Belief
 from core.entity import Entity
 from core.evidence import Evidence
 from core.relation import Relation
 
-_Method = TypeVar("_Method", bound=Callable[..., Any])
 
-
-def _locked(method: _Method) -> _Method:
+def _locked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
     """Run a graph mutation under the graph's re-entrant mutation lock."""
 
     @wraps(method)
-    def wrapper(self, *args: Any, **kwargs: Any) -> Any:
-        with self._lock:
-            return method(self, *args, **kwargs)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with args[0]._lock:
+            return method(*args, **kwargs)
 
-    return wrapper  # type: ignore[return-value]
+    return wrapper
 
 
-def graph_locked(method: _Method) -> _Method:
+def graph_locked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
     """Run a manager operation under its graph's re-entrant transaction lock."""
 
     @wraps(method)
-    def wrapper(self, *args: Any, **kwargs: Any) -> Any:
-        with self.graph.transaction():
-            return method(self, *args, **kwargs)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with args[0].graph.transaction():
+            return method(*args, **kwargs)
 
-    return wrapper  # type: ignore[return-value]
+    return wrapper
 
 
 class KnowledgeGraph:
