@@ -29,7 +29,8 @@ frequency signal), and nothing else reinforces anything -- there is no
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections import deque
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from math import exp
@@ -90,6 +91,13 @@ RECENCY_HALF_LIFE_DAYS = 7.0
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 200
+
+#: How many graph hops ``by_entity`` may follow by default. One hop is the
+#: conservative choice: it reaches a directly related entity without turning an
+#: entity lookup into a broad graph expansion. ``MAX_ENTITY_DEPTH`` is the hard
+#: ceiling even when a caller asks for more.
+DEFAULT_ENTITY_DEPTH = 1
+MAX_ENTITY_DEPTH = 3
 
 
 @dataclass(frozen=True)
@@ -365,29 +373,155 @@ class MemoryRetriever:
         return report
 
     # -- relationship lookup through the Cognitive Core ---------------------
-    def by_entity(self, entity: str, *, limit: int = DEFAULT_LIMIT) -> tuple[MemoryRecord, ...]:
-        """Every memory linked to an entity (by its own link, or the graph's).
+    def by_entity(
+        self,
+        entity: str,
+        *,
+        limit: int = DEFAULT_LIMIT,
+        max_depth: int = DEFAULT_ENTITY_DEPTH,
+    ) -> tuple[MemoryRecord, ...]:
+        """Every memory linked to an entity, directly or through the graph.
 
-        A memory carries ``entities`` itself; a memory that names *no* entity but
-        whose record id a graph relation references is also returned, so the link
-        is reachable from either side. Read-only: it never edits the graph.
+        A memory carries ``entities`` itself; when a graph is supplied, the
+        entity's bounded neighbourhood is also used, so a memory linked to a
+        directly related graph entity is reachable from this entity. The walk is
+        read-only and uses only the graph's existing query methods
+        (``find_by_name``/``get_entity``/``get_neighbors``); it never adds,
+        removes, or relabels an entity or relation. ``get_neighbors`` is the
+        graph's undirected adjacency, so this method is an entity-reachability
+        lookup, not typed or directed reasoning.
+
+        The graph is **not** an authorization source. Every candidate is still
+        read from ``self.memory`` (the owner-scoped store the caller supplied),
+        so graph membership cannot expose another owner's memory. Results keep
+        the existing contract and order: direct entity links first, then
+        relation-endpoint links, de-duplicated by record id.
+
+        ``max_depth`` is clamped to :data:`MAX_ENTITY_DEPTH`; ``0`` means only the
+        seed entity. With no graph, or a graph without the supported query
+        methods, the method is exactly the previous direct-match lookup.
         """
-        wanted = entity.casefold()
+        if not isinstance(entity, str):
+            raise ValueError("An entity lookup requires a string.")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("An entity lookup limit must be at least 1.")
+        if not isinstance(max_depth, int) or isinstance(max_depth, bool) or max_depth < 0:
+            raise ValueError("An entity lookup depth must be zero or greater.")
+        wanted = entity.strip().casefold()
+        if not wanted:
+            return ()
+        depth = min(max_depth, MAX_ENTITY_DEPTH)
+        entity_keys = {wanted}
+        if self.graph is not None:
+            entity_keys |= self._graph_entity_keys(entity.strip(), depth)
+
         found: list[MemoryRecord] = []
+        seen: set[str] = set()
         for record in self.memory.all_records():
-            if any(item.casefold() == wanted for item in record.entities):
+            if any(item.casefold() in entity_keys for item in record.entities):
                 found.append(record)
-            if len(found) >= limit:
-                break
+                seen.add(record.record_id)
+                if len(found) >= limit:
+                    return tuple(found[:limit])
+
+        # Preserve the previous relation-endpoint leg, but only when a graph was
+        # supplied: without one this method has always been a direct entity lookup.
         if self.graph is not None and len(found) < limit:
             for record in self.memory.all_records():
+                if record.record_id in seen:
+                    continue
                 for source, _relation, target in record.relations:
-                    if wanted in {source.casefold(), target.casefold()} and record not in found:
+                    if source.casefold() in entity_keys or target.casefold() in entity_keys:
                         found.append(record)
+                        seen.add(record.record_id)
                         break
                 if len(found) >= limit:
                     break
         return tuple(found[:limit])
+
+    def _graph_entity_keys(self, entity: str, max_depth: int) -> set[str]:
+        """Names and ids reachable from ``entity`` within ``max_depth`` graph hops.
+
+        The walk is deliberately small and defensive: it uses only the public
+        graph query methods that exist, tolerates a graph object without them,
+        and never calls a mutating method. It returns matching *keys*, never graph
+        objects, so the memory store remains the only source of records.
+        """
+        graph = self.graph
+        if graph is None:
+            return set()
+        seeds: list[Any] = []
+        find_by_name = getattr(graph, "find_by_name", None)
+        if callable(find_by_name):
+            try:
+                seeds.extend(find_by_name(entity) or ())
+            except (AttributeError, KeyError, TypeError, ValueError):
+                pass
+        get_entity = getattr(graph, "get_entity", None)
+        if callable(get_entity):
+            try:
+                direct = get_entity(entity)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                direct = None
+            if direct is not None:
+                seeds.append(direct)
+        if not seeds:
+            # ``find_by_name`` is exact; a graph that exposes its entity mapping
+            # can still resolve the same name case-insensitively, matching the
+            # direct memory lookup's case-folding without inventing an entity.
+            graph_entities = getattr(graph, "entities", None)
+            if isinstance(graph_entities, Mapping):
+                for candidate in graph_entities.values():
+                    name = getattr(candidate, "name", "")
+                    if name and str(name).casefold() == entity.casefold():
+                        seeds.append(candidate)
+        if not seeds:
+            return set()
+
+        keys = {entity.casefold()}
+        get_neighbors = getattr(graph, "get_neighbors", None)
+        queue: deque[tuple[str, int]] = deque()
+        visited: set[str] = set()
+        for seed in seeds:
+            entity_id = getattr(seed, "id", "")
+            if not entity_id:
+                name = getattr(seed, "name", "")
+                if name:
+                    keys.add(str(name).casefold())
+                continue
+            if entity_id not in visited:
+                visited.add(entity_id)
+                queue.append((entity_id, 0))
+            keys.add(str(entity_id).casefold())
+            name = getattr(seed, "name", "")
+            if name:
+                keys.add(str(name).casefold())
+
+        if not callable(get_neighbors):
+            return keys
+        while queue:
+            entity_id, depth = queue.popleft()
+            if depth >= max_depth:
+                continue
+            try:
+                neighbors = get_neighbors(entity_id) or ()
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+            for neighbor in neighbors:
+                neighbor_id = getattr(neighbor, "id", "")
+                if not neighbor_id:
+                    name = getattr(neighbor, "name", "")
+                    if name:
+                        keys.add(str(name).casefold())
+                    continue
+                keys.add(str(neighbor_id).casefold())
+                name = getattr(neighbor, "name", "")
+                if name:
+                    keys.add(str(name).casefold())
+                if neighbor_id not in visited:
+                    visited.add(neighbor_id)
+                    queue.append((neighbor_id, depth + 1))
+        return keys
 
     def related(
         self, record_id: str, *, limit: int = DEFAULT_LIMIT
@@ -468,8 +602,10 @@ def _frequency(record: MemoryRecord) -> float:
 
 
 __all__ = [
+    "DEFAULT_ENTITY_DEPTH",
     "DEFAULT_LIMIT",
     "FREQUENCY_SATURATION",
+    "MAX_ENTITY_DEPTH",
     "MAX_LIMIT",
     "RANK_WEIGHTS",
     "RECENCY_HALF_LIFE_DAYS",

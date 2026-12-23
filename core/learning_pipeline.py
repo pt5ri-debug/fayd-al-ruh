@@ -80,6 +80,15 @@ USER_BASE_CONFIDENCE = 0.7
 #: How confident a system conclusion starts.
 SYSTEM_BASE_CONFIDENCE = 0.6
 
+#: Metadata keys for the optional, read-only ontology annotation. They are
+#: metadata, not a schema change: an older record simply has none of them.
+ONTOLOGY_ANNOTATED_FIELD = "ontology_annotated"
+ONTOLOGY_CONCEPTS_FIELD = "ontology_concepts"
+ONTOLOGY_RELATION_CANDIDATES_FIELD = "ontology_relation_candidates"
+ONTOLOGY_EXTRACTION_FIELD = "ontology_extraction"
+ONTOLOGY_ERROR_FIELD = "ontology_error"
+ONTOLOGY_RELATION_ERROR_FIELD = "ontology_relation_error"
+
 #: The confidence a source starts at, before the settings' thresholds are applied.
 BASE_CONFIDENCE: dict[str, float] = {
     SOURCE_LANGUAGE_MODEL: MODEL_BASE_CONFIDENCE,
@@ -281,6 +290,14 @@ class LearningPipeline:
         sources stay distinct. The key is scoped by this pipeline's owner store and
         is persisted in the record's metadata, so it survives a process restart
         without a schema change.
+
+        When an ``ontology`` was supplied to the pipeline, the record's metadata
+        also receives a **read-only annotation**: the known concepts the text
+        names and the typed relation *candidates* the project's own
+        ``RelationExtractor`` could read. This is vocabulary resolution, not
+        proof of truth: candidates are not asserted, the ontology is never
+        mutated, and an unmatched sentence is counted rather than hidden. With no
+        ontology the record is exactly the previous one.
         """
         caller_key = normalise_idempotency_key(idempotency_key)
         if not self._source_allowed(source_type):
@@ -326,7 +343,7 @@ class LearningPipeline:
             note="below the confidence threshold; kept for the record."
             if status == STATUS_REJECTED
             else "",
-            metadata=None,
+            metadata=self._ontology_metadata(text),
         )
         key = caller_key or derive_idempotency_key(record)
         key_source = "caller" if caller_key else "derived"
@@ -537,6 +554,83 @@ class LearningPipeline:
         """
         return STATUS_PROVISIONAL if score >= threshold else STATUS_REJECTED
 
+    def _ontology_metadata(self, text: str) -> dict[str, Any]:
+        """Read-only ontology annotation for one learned text.
+
+        The pipeline does **not** validate truth and does not add, remove, or
+        relabel ontology concepts or relations. It asks the project's existing
+        ontology which known concepts the text names, and the existing
+        ``RelationExtractor`` which typed relation *candidates* the sentence
+        patterns support. Both operations are reads; the candidates are stored as
+        metadata with their pattern, confidence, and whether their relation type
+        is present in the ontology's own vocabulary, never applied to the graph.
+
+        A supplied ontology that lacks ``match_concepts`` is simply not used (the
+        legacy behaviour). A broken read is recorded as ``ontology_error`` rather
+        than silently discarded, and the learning record is still stored.
+        """
+        ontology = self._ontology
+        if ontology is None:
+            return {}
+        match_concepts = getattr(ontology, "match_concepts", None)
+        if not callable(match_concepts):
+            return {}
+        metadata: dict[str, Any] = {ONTOLOGY_ANNOTATED_FIELD: True}
+        try:
+            spans = match_concepts(text)
+        except (AttributeError, TypeError, ValueError) as error:
+            metadata[ONTOLOGY_ANNOTATED_FIELD] = False
+            metadata[ONTOLOGY_ERROR_FIELD] = type(error).__name__
+            return metadata
+
+        concepts: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for _start, _end, concept in spans:
+            concept_id = str(getattr(concept, "id", "") or "")
+            label = str(getattr(concept, "label", "") or "")
+            key = concept_id or label.casefold()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            concepts.append({"id": concept_id, "label": label})
+        metadata[ONTOLOGY_CONCEPTS_FIELD] = concepts
+
+        try:
+            from core.relation_extraction import RelationExtractor
+
+            extraction = RelationExtractor(ontology).extract(text)
+        except (AttributeError, ImportError, TypeError, ValueError) as error:
+            metadata[ONTOLOGY_RELATION_ERROR_FIELD] = type(error).__name__
+            return metadata
+        ontology_relations = getattr(ontology, "relations", {})
+        known_relation_types = {
+            str(getattr(relation, "relation_type", ""))
+            for relation in (
+                ontology_relations.values()
+                if hasattr(ontology_relations, "values")
+                else ()
+            )
+            if getattr(relation, "relation_type", "")
+        }
+        metadata[ONTOLOGY_RELATION_CANDIDATES_FIELD] = [
+            {
+                "source": relation.source,
+                "relation_type": relation.relation_type,
+                "target": relation.target,
+                "confidence": relation.confidence,
+                "pattern": relation.pattern,
+                "relation_known": relation.relation_type in known_relation_types,
+            }
+            for relation in extraction.relations
+        ]
+        metadata[ONTOLOGY_EXTRACTION_FIELD] = {
+            "sentences": extraction.sentences,
+            "extracted": extraction.extracted,
+            "unmatched": extraction.unmatched,
+            "single_concept": extraction.single_concept,
+        }
+        return metadata
+
     def _find_contradiction(self, statements: tuple[str, ...]) -> LearningRecord | None:
         """A held record this response's statements appear to contradict, or ``None``.
 
@@ -647,6 +741,12 @@ __all__ = [
     "BASE_CONFIDENCE",
     "INTERNET_BASE_CONFIDENCE",
     "MODEL_BASE_CONFIDENCE",
+    "ONTOLOGY_ANNOTATED_FIELD",
+    "ONTOLOGY_CONCEPTS_FIELD",
+    "ONTOLOGY_ERROR_FIELD",
+    "ONTOLOGY_EXTRACTION_FIELD",
+    "ONTOLOGY_RELATION_CANDIDATES_FIELD",
+    "ONTOLOGY_RELATION_ERROR_FIELD",
     "SYSTEM_BASE_CONFIDENCE",
     "USER_BASE_CONFIDENCE",
     "LearningIdempotencyConflictError",
