@@ -60,6 +60,14 @@ from core.memory_db import MemoryConflictError
 from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import PromotionOutcome, promote_memory_records
 from core.memory_record import MemoryKind, MemoryRecord, as_utc
+from core.memory_reference_validation import (
+    MODE_OFF,
+    MemoryReferenceValidationError,
+    MemoryReferenceValidator,
+    ReferenceValidationMode,
+    ReferenceValidationReport,
+    resolve_mode,
+)
 from core.memory_retrieval import MemoryRetriever, RetrievalReport
 from core.storage_registry import (
     LEGACY_OWNERS as REGISTRY_LEGACY_OWNERS,
@@ -293,6 +301,8 @@ class MemoryStoreRegistry:
         record_ids: Iterable[str] | None = None,
         evidence: Iterable[str] = (),
         verify: bool = False,
+        reference_validator: MemoryReferenceValidator | None = None,
+        reference_validation: ReferenceValidationMode | str = MODE_OFF,
     ) -> PromotionOutcome:
         """Run the one governed cross-owner promotion through this registry."""
         trusted = self._reader(reader)
@@ -303,6 +313,8 @@ class MemoryStoreRegistry:
             record_ids=record_ids,
             evidence=evidence,
             verify=verify,
+            reference_validator=reference_validator,
+            reference_validation=reference_validation,
         )
 
     @property
@@ -436,9 +448,14 @@ class MemorySession:
         audit: LearningAudit | None = None,
         *,
         authority: TrustedActor | None = None,
+        reference_validator: MemoryReferenceValidator | None = None,
+        reference_validation: ReferenceValidationMode | str = MODE_OFF,
     ) -> None:
         self._actor = owner_for(actor)
         self.audit = audit or default_audit()
+        self._reference_validation = resolve_mode(reference_validation)
+        self._reference_validator = reference_validator
+        self._last_reference_report: ReferenceValidationReport | None = None
         try:
             assert_owner(self._actor)
         except LearningAccessError as error:
@@ -460,6 +477,70 @@ class MemorySession:
     def actor(self) -> str:
         """The authenticated actor; immutable for the session's lifetime."""
         return self._actor
+
+    @property
+    def reference_validator(self) -> MemoryReferenceValidator | None:
+        """The validator used by this session, or ``None`` when validation is off."""
+        return self._reference_validator
+
+    @property
+    def reference_validation(self) -> ReferenceValidationMode:
+        """The session's default reference-validation mode."""
+        return self._reference_validation
+
+    @property
+    def last_reference_report(self) -> ReferenceValidationReport | None:
+        """The most recent report produced by a write or explicit validation."""
+        return self._last_reference_report
+
+    def _validate_references(
+        self,
+        record: MemoryRecord,
+        *,
+        owner: str,
+        memory: Any,
+        mode: ReferenceValidationMode | str | None = None,
+    ) -> ReferenceValidationReport | None:
+        """Validate one preview under the session's policy, before persistence.
+
+        The owner has already been authorized and ``memory`` is already the
+        actor's own store, so ``memory.get`` is the only record lookup used for
+        supersession references. No other owner's store is ever consulted.
+        """
+        resolved = self._reference_validation if mode is None else resolve_mode(mode)
+        if resolved is ReferenceValidationMode.OFF:
+            self._last_reference_report = None
+            return None
+        validator = self._reference_validator or MemoryReferenceValidator()
+        report = validator.validate(
+            record,
+            mode=resolved,
+            owner=owner,
+            record_lookup=memory.get,
+        )
+        self._last_reference_report = report
+        if report.fatal:
+            raise MemoryReferenceValidationError(report)
+        return report
+
+    def validate_references(
+        self,
+        record: MemoryRecord,
+        *,
+        owner: str | None = None,
+        mode: ReferenceValidationMode | str | None = None,
+    ) -> ReferenceValidationReport:
+        """Validate a proposed record without writing it (read-only helper)."""
+        target = self._require_own(owner)
+        resolved = self._reference_validation if mode is None else resolve_mode(mode)
+        if resolved is ReferenceValidationMode.OFF:
+            off_report = ReferenceValidationReport(mode=resolved)
+            self._last_reference_report = off_report
+            return off_report
+        memory = self._registry.owner_memory(target, reader=self.actor)
+        report = self._validate_references(record, owner=target, memory=memory, mode=resolved)
+        assert report is not None
+        return report
 
     def _require_open(self) -> None:
         if self._closed:
@@ -670,6 +751,7 @@ class MemorySession:
         record_id: str | None = None,
         created_at: datetime | None = None,
         update_existing: bool = False,
+        reference_validation: ReferenceValidationMode | str | None = None,
     ) -> MemoryRecord:
         """Capture one memory into the actor's own store.
 
@@ -706,6 +788,9 @@ class MemorySession:
         }
         preview = memory.capture(content, persist=False, **kwargs)
         record_payload(preview)
+        self._validate_references(
+            preview, owner=target, memory=memory, mode=reference_validation
+        )
         record, changed = self._persist_record(
             memory,
             preview,
@@ -722,7 +807,11 @@ class MemorySession:
         return record
 
     def remember_contract(
-        self, payload: Mapping[str, Any], *, update_existing: bool = False
+        self,
+        payload: Mapping[str, Any],
+        *,
+        update_existing: bool = False,
+        reference_validation: ReferenceValidationMode | str | None = None,
     ) -> MemoryRecord:
         """Validate a ``MemoryRecord.v1`` payload and store it in the actor's store.
 
@@ -743,6 +832,10 @@ class MemorySession:
             # payload agree; the identity is still exactly the actor's own.
             record = replace(record, owner=target)
         memory = self._registry.owner_memory(target, reader=self.actor)
+        record_payload(record)
+        self._validate_references(
+            record, owner=target, memory=memory, mode=reference_validation
+        )
         saved, changed = self._persist_record(
             memory,
             record,
@@ -981,10 +1074,14 @@ class MemorySession:
                 source,
                 record_ids=record_ids,
                 evidence=evidence,
+                reference_validator=self._reference_validator,
+                reference_validation=self._reference_validation,
             )
         except LearningAccessError as error:
             self.audit.log_denied(self.actor, owner_for(source), str(error))
             raise
+        reports = tuple(getattr(outcome, "validation_reports", ()))
+        self._last_reference_report = reports[-1] if reports else None
         if outcome.count:
             self._log(
                 EVENT_MEMORY_MUTATION,
@@ -1025,6 +1122,8 @@ def open_session(
     data_root: str | Path | None = None,
     audit: LearningAudit | None = None,
     authority: TrustedActor | None = None,
+    reference_validator: MemoryReferenceValidator | None = None,
+    reference_validation: ReferenceValidationMode | str = MODE_OFF,
 ) -> MemorySession:
     """Build a session for ``actor`` (raises for an unknown owner).
 
@@ -1038,7 +1137,14 @@ def open_session(
             audit = default_audit()
         else:
             audit = LearningAudit(storage_registry=registry.storage_registry)
-    return MemorySession(actor=actor, registry=registry, audit=audit, authority=authority)
+    return MemorySession(
+        actor=actor,
+        registry=registry,
+        audit=audit,
+        authority=authority,
+        reference_validator=reference_validator,
+        reference_validation=reference_validation,
+    )
 
 
 def default_session(
@@ -1046,6 +1152,8 @@ def default_session(
     *,
     data_root: str | Path | None = None,
     audit: LearningAudit | None = None,
+    reference_validator: MemoryReferenceValidator | None = None,
+    reference_validation: ReferenceValidationMode | str = MODE_OFF,
 ) -> MemorySession | None:
     """A session for a UI entry point, or ``None`` when it cannot be opened.
 
@@ -1053,7 +1161,13 @@ def default_session(
     fall back to the controller without durable memory, exactly as before.
     """
     try:
-        session = open_session(actor, data_root=data_root, audit=audit)
+        session = open_session(
+            actor,
+            data_root=data_root,
+            audit=audit,
+            reference_validator=reference_validator,
+            reference_validation=reference_validation,
+        )
         # Open the actor's own memory now, so a read-only data folder is reported
         # here (and the caller can fall back) instead of on the first turn.
         _ = session.memory
@@ -1088,8 +1202,12 @@ __all__ = [
     "LEGACY_TITLES",
     "LegacyStoreAdapter",
     "MemoryConflictError",
+    "MemoryReferenceValidationError",
+    "MemoryReferenceValidator",
     "MemorySession",
     "MemoryStoreRegistry",
+    "ReferenceValidationMode",
+    "ReferenceValidationReport",
     "default_session",
     "open_session",
 ]

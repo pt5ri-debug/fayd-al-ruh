@@ -1,4 +1,4 @@
-"""Phase 1 contract tests: the ten schemas, OpenAPI, and the validator.
+"""Phase 1/M.15A contract tests: the registered schemas, OpenAPI, and the validator.
 
 These tests are structural. They do not test authorization (that is Phase 3-M)
 and they do not claim standards-complete JSON Schema or OpenAPI conformance.
@@ -33,8 +33,8 @@ def _schema(name: str) -> dict:
     return json.loads((SCHEMA_DIR / vc.CONTRACTS[name]).read_text(encoding="utf-8"))
 
 
-def test_all_ten_contracts_are_registered() -> None:
-    assert len(vc.CONTRACTS) == 10
+def test_all_twelve_contracts_are_registered() -> None:
+    assert len(vc.CONTRACTS) == 12
     for filename in vc.CONTRACTS.values():
         assert (SCHEMA_DIR / filename).is_file(), filename
 
@@ -177,7 +177,7 @@ def test_openapi_references_resolve() -> None:
     assert not vc.check_refs(document, OPENAPI_PATH)
 
 
-def test_openapi_registers_all_ten_contracts() -> None:
+def test_openapi_registers_all_registered_contracts() -> None:
     document = json.loads(OPENAPI_PATH.read_text(encoding="utf-8"))
     schemas = set(document["components"]["schemas"])
     expected = {name.removesuffix(".v1") for name in vc.CONTRACTS}

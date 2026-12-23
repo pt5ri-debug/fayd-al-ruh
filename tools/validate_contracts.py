@@ -3,7 +3,7 @@
 
 This utility uses the Python standard library only. It is **not** a complete
 JSON Schema or OpenAPI validator: it checks structure, required fields, types,
-enums, bounds, internal/external ``$ref`` resolution, examples, and the ten
+enums, bounds, internal/external ``$ref`` resolution, examples, and the registered
 contract registry. It does not implement every JSON Schema keyword (for
 example ``pattern``, ``format`` beyond a date-time sanity check, conditional
 schemas, or annotation semantics). A standards validator may be used later as
@@ -33,7 +33,7 @@ OPENAPI_PATH = ROOT / "contracts" / "openapi" / "v1" / "openapi.json"
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 SUPPORTED_MAJOR = 1
 
-#: The authoritative ten-contract inventory (approved Phase 1 plan).
+#: The authoritative registered-contract inventory (Phase 1 plus M.15A additions).
 CONTRACTS: dict[str, str] = {
     "MemoryRecord.v1": "memory-record.v1.schema.json",
     "LearningRecord.v1": "learning-record.v1.schema.json",
@@ -45,6 +45,8 @@ CONTRACTS: dict[str, str] = {
     "MemoryPromotionRequest.v1": "memory-promotion-request.v1.schema.json",
     "MemoryPromotionResult.v1": "memory-promotion-result.v1.schema.json",
     "CharacterIdentity.v1": "character-identity.v1.schema.json",
+    "MemoryReferenceValidationResult.v1": "memory-reference-validation-result.v1.schema.json",
+    "MemoryReferenceValidationPolicy.v1": "memory-reference-validation-policy.v1.schema.json",
 }
 
 _OPENAPI_VERSION_RE = re.compile(r"^3\.1\.\d+$")
@@ -341,10 +343,10 @@ def check_openapi(document: Any, path: Path) -> list[str]:
 
 
 def check_registry() -> list[str]:
-    """Check that exactly the ten contracts are present and consistent."""
+    """Check that exactly the registered contracts are present and consistent."""
     errors: list[str] = []
-    if len(CONTRACTS) != 10:
-        errors.append(f"registry: expected 10 contracts, found {len(CONTRACTS)}")
+    if len(CONTRACTS) != 12:
+        errors.append(f"registry: expected 12 contracts, found {len(CONTRACTS)}")
     actual = {path.name for path in SCHEMA_DIR.glob("*.schema.json")}
     expected = set(CONTRACTS.values())
     if actual != expected:
@@ -404,7 +406,7 @@ def run_checks() -> list[Check]:
     record("openapi-structure", openapi_errors)
 
     record("validator-stdlib-only", check_no_third_party())
-    record("contract-count-is-ten", [] if len(CONTRACTS) == 10 else [f"found {len(CONTRACTS)}"])
+    record("contract-count-is-twelve", [] if len(CONTRACTS) == 12 else [f"found {len(CONTRACTS)}"])
     return results
 
 

@@ -62,6 +62,11 @@ from core.learning_store import LearningStore
 from core.long_term_memory import LongTermMemory
 from core.memory_management import PersonalityMemoryRegistry
 from core.memory_promotion import promote_memory_records
+from core.memory_reference_validation import (
+    MODE_OFF,
+    MemoryReferenceValidator,
+    ReferenceValidationMode,
+)
 from core.pattern_learning import PatternLearning, PatternReport
 from core.trusted_identity import TrustedActor
 
@@ -136,6 +141,8 @@ class LearningCoordinator:
         authority: TrustedActor | None = None,
         session: Any | None = None,
         audit: LearningAudit | None = None,
+        reference_validator: MemoryReferenceValidator | None = None,
+        reference_validation: ReferenceValidationMode | str | None = None,
     ) -> None:
         self.owner = owner_for(owner)
         assert_owner(self.owner)
@@ -148,6 +155,14 @@ class LearningCoordinator:
         self._authority = authority
         self._session = session
         self._audit = audit or (getattr(session, "audit", None) if session is not None else None)
+        self._reference_validator = reference_validator or getattr(
+            session, "reference_validator", None
+        )
+        self._reference_validation = (
+            getattr(session, "reference_validation", MODE_OFF)
+            if reference_validation is None
+            else reference_validation
+        )
         self._registry = registry or PersonalityMemoryRegistry(
             data_root=data_root, authority=authority
         )
@@ -261,6 +276,8 @@ class LearningCoordinator:
             registry=self._registry,
             evidence=("trusted source records",),
             verify=True,
+            reference_validator=self._reference_validator,
+            reference_validation=self._reference_validation,
         )
         if self._audit is not None:
             self._audit.log(
@@ -418,6 +435,8 @@ def coordinator_for(
     data_root: str | Path | None = None,
     store: LearningStore | None = None,
     authority: TrustedActor | None = None,
+    reference_validator: MemoryReferenceValidator | None = None,
+    reference_validation: ReferenceValidationMode | str = MODE_OFF,
 ) -> LearningCoordinator:
     """Build one owner's coordinator (its own store and memory, resolved safely)."""
     return LearningCoordinator(
@@ -428,6 +447,8 @@ def coordinator_for(
         data_root=data_root,
         store=store,
         authority=authority,
+        reference_validator=reference_validator,
+        reference_validation=reference_validation,
     )
 
 
