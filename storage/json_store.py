@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
@@ -39,10 +40,18 @@ class JsonStore:
         # in one shared ``.tmp`` file; ``os.replace`` then publishes a whole file.
         temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
         try:
-            temporary.write_text(
-                json.dumps(value, ensure_ascii=False, sort_keys=True), encoding="utf-8"
-            )
+            payload = json.dumps(value, ensure_ascii=False, sort_keys=True)
+            with temporary.open("w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                try:
+                    os.fsync(handle.fileno())
+                except OSError:
+                    # Some filesystems/streams cannot sync; the replace remains
+                    # atomic, and the limitation is documented rather than hidden.
+                    pass
             temporary.replace(path)
+            _fsync_directory(path.parent)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -79,3 +88,17 @@ class JsonStore:
         if legacy != path and legacy.exists():
             keys |= {item.stem for item in legacy.glob("*.json")}
         return sorted(keys)
+
+
+def _fsync_directory(path: Path) -> None:
+    """Make a rename durable where the platform supports directory fsync."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
