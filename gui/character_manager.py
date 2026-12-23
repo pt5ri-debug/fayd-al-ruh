@@ -452,7 +452,7 @@ class CharacterManagerService:
             root=self._data_root,
             reader=owner_for(key),
             authority=self._authority_for(key),
-        ).add_fact(fact)
+        ).add_fact(fact, strict=False)
 
     def facts(self, key: str) -> tuple[str, ...]:
         """The durable facts a character has been told, oldest first (empty when denied)."""
@@ -565,13 +565,14 @@ class CharacterManagerService:
             return False
         from core.character_learning import CharacterLearning
 
-        CharacterLearning(
+        learning = CharacterLearning(
             owner_for(key),
             root=self._data_root,
             reader=owner_for(key),
             authority=self._authority_for(key),
-        ).clear()
-        return True
+        )
+        learning.clear(strict=False)
+        return not learning.persistence_failed
 
     def verify(self, key: str, record_id: str, *, note: str = "") -> LearningRecord | None:
         """Verify one of the owner's records (supervised verification)."""

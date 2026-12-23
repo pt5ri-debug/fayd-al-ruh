@@ -42,7 +42,7 @@ def test_successful_write_reports_durable_success(tmp_path: Path) -> None:
     assert "jarvis" in outcome.describe()
 
 
-def test_failed_file_write_is_observable_and_keeps_the_previous_file(
+def test_failed_file_write_raises_and_rolls_back_the_candidate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = _learning(tmp_path)
@@ -50,7 +50,8 @@ def test_failed_file_write_is_observable_and_keeps_the_previous_file(
     before = _learning(tmp_path).facts()
 
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    assert learning.add_fact("second fact") is True
+    with pytest.raises(CharacterLearningPersistenceError):
+        learning.add_fact("second fact")
     outcome = learning.last_outcome
     assert outcome is not None
     assert outcome.status == PERSISTENCE_FAILED
@@ -60,9 +61,9 @@ def test_failed_file_write_is_observable_and_keeps_the_previous_file(
     assert isinstance(outcome.cause, OSError)
     assert "simulated disk failure" not in outcome.describe()
     assert str(tmp_path) not in outcome.describe()
-    # The old valid file survives; the new fact is only in memory.
+    # The old valid file survives, and the failed candidate is not published.
     assert _learning(tmp_path).facts() == before
-    assert "second fact" in learning.facts()
+    assert learning.facts() == before
 
 
 def test_in_memory_mode_is_not_reported_as_durable(tmp_path: Path) -> None:
@@ -99,13 +100,14 @@ def test_strict_write_raises_and_exposes_the_failed_outcome(
     assert learning.last_outcome is outcome
 
 
-def test_flush_retries_a_failed_fact_without_duplicating_it(
+def test_explicit_best_effort_keeps_a_pending_fact_for_flush(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = _learning(tmp_path)
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    assert learning.add_fact("a fact that must survive a retry") is True
+    assert learning.add_fact("a fact that must survive a retry", best_effort=True) is True
     assert learning.last_outcome is not None and learning.last_outcome.failed
+    assert learning.facts() == ("a fact that must survive a retry",)
 
     monkeypatch.undo()
     outcome = learning.flush()
@@ -120,7 +122,7 @@ def test_flush_merges_another_windows_write_while_retrying(
 ) -> None:
     learning = _learning(tmp_path)
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    assert learning.add_fact("mine") is True
+    assert learning.add_fact("mine", best_effort=True) is True
 
     monkeypatch.undo()
     _learning(tmp_path).add_fact("theirs")
@@ -129,14 +131,28 @@ def test_flush_merges_another_windows_write_while_retrying(
     assert set(_learning(tmp_path).facts()) == {"mine", "theirs"}
 
 
-def test_remember_failure_is_observable_and_flush_does_not_duplicate_the_exchange(
+def test_remember_failure_raises_and_rolls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = _learning(tmp_path)
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    exchange = learning.remember("what is porosity?", "The void fraction.")
+    with pytest.raises(CharacterLearningPersistenceError):
+        learning.remember("what is porosity?", "The void fraction.")
+    assert learning.exchanges() == ()
+    assert learning.last_outcome is not None and learning.last_outcome.failed
+
+
+def test_explicit_best_effort_remember_can_be_flushed_without_duplication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    learning = _learning(tmp_path)
+    monkeypatch.setattr(JsonStore, "save", _fail_save)
+    exchange = learning.remember(
+        "what is porosity?", "The void fraction.", best_effort=True
+    )
     assert exchange.question == "what is porosity?"
     assert learning.last_outcome is not None and learning.last_outcome.failed
+    assert len(learning.exchanges()) == 1
 
     monkeypatch.undo()
     assert learning.flush().persisted is True
@@ -145,13 +161,14 @@ def test_remember_failure_is_observable_and_flush_does_not_duplicate_the_exchang
     assert stored.exchanges()[0].question == "what is porosity?"
 
 
-def test_failed_forget_keeps_the_fact_and_can_be_retried(
+def test_failed_forget_raises_and_keeps_the_fact(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = _learning(tmp_path)
     assert learning.add_fact("keep me")
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    assert learning.forget_fact("keep me") is False
+    with pytest.raises(CharacterLearningPersistenceError):
+        learning.forget_fact("keep me")
     assert learning.facts() == ("keep me",)
     assert learning.last_outcome is not None and learning.last_outcome.failed
 
@@ -161,14 +178,30 @@ def test_failed_forget_keeps_the_fact_and_can_be_retried(
     assert _learning(tmp_path).facts() == ()
 
 
-def test_failed_clear_keeps_the_record_and_can_be_retried(
+def test_non_raising_forget_keeps_the_fact_and_can_be_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    learning = _learning(tmp_path)
+    assert learning.add_fact("keep me")
+    monkeypatch.setattr(JsonStore, "save", _fail_save)
+    assert learning.forget_fact("keep me", strict=False) is False
+    assert learning.facts() == ("keep me",)
+    assert learning.last_outcome is not None and learning.last_outcome.failed
+
+    monkeypatch.undo()
+    assert learning.forget_fact("keep me") is True
+    assert learning.facts() == ()
+
+
+def test_failed_clear_raises_and_keeps_the_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = _learning(tmp_path)
     assert learning.add_fact("a fact")
     assert learning.remember("q", "a")
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    learning.clear()
+    with pytest.raises(CharacterLearningPersistenceError):
+        learning.clear()
     assert learning.facts() == ("a fact",)
     assert len(learning.exchanges()) == 1
     assert learning.last_outcome is not None and learning.last_outcome.failed
@@ -180,7 +213,22 @@ def test_failed_clear_keeps_the_record_and_can_be_retried(
     assert _learning(tmp_path).facts() == ()
 
 
-def test_existing_return_values_remain_compatible(
+def test_non_raising_clear_keeps_the_record_and_can_be_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    learning = _learning(tmp_path)
+    assert learning.add_fact("a fact")
+    monkeypatch.setattr(JsonStore, "save", _fail_save)
+    learning.clear(strict=False)
+    assert learning.facts() == ("a fact",)
+    assert learning.last_outcome is not None and learning.last_outcome.failed
+
+    monkeypatch.undo()
+    learning.clear()
+    assert learning.facts() == ()
+
+
+def test_non_raising_result_mode_rolls_back_and_returns_false(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = _learning(tmp_path)
@@ -190,7 +238,8 @@ def test_existing_return_values_remain_compatible(
     assert learning.facts() == ()
 
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    assert learning.add_fact("another fact") is True
+    assert learning.add_fact("another fact", strict=False) is False
+    assert "another fact" not in learning.facts()
     assert learning.last_outcome is not None and learning.last_outcome.failed
 
 
@@ -199,7 +248,7 @@ def test_owner_learning_outcomes_do_not_expose_paths(
 ) -> None:
     learning = _learning(tmp_path)
     monkeypatch.setattr(JsonStore, "save", _fail_save)
-    learning.add_fact("private owner fact")
+    assert learning.add_fact("private owner fact", strict=False) is False
     assert learning.last_outcome is not None
     primitive = learning.last_outcome.to_primitive()
     assert "path" not in primitive

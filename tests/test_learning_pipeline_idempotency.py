@@ -70,22 +70,46 @@ def test_different_keys_create_distinct_submissions(tmp_path: Path) -> None:
     assert len(_store("jarvis", tmp_path).all()) == 2
 
 
-def test_missing_key_keeps_the_existing_append_only_behavior(tmp_path: Path) -> None:
+def test_missing_key_derives_a_stable_identity(tmp_path: Path) -> None:
     pipeline = _pipeline("jarvis", tmp_path)
     first = _submit(pipeline, key="")
     second = _submit(pipeline, key="")
     assert first.record is not None and second.record is not None
-    assert first.record.record_id != second.record.record_id
-    assert first.idempotent is False and second.idempotent is False
-    assert len(_store("jarvis", tmp_path).all()) == 2
+    assert first.record.record_id == second.record.record_id
+    assert first.idempotency_key_source == "derived"
+    assert second.idempotent is True
+    assert second.newly_stored is False
+    assert len(_store("jarvis", tmp_path).all()) == 1
 
 
-def test_blank_key_is_treated_as_no_key(tmp_path: Path) -> None:
+def test_blank_key_uses_the_same_derived_identity_as_missing_key(tmp_path: Path) -> None:
     pipeline = _pipeline("jarvis", tmp_path)
     first = _submit(pipeline, key="   ")
     second = _submit(pipeline, key="")
     assert first.record is not None and second.record is not None
+    assert first.record.record_id == second.record.record_id
+    assert first.idempotency_key_source == "derived"
+    assert len(_store("jarvis", tmp_path).all()) == 1
+
+
+def test_same_content_from_different_sources_stays_distinct(tmp_path: Path) -> None:
+    pipeline = _pipeline("jarvis", tmp_path)
+    first = pipeline.learn(
+        source_type="user",
+        question="what is porosity?",
+        answer="Porosity is the void fraction of a rock.",
+        source_reference="observation:one",
+    )
+    second = pipeline.learn(
+        source_type="user",
+        question="what is porosity?",
+        answer="Porosity is the void fraction of a rock.",
+        source_reference="observation:two",
+    )
+    assert first.record is not None and second.record is not None
     assert first.record.record_id != second.record.record_id
+    assert first.idempotency_key != second.idempotency_key
+    assert len(_store("jarvis", tmp_path).all()) == 2
 
 
 def test_owner_scoping_prevents_cross_owner_collisions(tmp_path: Path) -> None:
@@ -118,6 +142,17 @@ def test_idempotency_survives_a_new_process_store_instance(tmp_path: Path) -> No
 
     reopened = _pipeline("jarvis", tmp_path)
     repeated = _submit(reopened)
+    assert repeated.idempotent is True
+    assert repeated.record is not None
+    assert repeated.record.record_id == first.record.record_id
+    assert len(_store("jarvis", tmp_path).all()) == 1
+
+
+def test_derived_idempotency_survives_a_new_process_store_instance(tmp_path: Path) -> None:
+    first = _submit(_pipeline("jarvis", tmp_path), key="")
+    assert first.record is not None
+
+    repeated = _submit(_pipeline("jarvis", tmp_path), key="")
     assert repeated.idempotent is True
     assert repeated.record is not None
     assert repeated.record.record_id == first.record.record_id

@@ -485,9 +485,10 @@ def seed_conversations(
     for question, answer, citations in pairs:
         if (question, answer) in existing:
             continue
-        learning.remember(question, answer, citations=citations)
+        learning.remember(question, answer, citations=citations, strict=False)
         existing.add((question, answer))
-        added += 1
+        if learning.last_outcome is not None and learning.last_outcome.persisted:
+            added += 1
     return SeedOutcome(
         key=owner,
         name=persona_for(mouth).name,
@@ -592,7 +593,7 @@ def seed_character(
     facts = _facts_for(mouth, domain, max(1, min(limit, MAX_FACTS)))
     facts_added = 0
     for fact in facts:
-        if learning.add_fact(fact):
+        if learning.add_fact(fact, strict=False):
             facts_added += 1
     added = facts_added
     if conversations:
