@@ -1,8 +1,9 @@
 # Phase 3-M.16D — KnowledgeGraph Ownership Architecture Decisions & Specification
 
-**Status:** Analysis and decision specification only — **not implemented**.
-**Baseline:** `main` @ `f450057ff4bf1e394adb4b267805145ed91a86d4` (M.16C merged).
-**Owner approval:** Pending. Every recommendation in this document is a **recommendation only** and does not authorize implementation.
+**Status:** Historical M.16D analysis and decision specification — **not implemented**.
+**Baseline at M.16D:** `main` @ `f450057ff4bf1e394adb4b267805145ed91a86d4` (M.16C merged).
+**Owner approval at M.16D:** Pending. Every recommendation below was a **recommendation only** and did not authorize implementation.
+**Subsequent approval (M.16E, 2026-12-24):** D-01–D-09 are **APPROVED — L1 architectural/design only**; D-07 remains a **HARD PREREQUISITE; MAPPING OPEN**. See [`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md). No implementation is authorized.
 **Scope:** Architecture assessment, evidence, alternatives, recommended defaults, prerequisites, staged roadmap, and acceptance criteria.
 **Not changed:** runtime source, tests, schemas, persistent formats, migrations, owner assignments, Natasha privacy, prior work.
 
@@ -45,19 +46,23 @@ and a future `GraphScope`/`GraphView` that composes only the partitions an actor
 authorized to see. Do not put authorization in `metadata["owner"]`; keep the
 partition identity and the trusted actor resolution structural.
 
-### Recommendation table (pending owner approval)
+### Recommendation table (M.16D historical status; M.16E approval recorded separately)
 
-| Decision | Recommended default | Approval status |
-|---|---|---|
-| D-01 Graph storage model | Hybrid: owner-scoped physical graph partitions + one read-only `system_shared` partition; no shared mutable graph | **RECOMMENDED — PENDING** |
-| D-02 System and seed knowledge | One immutable `system_shared` partition; no full duplication; bounded read-only projection/reference only | **RECOMMENDED — PENDING** |
-| D-03 Cross-ownership relations | Persona-owned relation may reference a `system_shared` entity only; persona-to-persona reference denied | **RECOMMENDED — PENDING** |
-| D-04 Main-model promotion | Explicit copied promotion with provenance; no automatic live merge; live projection optional and later only | **RECOMMENDED — PENDING** |
-| D-05 Legacy learned knowledge | Quarantine all ownerless records; adopt only with reliable, verified provenance; never silently assign to `fayd_al_ruh` | **RECOMMENDED — PENDING** |
-| D-06 Graph export | Separate administrative backup and owner/persona export scopes; backup authority is not read authorization | **RECOMMENDED — PENDING** |
-| D-07 Profile-to-owner dependency | Hard prerequisite; no graph ownership implementation while the mapping is OPEN | **RECOMMENDED — PENDING** |
-| D-08 User-facing sharing | Staged: internal capability first; explicit user controls only after identity, security, and UI approvals | **RECOMMENDED — PENDING** |
-| D-09 Persistence cutover | Staged compatibility: v2 writes, v1 read-only import, controlled adoption; no migration now | **RECOMMENDED — PENDING** |
+| Decision | Recommended default | M.16D status at authoring | M.16E current status |
+|---|---|---|---|
+| D-01 Graph storage model | Hybrid: owner-scoped physical graph partitions + one read-only `system_shared` partition; no shared mutable graph | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-02 System and seed knowledge | One immutable `system_shared` partition; no full duplication; bounded read-only projection/reference only | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-03 Cross-ownership relations | Persona-owned relation may reference a `system_shared` entity only; persona-to-persona reference denied | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-04 Main-model promotion | Explicit copied promotion with provenance; no automatic live merge; live projection optional and later only | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-05 Legacy learned knowledge | Quarantine all ownerless records; adopt only with reliable, verified provenance; never silently assign to `fayd_al_ruh` | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-06 Graph export | Separate administrative backup and owner/persona export scopes; backup authority is not read authorization | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-07 Profile-to-owner dependency | Hard prerequisite; no graph ownership implementation while the mapping is OPEN | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — HARD PREREQUISITE; MAPPING OPEN** |
+| D-08 User-facing sharing | Staged: internal capability first; explicit user controls only after identity, security, and UI approvals | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+| D-09 Persistence cutover | Staged compatibility: v2 writes, v1 read-only import, controlled adoption; no migration now | **RECOMMENDED — PENDING AT M.16D** | **APPROVED — L1** |
+
+The M.16D status column is preserved as historical provenance. The M.16E column is
+the current approval; see
+[`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md).
 
 ---
 
@@ -218,7 +223,7 @@ These are the assumptions the current code does not justify.
 | GF-27 **[D]** | DA-01 defines seven identities, including a Memory Owner never determined from an untrusted client value | `docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md:28-41` | Graph owner must be a trusted server-side identity, not a payload field | **Yes** |
 | GF-28 **[D]** | DA-02 requires a trusted server-side application-profile-to-memory-owner mapping; that mapping is OPEN and requires a documented, verified contract and independent review | `docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md:44`, `:58-70`; `docs/architecture/R6_A0_17_OWNER_APPROVAL_PACKAGE.md:71-105`, `:158`; `docs/architecture/README.md:131` | No GraphSession/GraphScope may be built on a guessed mapping | **Yes** |
 | GF-29 **[D]** | DA-03 keeps `memory.search_own` and `memory.read_own` deferred until the mapping exists and is independently reviewed | `docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md:104`, `:127` | Graph read/write UI/API is even less authorized | **Yes** |
-| GF-30 **[D]** | DA-06/Q-07 own/shareable/Natasha policy remains awaiting owner decision; DA-09 also remains awaiting owner decision | `docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md:241`, `:266-268`; `docs/architecture/R6_A0_17_OWNER_APPROVAL_PACKAGE.md:543-549` | Graph sharing defaults cannot be finalized ahead of Q-07 | **Yes** |
+| GF-30 **[D]** | At M.16D, DA-06/Q-07 own/shareable/Natasha policy and DA-09 were awaiting owner decision. **M.16E update:** DA-06 is APPROVED — L1 POLICY ONLY and DA-09 is APPROVED — L1 SCOPE ONLY; runtime enforcement, isolation evidence, and UI approval remain absent. | `docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md:241`, `:266-268`; `docs/architecture/R6_A0_17_OWNER_APPROVAL_PACKAGE.md:543-549`; [`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md) | Graph sharing defaults still cannot be implemented ahead of Q-07 runtime evidence and D-07 | **Yes** |
 | GF-31 **[V]** | `ApiConfig.actor` is a fixed server-side configuration value; `LocalApiServer` opens `MemorySession` with that actor; the HTTP payload `owner` is only a target | `api/config.py:43-67`; `api/server.py:83-102`, `:170-195`; `docs/architecture/PHASE_4A_LOCAL_API.md:145-173` | The current service actor is not an application-profile mapping; it is a configured single actor | **Yes** |
 | GF-32 **[V]** | `MemorySession`/`open_session` accept an actor string and a trusted capability; the actor string alone is explicitly an identity claim | `core/memory_api.py:444-472`, `:1119-1147`; `core/trusted_identity.py:1-15` | Graph ownership cannot safely accept a caller actor string either | **Yes** |
 
@@ -250,8 +255,13 @@ ontology, and learned-carry path.
 
 ## 5. Decision analysis
 
-The owner must decide each item independently. The recommendations below are not
-approvals, and none authorizes code, schema, migration, or UI work.
+At M.16D, the owner had to decide each item independently; the recommendations
+below were not approvals and none authorized code, schema, migration, or UI work.
+**M.16E update:** D-01–D-09 are now **APPROVED — L1 architectural/design only**.
+D-07 remains a **HARD PREREQUISITE; MAPPING OPEN**. The analysis below is preserved
+as the historical M.16D record; see
+[`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md)
+for the binding approval constraints.
 
 ### D-01 — Graph storage model
 
@@ -952,13 +962,20 @@ These are criteria for **future** phases; this document does not execute them.
 | Plaintext backups (D06 encryption deferred) | Medium | Record risk; revisit before sync/cloud; admin-only access |
 | M.16D docs age against code | Medium | Traceability matrix; update in each future phase |
 
-### 11.2 Unresolved owner decisions
+### 11.2 Owner decisions at M.16D and subsequent M.16E status
 
-The following are not decided by this document:
+M.16D did not decide these items. M.16E subsequently recorded:
 
-- D-01 through D-09 recommendations.
-- DA-06/Q-07 own/shareable/Natasha policy (currently awaiting owner decision).
-- DA-09 (currently awaiting owner decision).
+- **D-01–D-09:** **APPROVED — L1 architectural/design only**; implementation
+  remains unauthorized pending D-07 and L2/L3.
+- **D-07:** **APPROVED — HARD PREREQUISITE; MAPPING OPEN**; the mapping contract
+  and independent review remain outstanding.
+- **DA-06/Q-07:** **APPROVED — L1 POLICY ONLY**; runtime enforcement and isolation
+  evidence remain unverified.
+- **DA-09:** **APPROVED — L1 SCOPE ONLY**; per-studio design remains deferred.
+
+The following remain unresolved:
+
 - The app-profile-to-memory-owner mapping (OPEN).
 - The exact `fayd-admin` authentication/authorization mechanism (DA-05 remains
   design-only; implementation/authentication OPEN).
@@ -971,13 +988,12 @@ The following are not decided by this document:
 
 ### 11.3 Approvals required before any implementation
 
-1. Owner approval of D-01…D-09 (individually or as an explicit bundle).
-2. D-07 mapping contract approval and independent review.
-3. DA-06/Q-07 and DA-09 status resolution where the graph depends on them.
-4. L2 implementation authorization naming files, tests, boundaries, exclusions,
+1. L1 design approval: recorded in M.16E for D-01–D-09, DA-06, and DA-09.
+2. D-07 mapping contract approval and independent identity/authorization review.
+3. L2 implementation authorization naming files, tests, boundaries, exclusions,
    rollback, and Git permissions.
-5. Separate UI/API authorization for D-08; no UI is implied by D-01…D-07.
-6. Security acceptance (L3) after implementation evidence; this package grants none.
+4. Separate UI/API authorization for D-08; no UI is implied by D-01–D-07.
+5. Security acceptance (L3) after implementation evidence; this package grants none.
 
 ---
 
@@ -1039,8 +1055,9 @@ This document is **documentation only**. It did not:
 - access `data/romance/romance.db` or a backup archive;
 - alter M.16A/M.16B/M.16C behavior.
 
-Implementation requires a separate explicit owner authorization after these
-decisions are reviewed.
+The subsequent L1 design approval is recorded in M.16E. Implementation still
+requires a separate L2 authorization after D-07 is independently reviewed and
+accepted; no implementation is authorized by M.16D or M.16E.
 
 
 

@@ -27,7 +27,8 @@ Nine DA statements are **not** nine new Q approvals and **not** nine implementat
 | DA-03 | **APPROVED — L1 DESIGN ONLY** |
 | DA-04 | **APPROVED — L1 DESIGN ONLY** |
 | DA-05 | **APPROVED — L1 DESIGN ONLY** |
-| DA-06, DA-09 | Awaiting explicit owner decision |
+| DA-06 | **APPROVED — L1 POLICY ONLY** (M.16E, 2026-12-24) |
+| DA-09 | **APPROVED — L1 SCOPE ONLY** (M.16E, 2026-12-24) |
 | DA-07 | **APPROVED — L1 DESIGN ONLY** |
 | DA-08 | **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; PLAN PREPARED; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN |
 | DA-10 | **APPROVED — L1 DESIGN ONLY** |
@@ -538,15 +539,41 @@ Linux-only checks must not be presented as proof of Windows security.
 
 **DA-01/DA-02/DA-03/DA-04 relationship:** all remain **APPROVED — L1 DESIGN ONLY**. DA-05 does not supersede them, does not resolve the app-profile-to-memory-owner mapping, does not expand the DA-03 allowlist, and does not alter the DA-04 streaming boundary. DA-04 streaming authentication and implementation details remain OPEN.
 
-**DA-06 and DA-09:** remain awaiting separate explicit owner decisions. DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY** (plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open). DA-07 and DA-10 are separately approved below; P-15 is separately approved below. Neither alters DA-06/Q-07.
+**DA-06:** **APPROVED — L1 POLICY ONLY** under the owner's M.16E delegation (2026-12-24); runtime enforcement and isolation evidence remain unverified. **DA-09:** **APPROVED — L1 SCOPE ONLY** under the same delegation; per-studio design remains deferred. DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY** (plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open). DA-07 and DA-10 are separately approved below; P-15 is separately approved below. Neither alters DA-06/Q-07.
 
 ### DA-06 — Q-07 own/shareable access and Natasha-private denial policy
 
-**Recommended approval wording:** "I approve the policy direction that own-memory access follows authenticated ownership, shareable-owner access follows explicit policy, Natasha-private memory remains denied to ordinary UI and shared-character actors, and promotion remains privileged."
+**Owner decision:** **APPROVED — L1 POLICY ONLY.**
 
-- **Scope:** L1 policy.
-- **Exclusions:** does not establish that implementation or isolation testing has succeeded.
-- **Remaining verification:** Gateway, cache, index, Companion, Broker, storage, backup, and restore isolation evidence.
+**Approval provenance:** the owner's latest explicit delegation recorded in M.16E,
+2026-12-24 (UTC). This is a subsequent approval, not a historical approval predating
+this task.
+
+**Approved policy direction:**
+
+> "I approve the policy direction that own-memory access follows authenticated
+> ownership, shareable-owner access follows explicit policy, Natasha-private memory
+> remains denied to ordinary UI and shared-character actors, and promotion remains
+> privileged."
+
+**Preserved restrictions:**
+
+- Own-memory access follows authenticated ownership.
+- Shareable-owner access follows explicit policy and trusted authorization.
+- Natasha-private memory remains denied to ordinary UI and shared-character actors.
+- Promotion remains privileged and subject to its existing approval boundary.
+- No implementation, isolation success, or security acceptance is implied.
+- Gateway, cache, index, Companion, Broker, storage, backup, and restore isolation
+  still require evidence.
+- DA-10 does not supersede or alter DA-06/Q-07.
+
+- **Scope:** L1 policy only.
+- **Exclusions:** does not establish that implementation or isolation testing has
+  succeeded; does not authorize code, schema, database, migration, UI, or runtime
+  change; does not close a blocker or establish production readiness.
+- **Remaining verification:** Gateway, cache, index, Companion, Broker, storage,
+  backup, and restore isolation evidence; independent security acceptance remains
+  absent.
 
 ### DA-07 — Q-09 Home-first navigation
 
@@ -679,11 +706,29 @@ These remain design requirements and future verification topics. No tests or run
 
 ### DA-09 — Q-13 deferral of complex studios
 
-**Recommended approval wording:** "I approve deferring the complex Code, Presentation, Documents, Scene, Workplace, and Romance studios."
+**Owner decision:** **APPROVED — L1 SCOPE ONLY.**
 
-- **Scope:** L1 scope.
-- **Exclusions:** does not authorize removal of existing functionality; does not authorize implementation of those studios.
-- **Remaining verification:** per-studio design when scheduled.
+**Approval provenance:** the owner's latest explicit delegation recorded in M.16E,
+2026-12-24 (UTC). This is a subsequent approval, not a historical approval predating
+this task.
+
+**Approved deferral applies to:** Code, Presentation, Documents, Scene, Workplace,
+and Romance.
+
+**Preserved restrictions:**
+
+- Deferral does not authorize removal of existing functionality.
+- Deferral does not authorize implementation of those studios.
+- Each studio requires its own design when scheduled.
+- Existing project capabilities and data must be preserved.
+- DA-09 is not a code-change authorization.
+
+- **Scope:** L1 scope only.
+- **Exclusions:** does not authorize removal of existing functionality; does not
+  authorize implementation of those studios; does not authorize code, schema,
+  database, migration, UI, or runtime change; does not close a blocker.
+- **Remaining verification:** per-studio design when scheduled; separate L2 and L3
+  remain required.
 
 ### DA-10 — Group Owner Approval Authority & Approval/Execution Separation
 
@@ -735,7 +780,7 @@ The previously discussed categories A–E (read, review, approve, execute, secur
 
 **DA-01/DA-02/DA-03/DA-04/DA-05 relationship:** all remain **APPROVED — L1 DESIGN ONLY** and are not superseded. The app-profile-to-memory-owner mapping remains OPEN; the DA-03 allowlist is unchanged; `memory.search_own` and `memory.read_own` remain deferred; Natasha Relay remains the five approved operations; DA-04 streaming authentication and implementation details remain OPEN; DA-05 administrative IPC and authentication boundaries remain mandatory, with authentication and Windows verification OPEN.
 
-**DA-09:** remains awaiting separate explicit owner decision. DA-08 is approved at L1 plan level only; P-15 is approved separately above.
+**DA-09:** **APPROVED — L1 SCOPE ONLY** under the owner's M.16E delegation (2026-12-24); per-studio design remains deferred. DA-08 is approved at L1 plan level only; P-15 is approved separately above.
 
 **Explicit limitations:** L1 design approval only. DA-10 does not authorize source-code implementation, React/Tauri implementation, Broker/Companion implementation, Windows service creation or configuration, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or any change to data, schemas, databases, or existing runtime behavior. Windows verification and independent security review/acceptance remain UNVERIFIED.
 
@@ -755,4 +800,4 @@ Approving any DA item:
 
 ## 5. Status
 
-**DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY. P-15 APPROVED — L1 DESIGN / POLICY ONLY. DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN. DA-06 AND DA-09 REMAIN AWAITING OWNER DECISION.**
+**DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, AND DA-10 APPROVED — L1 DESIGN ONLY. DA-06 APPROVED — L1 POLICY ONLY (M.16E, 2026-12-24); RUNTIME ENFORCEMENT AND ISOLATION EVIDENCE REMAIN UNVERIFIED. DA-09 APPROVED — L1 SCOPE ONLY (M.16E, 2026-12-24); PER-STUDIO DESIGN REMAINS DEFERRED. P-15 APPROVED — L1 DESIGN / POLICY ONLY. DA-08 APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY; EXECUTION NOT STARTED; EVIDENCE MISSING; ACCEPTANCE NOT ASSESSED; B-18 OPEN.**
