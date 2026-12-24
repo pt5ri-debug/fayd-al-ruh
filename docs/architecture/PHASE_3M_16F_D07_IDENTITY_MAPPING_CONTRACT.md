@@ -1,20 +1,24 @@
 # Phase 3-M.16F — D-07 Application Profile to Memory Owner
 
-## Trusted Identity Contract — Revision 2 (D-07.03 corrections)
+## Trusted Identity Contract — Revision 3 (D-07.04 owner-directed selections)
 
 **Status:** **DESIGN PROPOSED — ACCEPTANCE PENDING.**
-**Phase:** D-07.03 corrected draft, following D-07.01 and the D-07.02 internal review.
-**Baseline:** `main` @ `d2a508f0fa3f5cf02648b96adf79e1edc51c763d` (D-07.02 merged).
-**Supersedes:** the D-07.01 draft in this same file; the historical D-07.01 analysis
-is retained in §§2–4 and §13. The D-07.02 review remains historical evidence and is
-not rewritten.
-**Scope:** architecture-definition corrections, decision-ready contract language,
-corrected test specification, owner decision package reference, migration outline,
-and independent-review evidence requirements.
+**Phase:** D-07.04 revised draft, following D-07.01, D-07.02 internal review, and
+D-07.03 owner decision package.
+**Baseline:** `main` @ `d0d3f7e2fcaddafe8823846a290448b9185c8164` (D-07.03 merged).
+**Supersedes:** the D-07.01 draft and the D-07.03 correction pass in this same
+file. The historical D-07.01 analysis is retained in §§2–4 and §13; the D-07.02
+review remains historical evidence and is not rewritten.
+**Scope:** architecture-definition revisions incorporating the owner-directed
+selections U-01–U-15, decision provenance, selected-vs-authorized distinction,
+test specification, Windows evidence plan, migration outline, and independent
+review handoff.
 **Not authorized:** resolver implementation, runtime behavior change, profile or
 owner assignment, schema/database/migration/API contract change, GraphSession,
 GraphScope, GraphView, graph API/UI, authentication/token/service/ACL change, or
 Natasha privacy change.
+**Decision record:**
+[`PHASE_3M_16F_D07_DECISION_RECORD.md`](PHASE_3M_16F_D07_DECISION_RECORD.md).
 **Predecessors:**
 [`PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md`](PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md),
 [`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md),
@@ -43,7 +47,7 @@ profile/session mismatch denial, and no mapping audit.
 
 **DESIGN PROPOSED — ACCEPTANCE PENDING.**
 
-The proposed contract below is coherent and implementable, but acceptance is not
+The selected contract below is coherent and implementable, but acceptance is not
 justified until the unresolved profile identity, mapping store, trusted principal,
 session consistency, Windows identity/ACL, privileged-identity, and independent
 review evidence are supplied.
@@ -80,7 +84,7 @@ This revision incorporates the D-07.02 findings as corrections, not as approvals
 - explicit 1:1 active mapping cardinality, revision semantics, reassignment, and
   history retention;
 - mapping authority, separation of duties, and approval evidence;
-- mapping persistence options, recommended store, CAS, corruption, backup, and
+- mapping persistence options, selected store, CAS, corruption, backup, and
   failure behavior;
 - session snapshot, request versus long-running-task authorization, token/session
   lifetime, revocation races, cache poisoning, and revalidation boundaries;
@@ -91,11 +95,44 @@ This revision incorporates the D-07.02 findings as corrections, not as approvals
 - one lifecycle status vocabulary;
 - corrected T-12/T-13/T-21/T-22 and added adversarial vectors;
 - migration/compatibility outline and independent-review/Windows evidence plan;
-- U-01–U-15 owner decision package with every approval field `PENDING`.
+- U-01–U-15 owner decision package now recording the D-07.04 owner-directed selections.
 
-**No correction is an approved policy.** The package
+**No correction is an accepted policy.** The package
 [`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md)
-is the approval vehicle.
+is the decision vehicle; selection is not acceptance or authorization.
+
+### 1.5 D-07.04 owner-directed selections and provenance
+
+The project owner delegated architectural and technical option selection to the
+assistant. The selected options U-01–U-15 are recorded in the decision record and
+in the owner decision package with this provenance:
+
+```text
+owner delegation
+  -> assistant architectural/technical selection
+  -> selected architecture
+  -> separate DA where an approved governance boundary requires it
+  -> evidence
+  -> implementation authorization only by a later explicit act
+```
+
+This contract now describes the **selected architecture**, not an implementation.
+Where §§5–11 say “proposed”, “recommended”, or “design”, the selected decision is
+the current architecture unless a separate DA is required. The historical
+recommendation text is preserved.
+
+**Status discipline:**
+
+| Status | Meaning in this contract |
+|---|---|
+| `OWNER-DIRECTED — SELECTED` | Direction selected under delegation; not implemented |
+| `CONDITIONALLY SELECTED — ...` | Direction selected; DA/evidence still required |
+| `IMPLEMENTATION NOT AUTHORIZED` | No code, schema, data, or runtime action is permitted |
+| `EVIDENCE PENDING` | The required proof has not been produced |
+
+**Selection is not acceptance.** D-07 remains unaccepted, no independent review
+has occurred, no Windows evidence exists, and no resolver or mapping may be
+implemented.
 
 ---
 
@@ -286,7 +323,7 @@ not an authenticated application profile and must not be used as one.
 
 ---
 
-## 5. Proposed trusted resolution contract
+## 5. Selected trusted resolution contract (not implemented)
 
 ### 5.1 Conceptual flow
 
@@ -299,9 +336,9 @@ Authenticated Session
     -> Existing Owner-Scoped Memory Boundary
 ```
 
-The exact implementation mechanism is **proposed**, not existing.
+The exact implementation mechanism is **selected architecture**, not existing.
 
-### 5.2 Contract objects (proposed, not implemented)
+### 5.2 Contract objects (selected, not implemented)
 
 ```text
 AuthenticationPrincipal
@@ -397,7 +434,7 @@ token/session lifetime and revocation model is U-08.
 
 ### 5.5 Resolution and path-enforcement boundary
 
-The proposed single trusted boundary is:
+The selected single trusted boundary is:
 
 ```text
 TrustedIdentityBoundary.resolve(principal_context, requested_profile=None)
@@ -438,7 +475,7 @@ The contract reuses, and does not replace:
 - `require_private_authority` for Natasha;
 - `LearningAudit` as the append-only audit foundation.
 
-No second memory store, graph, or owner matrix is proposed.
+No second memory store, graph, or owner matrix is selected.
 
 ---
 
@@ -446,7 +483,7 @@ No second memory store, graph, or owner matrix is proposed.
 
 ### 6.1 Cardinality — precise terms
 
-| Term | Proposed meaning |
+| Term | Selected meaning |
 |---|---|
 | Application Profile | One stable application identity; never a display name |
 | Active mapping | Exactly one `ProfileOwnerBinding` with status `active` for a profile |
@@ -454,7 +491,7 @@ No second memory store, graph, or owner matrix is proposed.
 | Owner sharing | More than one active profile pointing at one Memory Owner |
 | Reassignment | A new binding revision replacing the active one; never an in-place edit |
 
-**Recommended default:** strict 1:1 for the initial implementation.
+**Selected default (U-02):** strict 1:1 for the initial implementation.
 
 - one profile has exactly one active owner;
 - one owner has at most one active profile;
@@ -469,7 +506,7 @@ The alternative many-to-one model (one owner, several active profiles) is
 
 ### 6.2 Lifecycle and status transitions
 
-| Event | Proposed rule | Status result |
+| Event | Selected rule | Status result |
 |---|---|---|
 | Profile creation | Authorized creator generates an opaque profile ID; no owner implied | `active` with no binding |
 | Initial owner binding | Explicit approval; revision 1 | binding `active` |
@@ -489,8 +526,10 @@ The alternative many-to-one model (one owner, several active profiles) is
 
 ### 6.3 Reassignment and historical retention
 
-Owner reassignment is **not** part of the initial implementation. If U-05
-approves it, it is a separately controlled operation requiring:
+Owner reassignment is **not** part of the initial implementation. U-05 selects
+that it is disabled initially; any future enablement requires a separate
+authorized decision. If enabled, it is a separately controlled operation
+requiring:
 
 - a named proposing authority and a distinct authenticated approver;
 - impact analysis (records, evidence, beliefs, audit, backups);
@@ -505,7 +544,7 @@ ordinary profile rename, disable, revoke, or reassignment.
 
 ### 6.4 Profile identity lifecycle
 
-| Concern | Proposed rule |
+| Concern | Selected rule |
 |---|---|
 | ID generation | Server-side 128-bit random opaque ID; UUIDv4 or equivalent; never derived from display name, email, path, or PII |
 | Uniqueness | Database/registry unique constraint; collision is an error, never a reassignment |
@@ -518,12 +557,13 @@ ordinary profile rename, disable, revoke, or reassignment.
 | Backup/restore | Profile and binding IDs survive backup/restore unchanged; a restored record is revalidated before use |
 | ID reuse | Forbidden permanently; a new profile gets a new ID |
 
-**No lifecycle rule in this section is approved.** U-01, U-03, U-04, U-05, and
-U-10 are the approval points.
+**No lifecycle rule in this section is implemented.** U-01, U-03, U-04, U-05, and
+U-10 were selected in D-07.04; U-04 remains conditional on its separate DA. No
+profile or binding store exists.
 
 ### 6.5 Mapping authority and approval evidence
 
-| Action | Proposed authority | Separation rule |
+| Action | Selected authority (U-04) | Separation rule |
 |---|---|---|
 | Propose initial mapping | `fayd-admin` or an approved profile administrator | Proposer cannot be the sole approver |
 | Approve initial mapping | Owner/group authority distinct from proposer | Authenticated approver; no self-approval |
@@ -547,23 +587,29 @@ A mapping change without a verified `ApprovalRecord` is rejected. Self-approval,
 an expired authority, an approver outside the approved role, or an approval for a
 different revision is rejected.
 
+**Status:** U-04 is `CONDITIONALLY SELECTED — DA APPROVAL REQUIRED`. No
+`fayd-admin` privilege, bootstrap exception, or approval mechanism exists.
+
 **Local single-user limitation:** if only one human is available, technical
 two-person separation may be impossible. That is a **documented bootstrap
 exception**, not a silent bypass; it requires explicit owner approval and an audit
 record. It is U-04.
 
-### 6.6 Mapping persistence — options and recommendation
+### 6.6 Mapping persistence — options and selected model
 
 | Option | Strengths | Weaknesses | Recommendation |
 |---|---|---|---|
-| Versioned SQLite table in the existing data root | Transactional, CAS-friendly, backup/restore, no new engine, local-first | Schema version/migration discipline; file corruption must be handled | **Recommended** |
+| Versioned SQLite table in the existing data root | Transactional, CAS-friendly, backup/restore, no new engine, local-first | Schema version/migration discipline; file corruption must be handled | **Selected (U-06)** |
 | Append-only JSON/JSONL ledger | Simple, portable, easy audit | Atomic replace/recovery and concurrent CAS are harder; corruption-prone | Acceptable only as export/evidence |
 | Signed configuration file | Portable, offline | No transactional CAS; key management; stale copies; weak query | Not recommended for authoritative mapping |
 | External database/service | Strong concurrency | Network/daemon dependency; violates local-first default; new failure domain | Not recommended in this phase |
 
-**Recommended model:** a versioned SQLite mapping table in the existing
+**Status:** U-06 is `OWNER-DIRECTED — SELECTED`; no schema, table, or database
+is authorized or exists.
+
+**Selected model (U-06):** a versioned SQLite mapping table in the existing
 application data root, with an append-only history table (or equivalent immutable
-revision rows). It is a **proposal** subject to U-06 and schema approval.
+revision rows). It is selected under U-06; schema and migration approval remain separate and none is authorized.
 
 Required properties:
 
@@ -624,7 +670,7 @@ must not be used as a recovery path for a failed resolution.
 
 ## 8. Session consistency requirements
 
-### 8.1 Proposed session binding
+### 8.1 Selected session binding (not implemented)
 
 A future interactive session must carry, at minimum:
 
@@ -646,7 +692,7 @@ the request body.
 
 **Request authorization** and **long-running task authorization** are distinct.
 
-| Context | Proposed rule |
+| Context | Selected rule |
 |---|---|
 | One HTTP/CLI request | Resolve once; use one immutable `ResolvedIdentity` for every owner-sensitive read/write in that request; re-check revision before a durable commit |
 | Multi-step UI interaction | Re-resolve at the start of each owner-sensitive operation; do not retain an owner identity in UI state |
@@ -677,7 +723,7 @@ failure behavior; it must not claim more than it proves.
 
 ### 8.3 Expiry, rotation, revocation, and profile switch
 
-| Event | Proposed behavior |
+| Event | Selected behavior |
 |---|---|
 | Session expiry | Deny; require re-authentication/re-resolution; no silent renewal |
 | Token expiry | Deny; no grace period beyond an explicit clock-skew policy |
@@ -694,14 +740,14 @@ failure behavior; it must not claim more than it proves.
 
 The current API has **one** `MemorySession` for the whole server, so it has no
 per-request profile binding to race (`api/server.py:83-107`, `:170-195`,
-`:704-708`). It also has no session expiry or mapping revision. The proposed
+`:704-708`). It also has no session expiry or mapping revision. The selected
 contract is therefore a new boundary, not a documentation of existing behavior.
 
 ---
 
 ## 9. Audit requirements
 
-### 9.1 Required events (proposed)
+### 9.1 Required events (selected contract; not implemented)
 
 | Event | When | Minimum fields |
 |---|---|---|
@@ -734,7 +780,7 @@ contract is therefore a new boundary, not a documentation of existing behavior.
 | `resolver.unavailable` | Resolver/store unavailable | service ref, reason, correlation_id |
 | `audit.write_failed` | Security audit write failed | decision ref, reason, correlation_id |
 
-These event names are **proposed**; the current closed `EVENT_KINDS` vocabulary
+These event names are **selected by the contract**; the current closed `EVENT_KINDS` vocabulary
 does not contain them (`core/learning_audit.py:46-77`). Adding them would be a
 runtime change and is not authorized here.
 
@@ -779,7 +825,7 @@ the current owner policy but not for the D-07 contract.
 
 DA-01 approved **seven identities**. This revision does not add an eighth.
 
-| DA-01 identity | Proposed meaning | Current evidence |
+| DA-01 identity | Selected meaning | Current evidence |
 |---|---|---|
 | **1. OS User Identity** | Outer operating-system user boundary | Windows/Linux OS; not app authorization |
 | **2. Application Principal** | Verified application subject | Bearer token -> configured actor (`api/authentication.py:231-245`) |
@@ -802,6 +848,8 @@ X-01 is corrected as follows:
 - It is issued only by a separately approved DA decision with explicit scope,
   expiry, revocation, and audit.
 - D-07 does not grant that capability; no such capability exists today.
+- **U-14 selects `OWNER-DIRECTED — DENY SELECTED`.** No exceptional Natasha
+  authority is approved, and no private data may be accessed.
 
 **Current collapse:** the local API uses the authenticated actor string as the
 Memory Owner. That is the exact collapse D-07 must remove. Being able to
@@ -989,7 +1037,7 @@ contract; none is a closed implementation finding because no code was changed.
 | D07-G13 | Token/session security remains an owner decision | U-07/U-08 |
 | D07-G14 | Migration/no-auto-assignment outline added | §18 |
 
-These are **corrections proposed for review**, not accepted remediations.
+These are **corrections selected for review**, not accepted remediations.
 
 ---
 
@@ -1045,33 +1093,45 @@ results are not a substitute.
 
 ---
 
-## 15. Owner decisions U-01–U-15
+## 15. Owner-directed decisions U-01–U-15
 
-The corrected contract is decision-ready but not self-approving. Every decision
-keeps its D-07.02 identifier and scope. The full options, recommendation,
-consequences, dependencies, blocking status, DA requirement, and `PENDING`
-approval field are in
-[`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md).
+The D-07.03 package recommended options; D-07.04 records the owner-directed
+selection under the owner's delegation. The authoritative register is
+[`PHASE_3M_16F_D07_DECISION_RECORD.md`](PHASE_3M_16F_D07_DECISION_RECORD.md).
+The historical recommendations remain in the package and are not erased.
 
-| ID | Decision scope | Recommendation | Blocks D-07? | DA needed? | Owner decision |
-|---|---|---|---|---|---|
-| U-01 | Application Profile definition | Local application profile under one OS user; not the OS user itself | Yes | No (unless OS boundary changes) | `PENDING` |
-| U-02 | Profile-to-owner cardinality | Strict 1:1 for initial scope; no owner sharing | Yes | Yes if sharing approved | `PENDING` |
-| U-03 | Stable profile ID | Server-generated 128-bit opaque ID; never reused | Yes | No | `PENDING` |
-| U-04 | Mapping authority and separation of duties | `fayd-admin` proposes; distinct owner/approver approves; no self-approval | Yes | Yes (admin authority) | `PENDING` |
-| U-05 | Owner reassignment | Defer; if enabled, privileged, impact-assessed, new revision | Yes for scope | Yes | `PENDING` |
-| U-06 | Mapping persistence | Versioned SQLite table in existing storage root; CAS; backup | Yes | No (schema approval is separate) | `PENDING` |
-| U-07 | Trusted principal source | Per-profile local token initially; OS service/Broker later | Yes | Yes for service identities | `PENDING` |
-| U-08 | Token/session lifetime | Absolute 8 h + idle 30 min; token 30 d; explicit revocation | Yes | B-12 | `PENDING` |
-| U-09 | Concurrent sessions | Per-session snapshot; CAS/revision checks; background revalidation | Yes | No | `PENDING` |
-| U-10 | Deletion, retention, backup | Soft tombstone; retain data/audit; never reuse ID | Yes | Retention decision | `PENDING` |
-| U-11 | Migration from fixed actor | No auto-assignment; fixed actor remains legacy mode until explicit mapping | Yes | D-05/D-09 | `PENDING` |
-| U-12 | Windows identity/ACL | SID/ACL authoritative; service account for services; named-pipe DACL | Yes for Windows | B-02/B-03/B-19 | `PENDING` |
-| U-13 | `fayd-admin` authentication | Separate admin credential, re-auth, no ordinary app token | Yes | B-11 | `PENDING` |
-| U-14 | Exceptional private-owner authority | None in D-07; future restricted capability only by separate DA | Yes | Yes | `PENDING` |
-| U-15 | Audit correlation/retention | Append-only security audit; correlation ids; retention owner decision | Yes | B-15 | `PENDING` |
+**None of these selections is implementation authorization, security acceptance,
+or D-07 acceptance.** A conditional selection cannot become effective until its
+separate DA dependency is approved.
 
-No field above is approved. A recommendation is not policy.
+| ID | Selected architecture | Status | Conditional dependency |
+|---|---|---|---|
+| U-01 | Local Application Profile in the OS user context; distinct from principal, owner, persona, and transport | `OWNER-DIRECTED — SELECTED` | None for this model |
+| U-02 | Strict 1:1; no owner sharing; no reassignment in initial scope | `OWNER-DIRECTED — SELECTED` | Separate architecture decision for departure |
+| U-03 | Server-generated 128-bit opaque ID; no reuse; tombstone; stale references fail closed | `OWNER-DIRECTED — SELECTED` | None |
+| U-04 | `fayd-admin` proposes; distinct Owner/Group approves; immutable ApprovalRecord; no self-approval | `CONDITIONALLY SELECTED — DA APPROVAL REQUIRED` | `fayd-admin` authority, bootstrap, and auth DA |
+| U-05 | Reassignment disabled initially; future privileged revision/rollback only | `OWNER-DIRECTED — SELECTED` | Separate DA if enabled |
+| U-06 | Versioned SQLite in approved data root; atomic/CAS/corruption-deny/backup | `OWNER-DIRECTED — SELECTED` | Schema/migration authorization separate |
+| U-07 | OS/Broker-backed target; bearer secret insufficient long-term; transitional token constrained | `CONDITIONALLY SELECTED — DA APPROVAL REQUIRED` | OS/Broker/service identities; Windows evidence |
+| U-08 | 8 h session / 30 min idle / 30 d token; rotation, revocation, revalidation | `OWNER-DIRECTED — SELECTED` | B-12; implementation evidence pending |
+| U-09 | Immutable snapshot; revision/token/revocation generations; revalidate before writes | `OWNER-DIRECTED — SELECTED` | None |
+| U-10 | Soft tombstone; no ID reuse; separate retention scopes; integrity-preserving backup | `OWNER-DIRECTED — SELECTED` | Retention periods pending governance |
+| U-11 | No auto-attribution; quarantine; no bulk migration; D-05/D-09 exactly | `CONDITIONALLY SELECTED — EXISTING DA AND MIGRATION AUTHORIZATION REQUIRED` | D-05/D-09 and transition authorization |
+| U-12 | SID + explicit ACL + service identities + Named Pipe DACL + negative tests | `CONDITIONALLY SELECTED — DA APPROVAL AND WINDOWS EVIDENCE REQUIRED` | B-02/B-03/B-19; W-01–W-10 |
+| U-13 | Separate admin auth + re-auth + audit + no implicit elevation | `CONDITIONALLY SELECTED — DA APPROVAL REQUIRED` | B-11 and governance |
+| U-14 | **DENY**; no eighth identity; future restricted capability only by DA | `OWNER-DIRECTED — DENY SELECTED` | Separate DA for any future exception |
+| U-15 | Separate append-only security audit; allow fails closed; deny returns with alert | `CONDITIONALLY SELECTED — DA RETENTION GOVERNANCE REQUIRED` | B-15 and retention governance |
+
+### 15.1 Selection consequences in this contract
+
+- §5 describes the selected `TrustedIdentityBoundary` and contract objects; none
+  exists yet.
+- §6.1–6.4 describe selected identity, lifecycle, and 1:1 mapping semantics.
+- §6.5–6.6 describe selected authority and persistence, subject to U-04/U-06.
+- §7–§9 describe the selected fail-closed, session, and audit rules.
+- §10 preserves DA-01's seven identities; U-14 selects DENY.
+- §14.2 and §19 define the Windows and independent-review evidence still owed.
+- T-01–T-40 and W-01–W-10 remain specifications, not executed evidence.
 
 ---
 
@@ -1079,57 +1139,64 @@ No field above is approved. A recommendation is not policy.
 
 | Requirement | Status | Evidence / gap |
 |---|---|---|
+| D-07.04 owner-directed selections recorded | **RECORDED** | Decision record; not acceptance |
 | One authoritative trusted principal source | **PARTIAL** | TokenStore verifies one actor (`api/authentication.py:231-245`); no profile principal |
-| Explicit profile identity contract | **PROPOSED** | §6.4 defines a proposed lifecycle; no record/store |
-| Exactly-one-owner mapping semantics | **PROPOSED** | §6.1–6.3 define 1:1; no mapping store |
-| Mapping authority and approval evidence | **PROPOSED** | §6.3/§9; approval mechanism is U-04 |
-| Mapping persistence and recovery | **PROPOSED** | Decision package U-06; no schema |
-| Trusted server-side resolution and path boundary | **PROPOSED** | §5.5 names boundary; no resolver |
-| Defined mapping lifecycle and revocation | **PROPOSED** | §6.2 status table; no implementation |
-| Fail-closed before path resolution | **PARTIAL** | Strong for private owner; profile cases proposed (D07-G03/G07) |
-| Session consistency and race handling | **PROPOSED** | §8; no session/revision implementation |
-| Audit events, failure, and correlation | **PROPOSED** | §9; vocabulary/fields absent |
-| Natasha private-owner denial | **PARTIAL** | Application-level denial/capability verified; no OS boundary |
+| Explicit profile identity contract | **SELECTED — NOT IMPLEMENTED** | §6.4 selected; no record/store |
+| Exactly-one-owner mapping semantics | **SELECTED — NOT IMPLEMENTED** | §6.1–6.3 selected; no mapping store |
+| Mapping authority and approval evidence | **CONDITIONALLY SELECTED** | §6.3/§9; U-04 DA and approval evidence pending |
+| Mapping persistence and recovery | **SELECTED — NOT IMPLEMENTED** | §6.6/U-06; no schema or store |
+| Trusted server-side resolution and path boundary | **SELECTED — NOT IMPLEMENTED** | §5.5 selected; no resolver |
+| Defined mapping lifecycle and revocation | **SELECTED — NOT IMPLEMENTED** | §6.2 status table; no implementation |
+| Fail-closed before path resolution | **PARTIAL** | Strong for private owner; selected profile cases not implemented |
+| Session consistency and race handling | **SELECTED — NOT IMPLEMENTED** | §8/U-09; no session/revision implementation |
+| Audit events, failure, and correlation | **CONDITIONALLY SELECTED** | §9/U-15; vocabulary/fields absent; retention DA pending |
+| Natasha private-owner denial | **PARTIAL — DENY SELECTED** | Application-level denial/capability verified; U-14 denies exception; no OS boundary |
 | Explicit privileged-identity separation | **DESIGN ONLY** | DA-01 alignment; no Broker/Companion/`fayd-admin` implementation |
-| Adversarial test coverage | **PROPOSED ONLY** | T-01–T-40; none executed |
-| Windows evidence | **ABSENT** | §14.2 plan; no execution |
-| Independent identity/authorization review | **NOT PERFORMED** | D-07.02 was internal |
+| Adversarial test coverage | **SPECIFIED ONLY** | T-01–T-40; none executed |
+| Windows evidence | **ABSENT** | §14.2 plan; W-01–W-10 not executed |
+| Independent identity/authorization review | **NOT PERFORMED** | D-07.02 was internal; D-07.04 is not a review |
 
 ### 16.1 Acceptance rule
 
-D-07 is **not** complete because this document exists. It is complete only when
-every required item has actual evidence, every blocking U-decision is approved,
-and a genuinely independent identity/authorization review has accepted the
-contract.
+D-07 is **not** complete because this document exists or because the owner directed
+the selections. It is complete only when:
+
+1. every conditional decision has its separate DA resolved or is explicitly
+   descoped;
+2. every required item has actual implementation and security evidence;
+3. T-01–T-40 and W-01–W-10 have been executed as applicable; and
+4. a genuinely independent identity/authorization review accepts the contract.
 
 ### 16.2 Review readiness
 
-The corrected draft is ready for **owner policy decisions and independent review**,
-but it is **not ready for D-07 acceptance or implementation**. It must not be
-described as independently reviewed or Windows-validated.
+Revision 3 is ready for **independent review**, but it is **not ready for D-07
+acceptance or implementation**. It must not be described as independently
+reviewed, Windows-validated, or implemented.
 
 ---
 
 ## 17. Implementation prerequisites
 
-No implementation is authorized by D-07.03. Before any resolver or profile
+No implementation is authorized by D-07.04. Before any resolver or profile
 binding work, the following must be separately authorized and evidenced:
 
-1. Approve every blocking U-01–U-15 owner decision in the decision package.
-2. Accept the corrected D-07 contract after a genuinely independent
+1. Resolve or explicitly descope the conditional DAs: U-04, U-07, U-11, U-12,
+   U-13, and U-15.
+2. Provide the pending policy/implementation evidence for U-08 and U-10.
+3. Accept the revised D-07 contract after a genuinely independent
    identity/authorization review.
-3. Approve the profile identity model and stable identifier source.
-4. Approve the mapping store, revision, lifecycle, and approval-evidence design.
-5. Approve the trusted principal source and token/session model.
-6. Define per-request/per-profile session binding and concurrency behavior.
-7. Define fail-closed integration before every owner-path resolution.
-8. Define mapping/profile audit events, failure behavior, and correlation ids.
-9. Approve privileged identities (`fayd-admin`, Broker, Companion, exceptional
-   private authority) separately.
-10. Provide Windows SID/token/ACL/named-pipe/no-logon test evidence.
-11. Keep D-05 quarantine and D-09 staged compatibility sequencing; no automatic
+4. Authorize the profile identity record/store and stable identifier source.
+5. Authorize the mapping store, revision, lifecycle, and approval-evidence design.
+6. Authorize the trusted principal source and token/session model.
+7. Define per-request/per-profile session binding and concurrency behavior.
+8. Define fail-closed integration before every owner-path resolution.
+9. Define mapping/profile audit events, failure behavior, and correlation ids.
+10. Approve privileged identities (`fayd-admin`, Broker, Companion, exceptional
+    private authority) separately; U-14 currently denies an exception.
+11. Provide Windows SID/token/ACL/named-pipe/no-logon test evidence.
+12. Keep D-05 quarantine and D-09 staged compatibility sequencing; no automatic
     owner assignment or bulk migration.
-12. Preserve M.16B/M.16C transaction, rollback, and generation-integrity behavior.
+13. Preserve M.16B/M.16C transaction, rollback, and generation-integrity behavior.
 
 **No GraphSession, GraphScope, GraphView, graph API, graph UI, schema, database,
 migration, owner assignment, or Natasha change is authorized by this phase.**
@@ -1140,7 +1207,7 @@ migration, owner assignment, or Natasha change is authorized by this phase.**
 
 This is a sequencing outline, not a migration. No data was read or changed.
 
-| Data class | Current state | Proposed future state | Migration rule |
+| Data class | Current state | Selected future state | Migration rule |
 |---|---|---|---|
 | Existing owner-scoped memory/learning data | Real data under existing owner paths | Unchanged | Never auto-attribute; keep owner marker and path |
 | Legacy ownerless records | Quarantined by D-05 | Remains quarantined | No automatic attribution; explicit adoption only |
@@ -1158,31 +1225,51 @@ This is a sequencing outline, not a migration. No data was read or changed.
 - Legacy behavior is not evidence of a future mapping.
 - Any future migration requires separate authorization and backup/restore proof.
 
-**Prohibited in D-07.03:** database writes, migrations, backup changes, owner
+**Prohibited in D-07.03 and D-07.04:** database writes, migrations, backup changes, owner
 assignment, profile creation, mapping creation, and Natasha access.
 
 ---
 
-## 19. Independent review and evidence plan
+## 19. Independent review handoff
 
 ### 19.1 Review status
 
 D-07.02 was an **internal second-pass review by the same agent that authored
-D-07.01**. It is not independent. Its findings are used here as corrections, but
-its verdict is not converted into approval.
+D-07.01**. It is not independent. D-07.03 and D-07.04 are authoring/editing
+passes, not reviews. Their findings are used as corrections and selections, but
+no verdict is converted into approval.
 
-### 19.2 Independent reviewer qualifications
+### 19.2 Reviewer independence
 
 A genuinely independent reviewer must:
 
-- be a different person/agent from the D-07.01 author and D-07.03 editor;
+- be a different person/agent from the D-07.01 author and the D-07.03/D-07.04
+  editor;
 - have identity, authorization, and local-desktop security experience;
-- have access to the repository, D-07.01/D-07.02, DA-01–DA-10, and R6-A0.17;
-- be able to inspect code and tests, not only prose;
+- have access to the repository, D-07.01–D-07.04, DA-01–DA-10, and R6-A0.17;
+- inspect code, tests, schemas, and documents, not only prose;
 - declare conflicts of interest;
-- sign a review record with scope, date, findings, and verdict.
+- sign a review record with scope, date, findings, residual risk, and verdict.
 
-### 19.3 Required independent evidence
+**No reviewer has been engaged, fabricated, or claimed.**
+
+### 19.3 Handoff package
+
+The reviewer receives:
+
+1. This revised contract (Revision 3).
+2. [`PHASE_3M_16F_D07_DECISION_RECORD.md`](PHASE_3M_16F_D07_DECISION_RECORD.md)
+   and the U-01–U-15 provenance.
+3. The historical D-07.01 analysis and D-07.02 internal review.
+4. D-01–D-09 and DA-01–DA-10, without alteration.
+5. The existing implementation evidence named in §3.
+6. T-01–T-40, including the corrected negative controls.
+7. W-01–W-10, explicitly marked **not executed**.
+8. Remaining architectural/security limitations: same-OS-user threat, shared
+   bearer secret, local single-user separation of duties, non-connected UI, and
+   absent Windows evidence.
+
+### 19.4 Required independent checks
 
 - Contract consistency and implementability.
 - Principal/profile/owner separation.
@@ -1192,10 +1279,11 @@ A genuinely independent reviewer must:
 - Path-boundary reconciliation.
 - Audit failure and correlation.
 - DA-01 conformance and Natasha privacy.
-- Test-plan adequacy.
-- Windows evidence review (or explicit deferral).
+- Test-plan adequacy and negative controls.
+- Windows evidence review, or an explicit deferral recorded as unverified.
+- Whether any selection silently changed an approved D/DA decision.
 
-### 19.4 Windows evidence ownership
+### 19.5 Windows evidence ownership
 
 Windows execution must be performed on a Windows 11 environment by an operator
 with access to the required accounts; evidence is retained as described in §14.2.
@@ -1224,7 +1312,10 @@ Until then, every Windows claim remains **unverified**.
 - [`PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md`](PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md)
   — historical D-07.02 internal review; not independent.
 - [`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md)
-  — U-01–U-15 options, recommendations, and pending owner decisions.
+  — U-01–U-15 historical recommendations and D-07.04 owner-directed selections.
+- [`PHASE_3M_16F_D07_DECISION_RECORD.md`](PHASE_3M_16F_D07_DECISION_RECORD.md)
+  — authoritative decision register with provenance, status, dependencies,
+  evidence, and implementation-authorization state.
 
 ---
 
@@ -1232,7 +1323,9 @@ Until then, every Windows claim remains **unverified**.
 
 No implementation, owner assignment, profile binding, schema change, database
 change, migration, graph ownership work, or Natasha privacy change was performed
-in this phase. The next step is owner decisions U-01–U-15 and a genuinely
-independent identity/authorization review, not implementation.
+in this phase. The next step is genuinely independent identity/authorization
+review of the revised contract and decision record; conditional decisions still
+need their separate DA and evidence. No resolver or graph ownership
+implementation is authorized.
 
 **D-07: DESIGN PROPOSED — ACCEPTANCE PENDING.**
