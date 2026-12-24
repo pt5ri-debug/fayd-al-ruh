@@ -84,6 +84,15 @@ Each delivered phase has its own implementation report beside these documents:
   source, the updated dependency map, the confirmed phase order, and the
   Phase 1 readiness assessment. Phase 3-M is named distinctly from the existing
   `PHASE_3_IMPLEMENTATION_REPORT.md` (cognitive and experience-based learning).
+- [`PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md`](PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md)
+  — **Phase 3-M.16D KnowledgeGraph ownership architecture decisions**: verified
+  graph/ontology/carry ownership gaps, D-01–D-09 alternatives and recommended
+  defaults, legacy quarantine/provenance rules, the profile-to-owner hard gate,
+  dependency graph, staged roadmap, acceptance criteria, and traceability.
+  **Documentation only; no implementation is authorized.**
+- [`PHASE_3M_16D_OWNER_DECISION_SUMMARY.md`](PHASE_3M_16D_OWNER_DECISION_SUMMARY.md)
+  — the concise owner decision package for D-01–D-09, including the approve/reject
+  response block and the non-negotiable conditions.
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
