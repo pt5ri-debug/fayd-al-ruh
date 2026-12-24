@@ -85,14 +85,20 @@ Each delivered phase has its own implementation report beside these documents:
   Phase 1 readiness assessment. Phase 3-M is named distinctly from the existing
   `PHASE_3_IMPLEMENTATION_REPORT.md` (cognitive and experience-based learning).
 - [`PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md`](PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md)
-  — **Phase 3-M.16D KnowledgeGraph ownership architecture decisions**: verified
-  graph/ontology/carry ownership gaps, D-01–D-09 alternatives and recommended
-  defaults, legacy quarantine/provenance rules, the profile-to-owner hard gate,
-  dependency graph, staged roadmap, acceptance criteria, and traceability.
-  **Documentation only; no implementation is authorized.**
+  — **Phase 3-M.16D KnowledgeGraph ownership architecture decisions**: historical
+  verified graph/ontology/carry ownership gaps, D-01–D-09 alternatives and
+  recommended defaults, legacy quarantine/provenance rules, the profile-to-owner
+  hard gate, dependency graph, staged roadmap, acceptance criteria, and traceability.
+  **Historical analysis only; the subsequent M.16E approval is recorded separately.**
 - [`PHASE_3M_16D_OWNER_DECISION_SUMMARY.md`](PHASE_3M_16D_OWNER_DECISION_SUMMARY.md)
-  — the concise owner decision package for D-01–D-09, including the approve/reject
-  response block and the non-negotiable conditions.
+  — the reconciled owner summary and dependency matrix for D-01–D-09, including
+  the historical response form and the non-negotiable conditions.
+- [`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md)
+  — **Phase 3-M.16E canonical owner approval record**: D-01–D-09 **APPROVED — L1**,
+  DA-06 **APPROVED — L1 POLICY ONLY**, DA-09 **APPROVED — L1 SCOPE ONLY**, D-07
+  **HARD PREREQUISITE; MAPPING OPEN**, binding constraints, dependency matrix,
+  staged roadmap, and explicit non-claims. **Documentation only; no implementation
+  is authorized.**
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
@@ -137,7 +143,7 @@ The corrected, current owner-review package is documentation-only. It separates 
 
 **DA-10 — Group Owner Approval Authority & Approval/Execution Separation:** **APPROVED — L1 DESIGN ONLY** (approval date not stated).
 
-The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. DA-06 and DA-09 remain awaiting owner decision. DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**: plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open; implementation and DC-07 execution not authorized. P-15 — Platform Accessibility and Localization Governance is **APPROVED — L1 DESIGN / POLICY ONLY**; P-13 remains a historical cross-reference. DA-07 and DA-10 are separately approved; DA-10 does not alter DA-06/Q-07. DC-01–DC-07 and DO-01–DO-09 remain unchanged.
+The app-profile-to-memory-owner mapping remains `OPEN — REQUIRES A DOCUMENTED, VERIFIED CONTRACT AND INDEPENDENT REVIEW`. **DA-06 is APPROVED — L1 POLICY ONLY** and **DA-09 is APPROVED — L1 SCOPE ONLY** under the owner's M.16E delegation (2026-12-24); runtime enforcement and isolation evidence remain unverified, and per-studio design remains deferred. DA-08 is **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**: plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open; implementation and DC-07 execution not authorized. P-15 — Platform Accessibility and Localization Governance is **APPROVED — L1 DESIGN / POLICY ONLY**; P-13 remains a historical cross-reference. DA-07 and DA-10 are separately approved; DA-10 does not alter DA-06/Q-07. DC-01–DC-07 and DO-01–DO-09 remain unchanged.
 
 - [`R6_A0_17_OWNER_APPROVAL_PACKAGE.md`](R6_A0_17_OWNER_APPROVAL_PACKAGE.md) — corrected `DA-01`–`DA-10` design decisions.
 - [`R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md`](R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md) — individually selectable owner response template.

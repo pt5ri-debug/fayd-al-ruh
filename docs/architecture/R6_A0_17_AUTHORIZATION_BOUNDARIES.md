@@ -12,7 +12,7 @@
 
 Eligible for L1 approval:
 
-- DA-01–DA-09 design statements. DA-01, DA-02, DA-03, DA-04, DA-05, DA-07, and DA-08 are approved; DA-08 is approved at L1 design / accessibility governance plan only (plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open); DA-06 and DA-09 remain awaiting owner decision. DA-10 is separately approved below. P-15 is separately approved as platform governance.
+- DA-01–DA-09 design statements. DA-01, DA-02, DA-03, DA-04, DA-05, DA-06, DA-07, DA-08, and DA-09 are approved; DA-06 is approved at L1 policy only, DA-09 at L1 scope only, and DA-08 at L1 design / accessibility governance plan only (plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open). DA-10 is separately approved below. P-15 is separately approved as platform governance.
 - Conditional design direction DC-01–DC-07.
 - Open/deferred DO-01–DO-09 status.
 
@@ -238,7 +238,7 @@ No authentication method, token lifetime, timeout, or numeric security parameter
 
 **DA-01/DA-02/DA-03/DA-04 relationship:** all remain approved and are not superseded. DA-05 does not resolve the app-profile-to-memory-owner mapping, does not expand the DA-03 allowlist, and does not alter the DA-04 streaming boundary. DA-04 streaming authentication and implementation details remain OPEN.
 
-**DA-06 and DA-09:** remain awaiting owner decision. **DA-08:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open. DA-07 is separately approved below; DA-10 is separately approved and does not alter DA-06/Q-07; P-15 is separately approved below.
+**DA-06:** **APPROVED — L1 POLICY ONLY** under the owner's M.16E delegation (2026-12-24); runtime enforcement and isolation evidence remain unverified. **DA-09:** **APPROVED — L1 SCOPE ONLY** under the same delegation; per-studio design remains deferred. **DA-08:** **APPROVED — L1 DESIGN / ACCESSIBILITY GOVERNANCE PLAN ONLY**; plan prepared; execution not started; evidence missing; acceptance not assessed; B-18 open. DA-07 is separately approved below; DA-10 is separately approved and does not alter DA-06/Q-07; P-15 is separately approved below.
 
 ## 2F. DA-10 — Group Owner Approval Authority & Approval/Execution Separation (approved, L1 design only)
 
@@ -263,11 +263,11 @@ No authentication method, token lifetime, timeout, or numeric security parameter
 
 Categories A–E and role names remain design proposals only. No finalized authorization model, numeric threshold, spending limit, or technical mechanism is approved.
 
-**DA-06 relationship:** DA-06 remains the existing Q-07 own/shareable/Natasha-private decision. DA-10 does not alter Q-07, DC-06, B-06, or B-14.
+**DA-06 relationship:** DA-06 remains the existing Q-07 own/shareable/Natasha-private decision and is **APPROVED — L1 POLICY ONLY**; DA-10 does not alter Q-07, DC-06, B-06, or B-14.
 
 **DA-01/DA-02/DA-03/DA-04/DA-05:** remain approved and are not superseded. The app-profile-to-memory-owner mapping remains OPEN; the DA-03 allowlist is unchanged; `memory.search_own` and `memory.read_own` remain deferred; Natasha Relay remains the five approved operations; DA-04 streaming authentication and implementation details remain OPEN; DA-05 administrative IPC and authentication boundaries remain mandatory, with authentication and Windows verification OPEN.
 
-**DA-09:** remains awaiting owner decision. DA-08 is approved at L1 plan level only; P-15 is approved separately below.
+**DA-09:** **APPROVED — L1 SCOPE ONLY** under the owner's M.16E delegation (2026-12-24); per-studio design remains deferred. DA-08 is approved at L1 plan level only; P-15 is approved separately below.
 
 **Explicit limitations:** L1 design only. No source-code, React/Tauri, Broker/Companion, Windows service, authentication implementation, runtime enablement, security acceptance, production acceptance, blocker closure, or data/schema/database/runtime change. Windows verification and independent security review/acceptance remain UNVERIFIED.
 
