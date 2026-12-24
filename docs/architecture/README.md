@@ -99,6 +99,13 @@ Each delivered phase has its own implementation report beside these documents:
   **HARD PREREQUISITE; MAPPING OPEN**, binding constraints, dependency matrix,
   staged roadmap, and explicit non-claims. **Documentation only; no implementation
   is authorized.**
+- [`PHASE_3M_16F_D07_IDENTITY_MAPPING_CONTRACT.md`](PHASE_3M_16F_D07_IDENTITY_MAPPING_CONTRACT.md)
+  — **Phase 3-M.16F D-07.01 trusted identity contract**: read-only evidence
+  assessment of profiles, authentication, sessions, owner resolution, and Natasha
+  privacy; proposed profile-to-owner contract, lifecycle, fail-closed matrix,
+  audit requirements, adversarial test specification, gap register, and D-07
+  acceptance checklist. **Verdict: `DESIGN PROPOSED — ACCEPTANCE PENDING`; no
+  profile mapping or implementation exists.**
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
