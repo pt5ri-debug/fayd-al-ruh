@@ -113,6 +113,12 @@ Each delivered phase has its own implementation report beside these documents:
   options, owner-delegation → assistant-selection provenance, statuses,
   dependencies, required evidence, implementation-authorization state, conditional
   DA requirements, and independent-review handoff. **IMPLEMENTATION NOT AUTHORIZED.**
+- [`PHASE_3M_16F_D07_INDEPENDENT_REVIEW_HANDOFF.md`](PHASE_3M_16F_D07_INDEPENDENT_REVIEW_HANDOFF.md)
+  — **Phase 3-M.16F D-07.05 independent-review handoff**: independence
+  determination, executive review brief, U-01–U-15 decision matrix, contract
+  checklist, T-01–T-40 and W-01–W-10 review, findings template, and acceptance
+  gate. **Independent review not completed; handoff ready; implementation not
+  authorized.**
 - [`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md)
   — **Phase 3-M.16F D-07 owner decision package**: historical U-01–U-15 questions,
   options, recommendations, consequences, dependencies, separate DA requirements,
