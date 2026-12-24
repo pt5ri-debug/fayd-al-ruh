@@ -106,6 +106,12 @@ Each delivered phase has its own implementation report beside these documents:
   audit requirements, adversarial test specification, gap register, and D-07
   acceptance checklist. **Verdict: `DESIGN PROPOSED — ACCEPTANCE PENDING`; no
   profile mapping or implementation exists.**
+- [`PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md`](PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md)
+  — **Phase 3-M.16F D-07.02 second-pass internal review**: contract consistency,
+  principal/profile/owner separation, mapping authority, session races, fail-closed
+  boundary, Natasha privacy, audit, Linux/Windows evidence, all 14 findings, all 22
+  test vectors, and all 15 §15 decisions. **Not an independent review; verdict
+  `REVIEW INSUFFICIENT — INDEPENDENT EVIDENCE REQUIRED`; D-07 remains unaccepted.**
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
