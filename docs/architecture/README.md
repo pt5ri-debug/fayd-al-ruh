@@ -100,12 +100,20 @@ Each delivered phase has its own implementation report beside these documents:
   staged roadmap, and explicit non-claims. **Documentation only; no implementation
   is authorized.**
 - [`PHASE_3M_16F_D07_IDENTITY_MAPPING_CONTRACT.md`](PHASE_3M_16F_D07_IDENTITY_MAPPING_CONTRACT.md)
-  — **Phase 3-M.16F D-07.01 trusted identity contract**: read-only evidence
-  assessment of profiles, authentication, sessions, owner resolution, and Natasha
-  privacy; proposed profile-to-owner contract, lifecycle, fail-closed matrix,
-  audit requirements, adversarial test specification, gap register, and D-07
-  acceptance checklist. **Verdict: `DESIGN PROPOSED — ACCEPTANCE PENDING`; no
-  profile mapping or implementation exists.**
+  — **Phase 3-M.16F D-07 revised trusted identity contract (D-07.03)**: the
+  D-07.01 evidence assessment plus corrected profile identity/lifecycle, strict
+  mapping cardinality, mapping authority and approval evidence, persistence
+  options, session consistency, named path boundary, audit failure semantics,
+  DA-01 reconciliation, closed status vocabulary, T-01–T-40 test plan, Windows
+  evidence matrix, migration outline, and independent-review requirements.
+  **Verdict: `D-07: DESIGN PROPOSED — ACCEPTANCE PENDING`; no profile mapping or
+  implementation exists.**
+- [`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md)
+  — **Phase 3-M.16F D-07.03 owner decision package**: U-01–U-15 with question,
+  options, recommendation, consequences, dependencies, blocking status, separate
+  DA requirement, and `PENDING` owner approval; migration/compatibility outline;
+  corrected test additions; Windows evidence plan; independent-review requirements.
+  **Decisions pending; no approval or implementation.**
 - [`PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md`](PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md)
   — **Phase 3-M.16F D-07.02 second-pass internal review**: contract consistency,
   principal/profile/owner separation, mapping authority, session races, fail-closed

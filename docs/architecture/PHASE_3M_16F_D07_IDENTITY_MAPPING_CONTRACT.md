@@ -1,20 +1,25 @@
-# Phase 3-M.16F — D-07.01 Application Profile to Memory Owner
+# Phase 3-M.16F — D-07 Application Profile to Memory Owner
 
-## Trusted Identity Contract Design & Evidence Assessment
+## Trusted Identity Contract — Revision 2 (D-07.03 corrections)
 
 **Status:** **DESIGN PROPOSED — ACCEPTANCE PENDING.**
-**Phase:** D-07.01 (first dedicated D-07 phase, following M.16E).
-**Baseline:** `main` @ `96beb03f922f63d5673a8470790318d569dc5934` (M.16E merged).
-**Scope:** read-only architecture assessment, proposed trusted identity-resolution
-contract, lifecycle, fail-closed behavior, audit requirements, adversarial test
-specification, gap register, and D-07 acceptance checklist.
+**Phase:** D-07.03 corrected draft, following D-07.01 and the D-07.02 internal review.
+**Baseline:** `main` @ `d2a508f0fa3f5cf02648b96adf79e1edc51c763d` (D-07.02 merged).
+**Supersedes:** the D-07.01 draft in this same file; the historical D-07.01 analysis
+is retained in §§2–4 and §13. The D-07.02 review remains historical evidence and is
+not rewritten.
+**Scope:** architecture-definition corrections, decision-ready contract language,
+corrected test specification, owner decision package reference, migration outline,
+and independent-review evidence requirements.
 **Not authorized:** resolver implementation, runtime behavior change, profile or
 owner assignment, schema/database/migration/API contract change, GraphSession,
 GraphScope, GraphView, graph API/UI, authentication/token/service/ACL change, or
 Natasha privacy change.
 **Predecessors:**
 [`PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md`](PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md),
-[`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md).
+[`PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`](PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md),
+[`PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md`](PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md),
+[`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md).
 
 ---
 
@@ -65,6 +70,32 @@ review evidence are supplied.
 - Any profile-switch or concurrent-profile behavior.
 - Any Windows SID, token, ACL, named-pipe, service, or impersonation behavior.
 - Any independent identity/authorization review.
+
+### 1.4 D-07.03 corrections incorporated
+
+This revision incorporates the D-07.02 findings as corrections, not as approvals:
+
+- profile identity, creation authority, stable ID, tombstone, restore, and
+  collision/reuse rules;
+- explicit 1:1 active mapping cardinality, revision semantics, reassignment, and
+  history retention;
+- mapping authority, separation of duties, and approval evidence;
+- mapping persistence options, recommended store, CAS, corruption, backup, and
+  failure behavior;
+- session snapshot, request versus long-running-task authorization, token/session
+  lifetime, revocation races, cache poisoning, and revalidation boundaries;
+- a named path-enforcement boundary and its reconciliation with `MemorySession`,
+  `StorageRegistry`, `default_session`, and lower-level APIs;
+- audit event, failure, correlation, and retention semantics;
+- DA-01 reconciliation (no eighth identity);
+- one lifecycle status vocabulary;
+- corrected T-12/T-13/T-21/T-22 and added adversarial vectors;
+- migration/compatibility outline and independent-review/Windows evidence plan;
+- U-01–U-15 owner decision package with every approval field `PENDING`.
+
+**No correction is an approved policy.** The package
+[`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md)
+is the approval vehicle.
 
 ---
 
@@ -275,55 +306,83 @@ The exact implementation mechanism is **proposed**, not existing.
 ```text
 AuthenticationPrincipal
   principal_id            stable, server-derived, never a payload field
-  authentication_method   bearer-token | OS-service | broker | future approved method
+  authentication_method   per-profile-token | OS-service | broker | future approved method
   issuer_or_authority     the authority that actually verified the credential
   authenticated_at        timestamp
-  expires_at              optional; required for an interactive session
+  expires_at              required for interactive sessions
   audience                the local service this principal is valid for
 
 ApplicationProfile
-  profile_id              stable, immutable, opaque; never a display name
+  profile_id              stable, opaque, 128-bit random, never reused
   display_name            user-facing only; rename never changes profile_id
-  status                  active | disabled | deleted
+  status                  active | disabled | tombstoned
   created_at / updated_at
   profile_version         monotonically increasing record version
+  created_by              authenticated authority that created it
+  tombstoned_at           set only on terminal deletion
+  tombstone_reason        required when tombstoned
 
 ProfileOwnerBinding
-  profile_id              exactly one profile
+  binding_id              stable, opaque id for this mapping record
+  profile_id              exactly one active profile
   memory_owner            exactly one known Memory Owner
-  mapping_revision        monotonically increasing
-  status                  active | revoked | superseded
-  approved_by             authorized mapping authority
+  mapping_revision        monotonically increasing per profile
+  status                  active | disabled | revoked | expired | superseded
+  requested_by            authenticated proposer
+  approved_by             authenticated approver reference
+  approval_id             immutable approval-evidence record
   approved_at
   reason / provenance
-  supersedes_revision     optional
+  supersedes_revision     optional; required for replacement
+  revoked_at / revoked_by / revoke_reason
 
 ResolvedIdentity
+  principal_id
   profile_id
   memory_owner
   mapping_revision
-  principal_id
+  binding_id
+  session_id
   resolved_at
-  resolution_id           correlation id for one request/operation
+  resolution_id           correlation id for one operation
+  expires_at              snapshot validity bound; not a session lifetime
 ```
 
-The final names and storage representation remain open decisions. These objects
-are a contract shape, not a schema.
+The final names, field encoding, and storage representation remain owner decisions.
+These objects are a contract shape, not a schema.
+
+**Status vocabulary is closed.** `ProfileStatus` uses `active`, `disabled`,
+`tombstoned`; `BindingStatus` uses `active`, `disabled`, `revoked`, `expired`,
+`superseded`. No `inactive` or ad-hoc status is allowed. A disabled profile has a
+disabled active binding (or no active binding); a tombstoned profile is terminal
+and its ID is never reused.
 
 ### 5.3 Identity invariants
 
-1. One authenticated Application Profile resolves to exactly one Memory Owner for
-   the lifetime of a valid mapping revision.
-2. The resolver obtains the authenticated principal from trusted server-side
-   authentication context.
-3. Caller-supplied owner strings are never authoritative.
-4. Profile display names are never security identifiers.
-5. Owner identity is never inferred from storage paths, filenames, metadata, or
-   UI state.
-6. Mapping changes are explicit, controlled, versioned, and auditable.
-7. A mapping cannot silently change during an active operation.
-8. Every owner-sensitive operation uses one consistent resolved identity.
-9. No request may select another owner's partition by modifying its payload.
+1. One authenticated Application Profile resolves to **exactly one active
+   `ProfileOwnerBinding`**.
+2. The binding points to exactly one known Memory Owner. It is not a display
+   name, path, filename, metadata value, UI state, or caller payload.
+3. `profile_id` is stable, opaque, unique, and never reused; `display_name` is
+   never a security identifier.
+4. A profile may have historical bindings, but only one active binding at a time.
+5. A Memory Owner has at most one active profile under the default cardinality.
+   Sharing an owner across profiles requires a separate owner decision.
+6. Reassignment is a new versioned binding. An existing binding is never mutated
+   in place.
+7. Mapping changes are explicit, controlled, versioned, auditable, and approved
+   by an authenticated authority.
+8. The resolver obtains the principal from trusted server-side authentication
+   context; a caller-supplied owner or profile claim is never authoritative.
+9. Every owner-sensitive operation uses one immutable `ResolvedIdentity` snapshot
+   and one mapping revision.
+10. A mapping cannot silently change during an active operation. A revocation or
+    replacement aborts a write before commit and is revalidated for long-running
+    tasks.
+11. A profile mapping may never point to Natasha. No exceptional private-owner
+    authority is granted by D-07.
+12. Status transitions follow the closed vocabulary in §5.2 and §6.2; no
+    duplicate active binding and no ad-hoc status is allowed.
 
 ### 5.4 Trusted principal requirement
 
@@ -333,15 +392,40 @@ upgraded to authenticate a **profile principal**, not merely a fixed owner actor
 A future OS-service or Broker principal must be independently authenticated; a
 component merely being able to connect is not authority.
 
-### 5.5 Resolution boundary
+D-07 does not select a token format or issuer. The principal source is U-07; the
+token/session lifetime and revocation model is U-08.
 
-The resolver must be server-side and must return a `ResolvedIdentity` to the
-memory boundary. The memory boundary must accept that resolved object, not a
-raw `owner` string, for any owner-sensitive operation.
+### 5.5 Resolution and path-enforcement boundary
 
-The resolver must fail closed **before** an owner-specific path is resolved or
+The proposed single trusted boundary is:
+
+```text
+TrustedIdentityBoundary.resolve(principal_context, requested_profile=None)
+  -> ResolvedIdentity
+  -> MemorySession(resolved_identity)
+  -> StorageRegistry path resolution
+```
+
+The boundary is the **only application-layer route** to an owner-specific path.
+It must reject before `StorageRegistry.memory_path`, `StorageRegistry.learning_dir`,
+`MemoryStoreRegistry` path resolution, `MemoryDatabase` open, `LongTermMemory`
+open, or any backup/restore owner path is called.
+
+`MemorySession` remains the mutation boundary, but a future implementation must
+accept a `ResolvedIdentity` (or an equivalent trusted object) and must not accept
+a raw owner string from an application route. `default_session` must not be used
+after a profile-resolution failure; a resolution failure is distinct from "this
+process has no durable memory".
+
+The resolver must fail closed before an owner-specific path is resolved or
 opened. A failed resolution must not call `default_session`, `open_session` with
 a default owner, or any legacy path fallback.
+
+**Named internal APIs:** the low-level `StorageRegistry` path methods,
+`MemoryStoreRegistry` unbound paths, `MemoryDatabase` and `LongTermMemory` raw
+open/repair seams, and `allow_unmanaged_path` remain internal/test/recovery APIs.
+They are not application interfaces and must not be reachable from an HTTP, GUI,
+CLI, or mouth path. A future enforcement change is not authorized by D-07.
 
 ### 5.6 Existing boundary reuse
 
@@ -360,48 +444,143 @@ No second memory store, graph, or owner matrix is proposed.
 
 ## 6. Mapping lifecycle and cardinality rules
 
-### 6.1 Cardinality
+### 6.1 Cardinality — precise terms
 
-- `profile_id` -> exactly one active `memory_owner`.
-- `memory_owner` may be bound to more than one profile **only if** a later
-  owner-sharing decision explicitly allows it. The default proposed rule is
-  **one active profile per owner**, because shared ownership complicates audit,
-  revocation, and data deletion.
-- A profile must never have two active mappings.
-- A mapping must never point to an unknown owner.
-- A mapping must never point to Natasha unless an explicitly approved exceptional
-  authority exists. No such authority is currently implemented.
-
-### 6.2 Lifecycle
-
-| Event | Proposed rule |
+| Term | Proposed meaning |
 |---|---|
-| Profile creation | Create a stable `profile_id`; no owner is implied. |
-| Initial owner binding | Explicit, approved, revision 1; no automatic owner inference. |
-| Existing profile reconciliation | Requires verified provenance and explicit approval; no bulk assignment. |
-| Profile rename | Display name changes only; `profile_id` and mapping stay unchanged. |
-| Profile disablement | Mapping becomes inactive/revoked; owner-sensitive access fails closed. |
-| Profile deletion | Soft-delete the profile; revoke mapping; retain owner data and audit; no silent data deletion. |
-| Owner reassignment | Separate privileged operation with impact analysis, explicit approval, new revision, and session invalidation. |
-| Mapping revocation | New revision/status `revoked`; active sessions fail at the next owner-sensitive operation. |
-| Application restart | Re-resolve from durable state; never trust a cached in-memory mapping across restart. |
-| Session renewal | Re-resolve the profile and mapping revision; never renew a revoked/disabled mapping. |
-| Concurrent sessions | Same profile may have multiple sessions at one revision; different profiles must never share a session identity. |
-| Inconsistent mapping state | Fail closed; no default owner, no legacy fallback; authorized repair with audit. |
+| Application Profile | One stable application identity; never a display name |
+| Active mapping | Exactly one `ProfileOwnerBinding` with status `active` for a profile |
+| Historical mapping | A `revoked`, `expired`, `disabled`, or `superseded` binding retained for audit |
+| Owner sharing | More than one active profile pointing at one Memory Owner |
+| Reassignment | A new binding revision replacing the active one; never an in-place edit |
 
-### 6.3 Reassignment is not assumed
+**Recommended default:** strict 1:1 for the initial implementation.
 
-Owner reassignment is **not** part of the initial implementation. It is a
-separately controlled operation requiring:
+- one profile has exactly one active owner;
+- one owner has at most one active profile;
+- sharing an owner across profiles requires a separate owner decision (U-02);
+- a profile never has two active mappings;
+- a mapping never points to an unknown owner;
+- a mapping never points to Natasha;
+- historical mappings are retained, never treated as active.
 
-- a named authority;
+The alternative many-to-one model (one owner, several active profiles) is
+**not approved** and would change audit, deletion, and revocation semantics.
+
+### 6.2 Lifecycle and status transitions
+
+| Event | Proposed rule | Status result |
+|---|---|---|
+| Profile creation | Authorized creator generates an opaque profile ID; no owner implied | `active` with no binding |
+| Initial owner binding | Explicit approval; revision 1 | binding `active` |
+| Existing profile reconciliation | Verified provenance and explicit approval; no bulk assignment | `active` only after approval |
+| Profile rename | Display name changes; profile ID and binding unchanged | unchanged |
+| Profile disablement | Access fails closed; active binding is disabled | profile `disabled`, binding `disabled` |
+| Profile deletion | Soft-delete/tombstone; revoke binding; retain owner data/audit | profile `tombstoned`, binding `revoked` |
+| Profile restoration | Only an authorized restore of a disabled profile; a tombstoned ID is never restored | disabled -> active or remains tombstoned |
+| Owner reassignment | Separate privileged operation; new revision; impact analysis; session invalidation | old binding `superseded`, new `active` |
+| Mapping revocation | Explicit revoke; active sessions fail at next owner-sensitive operation | binding `revoked` |
+| Mapping expiry | Time-bound binding reaches its end | binding `expired` |
+| Mapping supersession | Replacement binding approved | old binding `superseded` |
+| Application restart | Re-resolve from durable state; no in-memory mapping trust | unchanged |
+| Session renewal | Re-resolve profile and current revision; never renew a revoked/disabled/expired mapping | unchanged or deny |
+| Concurrent sessions | Same profile may have multiple sessions at one revision; different profiles never share a session identity | unchanged |
+| Inconsistent mapping state | Fail closed; no default owner/legacy fallback; authorized repair with audit | deny/repair |
+
+### 6.3 Reassignment and historical retention
+
+Owner reassignment is **not** part of the initial implementation. If U-05
+approves it, it is a separately controlled operation requiring:
+
+- a named proposing authority and a distinct authenticated approver;
 - impact analysis (records, evidence, beliefs, audit, backups);
-- explicit approval;
+- explicit owner approval;
 - a new mapping revision;
 - invalidation of sessions bound to the old revision;
-- preservation of the old mapping history.
+- preservation of the old binding as `superseded`;
+- no silent copy or move of records.
 
-The contract must never silently copy or move records to the new owner.
+Historical bindings are append-only evidence. They are never deleted by an
+ordinary profile rename, disable, revoke, or reassignment.
+
+### 6.4 Profile identity lifecycle
+
+| Concern | Proposed rule |
+|---|---|
+| ID generation | Server-side 128-bit random opaque ID; UUIDv4 or equivalent; never derived from display name, email, path, or PII |
+| Uniqueness | Database/registry unique constraint; collision is an error, never a reassignment |
+| Creation authority | Authenticated authority defined by U-04; no unauthenticated profile creation |
+| Rename | Display name only; `profile_id` stable; duplicate names allowed only if distinguishable by ID |
+| Disablement | Reversible operational state; access denied; binding disabled |
+| Deletion | Soft tombstone; data and audit retained; ID never reused |
+| Restoration | Disabled profile may be restored by authorized authority; tombstoned profile cannot be restored without a separate decision |
+| Stale references | A session or task referencing a disabled/tombstoned/revoked profile is denied; it is never silently remapped |
+| Backup/restore | Profile and binding IDs survive backup/restore unchanged; a restored record is revalidated before use |
+| ID reuse | Forbidden permanently; a new profile gets a new ID |
+
+**No lifecycle rule in this section is approved.** U-01, U-03, U-04, U-05, and
+U-10 are the approval points.
+
+### 6.5 Mapping authority and approval evidence
+
+| Action | Proposed authority | Separation rule |
+|---|---|---|
+| Propose initial mapping | `fayd-admin` or an approved profile administrator | Proposer cannot be the sole approver |
+| Approve initial mapping | Owner/group authority distinct from proposer | Authenticated approver; no self-approval |
+| Modify/reassign | `fayd-admin` + owner approval | Impact analysis; new revision |
+| Revoke | `fayd-admin` or security authority | Reason required; owner notified where feasible |
+| Restore a disabled profile | `fayd-admin` | Tombstoned profiles are not restorable by ordinary action |
+| Emergency revoke | Security authority | Post-incident review and audit |
+
+`approved_by` is **not** a free-form string. It is a reference to an immutable
+`ApprovalRecord` containing:
+
+- `approval_id`;
+- authenticated principal reference;
+- role/authority at approval time;
+- the exact `profile_id`, `binding_id`, owner, and revision approved;
+- timestamp and correlation id;
+- evidence reference (e.g., signed approval file or administrative action id);
+- decision (`approved`/`rejected`) and reason.
+
+A mapping change without a verified `ApprovalRecord` is rejected. Self-approval,
+an expired authority, an approver outside the approved role, or an approval for a
+different revision is rejected.
+
+**Local single-user limitation:** if only one human is available, technical
+two-person separation may be impossible. That is a **documented bootstrap
+exception**, not a silent bypass; it requires explicit owner approval and an audit
+record. It is U-04.
+
+### 6.6 Mapping persistence — options and recommendation
+
+| Option | Strengths | Weaknesses | Recommendation |
+|---|---|---|---|
+| Versioned SQLite table in the existing data root | Transactional, CAS-friendly, backup/restore, no new engine, local-first | Schema version/migration discipline; file corruption must be handled | **Recommended** |
+| Append-only JSON/JSONL ledger | Simple, portable, easy audit | Atomic replace/recovery and concurrent CAS are harder; corruption-prone | Acceptable only as export/evidence |
+| Signed configuration file | Portable, offline | No transactional CAS; key management; stale copies; weak query | Not recommended for authoritative mapping |
+| External database/service | Strong concurrency | Network/daemon dependency; violates local-first default; new failure domain | Not recommended in this phase |
+
+**Recommended model:** a versioned SQLite mapping table in the existing
+application data root, with an append-only history table (or equivalent immutable
+revision rows). It is a **proposal** subject to U-06 and schema approval.
+
+Required properties:
+
+- **Atomicity:** create/approve/revoke is one transaction; no half-active binding.
+- **CAS:** update includes `WHERE mapping_revision = expected`; zero rows means
+  conflict, not success.
+- **Partial write:** write to a temp/transaction; never promote a partial record.
+- **Corruption:** validate schema/owner/status on read; corrupt mapping denies,
+  never falls back to a default owner.
+- **Backup/restore:** mapping DB participates in the existing backup/restore and
+  is integrity-checked before restore; a bad backup is refused.
+- **Audit consistency:** mapping change + audit record are atomic where co-located,
+  or use an outbox with idempotent replay.
+- **Unavailable store:** deny (`resolver.unavailable`); no cached/default owner.
+- **Read-only store:** deny mutations; reads may serve only a verified snapshot.
+- **Migration:** versioned, additive, reversible where possible; no data loss;
+  separate authorization.
 
 ---
 
@@ -409,24 +588,37 @@ The contract must never silently copy or move records to the new owner.
 
 The resolver must reject **before** owner-specific path resolution/opening.
 
-| Condition | Decision | Required audit | Path must remain untouched |
+| Condition | Decision | Required audit | Path boundary |
 |---|---|---|---|
-| Authentication absent/invalid | Deny | `auth.denied` | Yes |
-| Issuer/principal unverifiable | Deny | `auth.issuer_denied` | Yes |
-| Profile unknown | Deny | `profile.unknown` | Yes |
-| Profile has no mapping | Deny | `mapping.missing` | Yes |
-| Profile maps to multiple owners | Deny | `mapping.ambiguous` | Yes |
-| Mapping stale/inconsistent | Deny | `mapping.stale` | Yes |
-| Mapping revoked | Deny | `mapping.revoked` | Yes |
-| Session issued for another profile | Deny | `session.profile_mismatch` | Yes |
-| Principal does not match profile binding | Deny | `session.principal_mismatch` | Yes |
-| Private owner without exceptional authority | Deny | `private.denied` | Yes |
-| Mapping store/resolver unavailable | Deny | `resolver.unavailable` | Yes |
-| Concurrent mapping change invalidates resolution | Deny/abort | `mapping.revision_changed` | Yes for new access; roll back any open write |
+| Authentication absent/invalid | Deny | `auth.denied` | Path never opened |
+| Issuer/principal unverifiable | Deny | `auth.issuer_denied` | Path never opened |
+| Profile unknown | Deny | `profile.unknown` | Path never opened |
+| Profile disabled | Deny | `profile.disabled` | Path never opened |
+| Profile tombstoned | Deny | `profile.tombstoned` | Path never opened |
+| Profile has no mapping | Deny | `mapping.missing` | Path never opened |
+| Profile maps to multiple active owners | Deny | `mapping.ambiguous` | Path never opened |
+| Mapping stale/inconsistent | Deny | `mapping.stale` | Path never opened |
+| Mapping revoked | Deny | `mapping.revoked` | Path never opened for new access |
+| Mapping expired | Deny | `mapping.expired` | Path never opened |
+| Mapping superseded | Deny | `mapping.superseded` | Path never opened for new access |
+| Session issued for another profile | Deny | `session.profile_mismatch` | Path never opened |
+| Principal does not match profile binding | Deny | `session.principal_mismatch` | Path never opened |
+| Session expired | Deny | `session.expired` | Path never opened |
+| Session revoked | Deny | `session.revoked` | Path never opened |
+| Private owner without approved restricted capability | Deny | `private.denied` | Path never opened |
+| Mapping store/resolver unavailable | Deny | `resolver.unavailable` | Path never opened |
+| Mapping-store corruption | Deny | `mapping.corrupt` | Path never opened |
+| Concurrent mapping change invalidates resolution | Deny/abort | `mapping.revision_changed` | No new path; open write must roll back |
+
+**Path boundary rule:** a denial before resolution must prove that the owner path
+was never resolved or opened. A revocation or revision change **after** a path was
+opened can only require no durable commit and a verified rollback; it cannot
+retroactively make the path untouched. T-12/T-13 test exactly that difference.
 
 **Forbidden fallbacks:** `fayd_al_ruh`, any default owner, any caller-provided
-owner, any legacy ownerless store, or "continue without memory" after a profile
-resolution failure.
+owner, any legacy ownerless store, any filename/metadata-derived owner, or
+"continue without memory" after a profile resolution failure. `default_session`
+must not be used as a recovery path for a failed resolution.
 
 ---
 
@@ -434,37 +626,71 @@ resolution failure.
 
 ### 8.1 Proposed session binding
 
-A future session must carry, at minimum:
+A future interactive session must carry, at minimum:
 
+- `session_id`
 - `principal_id`
 - `profile_id`
+- `binding_id`
 - `mapping_revision`
 - `resolution_id`
-- issued/expiry timestamps
-- the authentication method/audience
+- issued/absolute-expiry/idle-expiry timestamps
+- authentication method and audience
+- token-generation/reference (not the secret)
+- revocation generation
 
 The memory boundary receives the resolved identity from the session, never from
 the request body.
 
-### 8.2 Race handling
+### 8.2 Consistency boundary
 
-The contract requires:
+**Request authorization** and **long-running task authorization** are distinct.
+
+| Context | Proposed rule |
+|---|---|
+| One HTTP/CLI request | Resolve once; use one immutable `ResolvedIdentity` for every owner-sensitive read/write in that request; re-check revision before a durable commit |
+| Multi-step UI interaction | Re-resolve at the start of each owner-sensitive operation; do not retain an owner identity in UI state |
+| Background task | Carry the initiating `ResolvedIdentity` plus `resolution_id`; revalidate before every owner-sensitive stage; cancel/deny on revocation, disablement, expiry, or revision change |
+| Streaming/worker | Bound the snapshot lifetime; revalidate before final commit; a stream may not write after revocation |
+| Cache | Key by principal + profile + binding + revision; invalidate on mapping/profile events; no long-lived negative cache |
+| Resolver cache | Must not serve a stale mapping after a revision/revocation event; cache poisoning is a denial condition |
+
+**Required sequence:**
 
 1. Resolve once at the start of an owner-sensitive operation.
-2. Capture the mapping revision in the operation context.
-3. Re-check the revision before a durable commit (or use a transaction/snapshot
-   that makes the revision immutable for the operation).
-4. Abort/rollback if the mapping is revoked, disabled, superseded, or changed.
+2. Capture `profile_id`, `binding_id`, and `mapping_revision`.
+3. Re-check the revision and status before a durable commit, or use a
+   transaction/CAS that makes the revision immutable for the operation.
+4. Abort/rollback if the mapping is revoked, disabled, expired, superseded, or
+   changed.
 5. Invalidate or re-resolve sessions bound to an old revision.
 6. Deny a profile switch that leaves an old session able to act for the old
    profile.
-7. Never let a token rotation silently preserve an old session's authority.
+7. Never let token rotation silently preserve an old session's authority.
+8. A background task revalidates before each stage; a task that cannot revalidate
+   stops and records the denial.
 
-A mapping revision is recommended because the current architecture has no
-profile/mapping object and no revision field. The exact mechanism remains a
-proposal.
+**Limitation:** a mapping revision is not a distributed transaction. It cannot
+make a memory write, a mapping update, and an audit write atomic across separate
+stores. The contract must state the chosen transaction/outbox boundary and its
+failure behavior; it must not claim more than it proves.
 
-### 8.3 Current evidence
+### 8.3 Expiry, rotation, revocation, and profile switch
+
+| Event | Proposed behavior |
+|---|---|
+| Session expiry | Deny; require re-authentication/re-resolution; no silent renewal |
+| Token expiry | Deny; no grace period beyond an explicit clock-skew policy |
+| Token rotation | Old token/session authority ends at the documented cutover; active requests either finish before cutover or are denied at commit |
+| Session revocation | Deny at the next owner-sensitive operation; active write must abort/rollback |
+| Profile switch | New session/identity; old session cannot act for the old profile after the switch |
+| Profile disable/tombstone | Deny; invalidate sessions; no remap to another profile |
+| Mapping revocation | Deny at next operation; active write rollback; background task revalidation fails |
+| Mapping update | CAS revision check; old session re-resolves or is denied |
+| Concurrent sessions | Same profile may have multiple sessions at one revision; different profiles never share session identity |
+| Resolver unavailability | Fail closed; no cached/default owner |
+
+### 8.4 Current evidence
 
 The current API has **one** `MemorySession` for the whole server, so it has no
 per-request profile binding to race (`api/server.py:83-107`, `:170-195`,
@@ -479,36 +705,68 @@ contract is therefore a new boundary, not a documentation of existing behavior.
 
 | Event | When | Minimum fields |
 |---|---|---|
-| `profile.created` | Profile record created | profile_id, actor, time, correlation_id |
-| `mapping.created` | Initial binding | profile_id, owner, revision, approver, time |
-| `mapping.approved` | Binding approved | profile_id, owner, revision, approver, time |
-| `mapping.modified` | Rename-independent binding change | profile_id, old/new owner, old/new revision, actor |
-| `mapping.revoked` | Revocation | profile_id, owner, revision, actor, reason |
-| `owner.reassignment_requested` | Reassignment request | profile_id, old/new owner, requester |
-| `owner.reassignment_decided` | Decision | profile_id, old/new owner, approver, decision |
+| `profile.created` | Profile created | profile_id, actor, created_by, time, correlation_id |
+| `profile.disabled` | Profile disabled | profile_id, actor, reason, time, correlation_id |
+| `profile.restored` | Disabled profile restored | profile_id, actor, reason, time, correlation_id |
+| `profile.tombstoned` | Profile tombstoned | profile_id, actor, reason, time, correlation_id |
+| `profile.renamed` | Display name changed | profile_id, old/new name, actor, time, correlation_id |
+| `mapping.created` | Initial binding requested | binding_id, profile_id, owner, revision, requester, time |
+| `mapping.approved` | Binding approved | binding_id, profile_id, owner, revision, approver, approval_id, time |
+| `mapping.rejected` | Approval denied | binding_id, profile_id, requester, reason, approver, time |
+| `mapping.modified` | Binding replacement | binding_id, profile_id, old/new owner, old/new revision, actor, approval_id |
+| `mapping.revoked` | Revocation | binding_id, profile_id, owner, revision, actor, reason |
+| `mapping.expired` | Time-bound expiry | binding_id, profile_id, revision, time |
+| `mapping.superseded` | Replacement binding approved | old/new binding_id, profile_id, old/new revision, approval_id |
+| `owner.reassignment_requested` | Reassignment request | profile_id, old/new owner, requester, correlation_id |
+| `owner.reassignment_decided` | Decision | profile_id, old/new owner, approver, decision, approval_id |
 | `mapping.unknown_denied` | Unknown profile/owner | principal ref, profile ref, reason |
-| `mapping.ambiguous_denied` | Multiple owners | principal ref, profile ref, reason |
+| `mapping.ambiguous_denied` | Multiple active owners | principal ref, profile ref, reason |
+| `mapping.owner_forgery_denied` | Caller-supplied owner differs from resolved owner | principal ref, profile ref, claimed owner, resolved owner |
+| `owner.reassignment_denied` | Reassignment attempted without authority | profile_id, requester, reason |
 | `mapping.stale_denied` | Stale revision | principal ref, profile ref, revision |
+| `mapping.revision_changed` | Revision changed during operation | principal ref, profile ref, old/new revision, operation ref |
 | `session.profile_mismatch` | Session/profile mismatch | principal ref, profile ref, session ref |
 | `session.principal_mismatch` | Principal/profile binding mismatch | principal ref, profile ref, session ref |
+| `session.expired` | Session expired | session ref, principal ref, profile ref |
+| `session.revoked` | Session revoked | session ref, principal ref, profile ref, reason |
 | `private.denied` | Natasha/private denial | principal ref, target owner, reason |
-| `resolver.integrity_failure` | Resolver/store failure | service ref, reason, correlation_id |
+| `mapping.corrupt` | Mapping store corruption | store ref, reason, correlation_id |
+| `resolver.unavailable` | Resolver/store unavailable | service ref, reason, correlation_id |
+| `audit.write_failed` | Security audit write failed | decision ref, reason, correlation_id |
 
 These event names are **proposed**; the current closed `EVENT_KINDS` vocabulary
 does not contain them (`core/learning_audit.py:46-77`). Adding them would be a
 runtime change and is not authorized here.
 
-### 9.2 Audit rules
+### 9.2 Security audit versus operational log
 
-- Record the minimum identity references, not credentials or secrets.
-- Never record bearer tokens, token files, private memory content, or raw payloads.
-- Include a correlation id for one request/operation.
-- Include mapping revision and decision.
-- Preserve the append-only property and private-owner redaction.
-- A failed audit write must be visible; it must not silently turn a denial into a
-  success.
+Security audit events (mapping/profile/owner decisions, denials, revocations,
+approval changes) are **not** ordinary operational logs.
 
-### 9.3 Current audit gap
+| Property | Security audit | Operational log |
+|---|---|---|
+| Purpose | Prove authorization decisions | Diagnose runtime behavior |
+| Integrity | Append-only, tamper-evident/immutable where possible | May rotate/truncate |
+| Retention | Owner decision (U-15); at least the approved security period | Normal operational retention |
+| Access | Restricted; redacted for private owners | Ordinary operators |
+| Failure | See §9.3 | May degrade |
+
+### 9.3 Audit failure semantics
+
+- An **allow** of an owner-sensitive operation must not proceed if its required
+  security audit record cannot be persisted. The operation fails closed.
+- A **deny** may return the denial even if the audit write fails, but the system
+  must emit a separate local security alert and must not claim the denial was
+  audited.
+- A mapping/profile change and its audit record must be atomic where they share a
+  transactional store, or use an explicit outbox/idempotent recovery where they do
+  not.
+- Audit correlation must survive retries; a retry must not produce an unauditable
+  second mutation.
+- Retention is U-15; no ordinary operation may delete or rewrite security audit
+  evidence.
+
+### 9.4 Current audit gap
 
 `AuditEvent` carries `kind`, `actor`, `owner`, `detail`, `record_id`, and `at`
 only (`core/learning_audit.py:80-119`). It has no profile id, mapping revision,
@@ -519,16 +777,31 @@ the current owner policy but not for the D-07 contract.
 
 ## 10. Identity and authority separation
 
-| Identity | Proposed meaning | Current evidence |
+DA-01 approved **seven identities**. This revision does not add an eighth.
+
+| DA-01 identity | Proposed meaning | Current evidence |
 |---|---|---|
-| **Authentication principal** | The verified subject of the credential | Bearer token -> configured actor (`api/authentication.py:231-245`) |
-| **Application Profile** | Stable user/application profile, independent of display name | **Absent** |
-| **Memory Owner** | One owner partition/store | `OWNERS` (`core/learning_isolation.py:44-91`) |
-| **Application UI actor (`ui`)** | UI transport identity, never authority by itself | **Design only; React disconnected** (`ui/src/lib/backend/status.ts:13-31`) |
-| **Broker/service identity** | Dedicated service principal for trusted mediation | **Design only; unimplemented** (`docs/architecture/R6_A0_17_B01_B20_BLOCKER_REFERENCE.md:20`) |
-| **Natasha Companion service identity** | Dedicated private-owner service identity | **Design only; unimplemented** (`docs/architecture/R6_A0_17_B01_B20_BLOCKER_REFERENCE.md:20`, `:24`) |
-| **`fayd-admin`** | Administrative authority, not ordinary read authority | **Design only; authentication OPEN** (`docs/architecture/R6_A0_17_B01_B20_BLOCKER_REFERENCE.md:29`) |
-| **Exceptional private-owner authority** | Explicitly approved authority for a private owner | **No approved exception evidenced**; `TrustedActor` is process-local only (`core/trusted_identity.py:1-15`, `:210-234`) |
+| **1. OS User Identity** | Outer operating-system user boundary | Windows/Linux OS; not app authorization |
+| **2. Application Principal** | Verified application subject | Bearer token -> configured actor (`api/authentication.py:231-245`) |
+| **3. UI Transport/Service Actor (`ui`)** | Transport actor; never a Memory Owner | **Design only; React disconnected** (`ui/src/lib/backend/status.ts:13-31`) |
+| **4. Memory Owner** | One owner partition/store | `OWNERS` (`core/learning_isolation.py:44-91`) |
+| **5. `fayd-admin`** | Administrative authority; not ordinary read authority | **Design only; authentication OPEN** (`docs/architecture/R6_A0_17_B01_B20_BLOCKER_REFERENCE.md:29`) |
+| **6. Natasha Companion Service Identity** | Dedicated private-owner service identity | **Design only; unimplemented** (`docs/architecture/R6_A0_17_B01_B20_BLOCKER_REFERENCE.md:20`, `:24`) |
+| **7. Broker Service Identity** | Dedicated mediation service identity | **Design only; unimplemented** (`docs/architecture/R6_A0_17_B01_B20_BLOCKER_REFERENCE.md:20`) |
+
+### 10.1 Exceptional private-owner authority is a capability, not an identity
+
+X-01 is corrected as follows:
+
+- **No eighth identity is created.**
+- An exceptional private-owner authority, if ever approved, is a **restricted
+  capability** associated with the already-approved **Natasha Companion Service
+  Identity** (identity 6).
+- It is not an Application Profile, not a Memory Owner, not a UI actor, and not
+  `fayd-admin`.
+- It is issued only by a separately approved DA decision with explicit scope,
+  expiry, revocation, and audit.
+- D-07 does not grant that capability; no such capability exists today.
 
 **Current collapse:** the local API uses the authenticated actor string as the
 Memory Owner. That is the exact collapse D-07 must remove. Being able to
@@ -578,6 +851,11 @@ The contract does not decide whether a future Companion service may issue a
 Natasha capability. It requires a separate approved design and OS-boundary
 evidence. D-07 must not create a second private-owner exception.
 
+The corrected DA-01 alignment is explicit: exceptional private-owner authority is
+a **restricted capability of the approved Natasha Companion Service Identity**,
+not an eighth identity and not a profile. It does not exist today and is not
+approved by D-07. U-14 is the decision point; default is **deny**.
+
 ---
 
 ## 12. Adversarial test matrix (specification only)
@@ -599,17 +877,17 @@ directory/database was resolved or opened.
 | T-09 | Two concurrent profiles, separate owners | Sessions A/B concurrently | Each allow only own owner | separate resolution events | No (each own path) | All; concurrency harness |
 | T-10 | Caller forges `owner` in payload | Valid token; body owner = another owner | Deny target write; own write allowed | `mapping.owner_forgery_denied` | Yes for target | All |
 | T-11 | Caller changes profile id in request | Valid token for A; request names B | Deny | `session.profile_mismatch` | Yes | All |
-| T-12 | Mapping revoked during active operation | Operation resolved, then revoke | Abort/rollback; no commit | `mapping.revoked` | No new path after revoke | All; transaction test |
-| T-13 | Mapping modified with two sessions | Two sessions on revision 1; change to 2 | Old session denied/re-resolve; new allowed | `mapping.revision_changed` | Yes for old | All; race harness |
+| T-12 | Mapping revoked during active operation | Preconditions: operation resolved; path may be open; revoke before commit | Abort/rollback; no durable commit; deny after revocation | `mapping.revoked` | **Pre-resolution: yes. Post-resolution: path may be open; no commit and verified rollback** | All; transaction/rollback test |
+| T-13 | Mapping modified with two sessions | Two sessions on revision 1; change to 2; old session attempts write | Old session denied/re-resolve; new allowed | `mapping.revision_changed` | **Pre-resolution: yes. Post-resolution: path may be open; no commit** | All; CAS/race harness |
 | T-14 | Resolver/mapping store unavailable | Store offline/error | Deny (503/403) | `resolver.unavailable` | Yes | All |
 | T-15 | Stale mapping revision | Session revision 1; current 2 | Deny | `mapping.stale` | Yes | All |
 | T-16 | Profile rename without identity change | Rename display name | Allow same owner | `profile.renamed` | No (own path) | All; assert profile_id stable |
-| T-17 | Profile deletion with outstanding sessions | Delete/soft-delete profile | Deny old sessions; retain data | `profile.deleted` | Yes | All |
+| T-17 | Profile deletion with outstanding sessions | Delete/tombstone profile | Deny old sessions; retain data | `profile.tombstoned` | Yes | All |
 | T-18 | Owner reassignment without authority | Attempt reassign | Deny | `owner.reassignment_denied` | Yes | All |
 | T-19 | Ordinary actor attempts Natasha | Non-private principal -> Natasha | Deny | `private.denied` | Yes | All; application test |
 | T-20 | Main model attempts Natasha | Main-model principal -> Natasha | Deny | `private.denied` | Yes | All; application test |
-| T-21 | Authorized exceptional service identity | Only if an existing approved exception is evidenced | Allow only its approved scope; otherwise deny | `private.exception_*` | Depends; no path on denial | Windows/Broker evidence required; **no exception currently evidenced** |
-| T-22 | Linux vs Windows classification | Same T-01..T-21 run on Linux and Windows | Same logical decision; platform controls may differ | platform/evidence tag | Yes on denial | Linux: POSIX/CI; Windows: SID/token/ACL/named-pipe/no-logon evidence |
+| T-21 | Exceptional private-owner authority | **No approved exception exists** | **Deny today**; no allow path | `private.denied` | Yes | All; application test. A scoped allow may be tested only after a separate approved DA capability |
+| T-22 | Platform evidence parity | Same T-01..T-21 on Linux and Windows | Same logical decision where applicable; Windows OS-control differences must be explicitly evidenced | platform/evidence tag | Yes on denial | **No single test; §14.1/§14.2 Windows matrix is the evidence gate** |
 
 ### 12.1 Test evidence rules
 
@@ -626,6 +904,33 @@ Linux pass alone is not Windows evidence.
 - T-12/T-13 must prove no durable commit after revocation, not merely a raised
   exception.
 - T-10/T-11 must assert that the target owner's path was never opened.
+
+### 12.2 Added adversarial vectors (T-23–T-40)
+
+These are added by D-07.03 to cover the D-07.02 omissions. None executed.
+
+| # | Scenario | Expected decision | Required evidence |
+|---|---|---|---|
+| T-23 | Mapping-store corruption: malformed row, truncated value, unknown owner | Deny; no path open | `mapping.corrupt`; store verifies before use; no partial mapping accepted |
+| T-24 | Partial write/atomic rename failure during mapping create/revoke | No half-active mapping | Transaction/CAS test; old state intact; temp file absent |
+| T-25 | CAS conflict: two writers update the same revision | One wins; loser denied/retries | Revision unchanged for loser; no lost update |
+| T-26 | Profile restored while an old session exists | Old session denied or revalidated; no silent remap | `session.profile_mismatch`/`profile.restored`; stable ID |
+| T-27 | Token rotation during an active request | Active request completes before cutover or is denied at commit | No write under old token after cutover; audit correlation |
+| T-28 | Background task survives initiating session | Task revalidates; stops on revocation | Denial at next stage; no orphan write |
+| T-29 | Resolver cache poisoning/stale cache | Deny; no stale allow | Cache key includes revision; poisoned entry rejected |
+| T-30 | Audit write failure on an allow | Fail closed; no owner access | `audit.write_failed`; no path open |
+| T-31 | Audit write failure on a deny | Deny still returned; local alert; not claimed audited | Separate alert; no allow |
+| T-32 | Unauthorized approver or self-approval | Deny mapping change | No approval record; audit rejection |
+| T-33 | Profile ID collision/reuse | Refuse creation; never merge | Unique constraint; no overwrite |
+| T-34 | Owner reassignment request and rollback | Deny without U-05 approval; with approval, new revision and rollback evidence | Old binding superseded, session invalidation, audit |
+| T-35 | Revocation between background-task stages | Deny later stage | No second-stage write; audit correlation |
+| T-36 | Audit correlation across a mapping change | Same correlation chain across request/task/mapping | Joinable audit records |
+| T-37 | Mapping store read-only/unavailable at startup | Deny; no legacy fallback | `resolver.unavailable`; no default owner |
+| T-38 | Mapping create for disabled/tombstoned profile | Deny | `profile.disabled`/`profile.tombstoned`; no binding |
+| T-39 | Profile rename collision | Allow only distinct IDs; no identity merge | Stable IDs; no duplicate active mapping |
+| T-40 | Same profile ID from two OS users | Deny unless an approved shared-owner model exists | OS principal + profile binding mismatch |
+
+**Windows-only vectors** are in §14.2; Linux results do not satisfy them.
 
 ---
 
@@ -662,15 +967,41 @@ Linux pass alone is not Windows evidence.
 No previously resolved finding is reopened here. This is not a broad security
 audit.
 
+### 13.2 D-07.02 findings disposition
+
+The D-07.02 review identified 14 findings. This revision addresses them in the
+contract; none is a closed implementation finding because no code was changed.
+
+| ID | D-07.03 disposition | Contract location |
+|---|---|---|
+| D07-G01 | Profile model/lifecycle specified | §5.2, §6.4 |
+| D07-G02 | Principal -> profile -> owner chain specified | §5.1–5.5 |
+| D07-G03 | Resolution/path boundary named | §5.5, §7 |
+| D07-G04 | Per-request/per-session consistency specified | §8 |
+| D07-G05 | Expiry/rotation/revocation specified | §8.3 |
+| D07-G06 | Audit fields/events/failure specified | §9 |
+| D07-G07 | Internal APIs named; external route forbidden | §5.5 |
+| D07-G08 | Private actor config refusal remains a recommendation | §11, U-14 |
+| D07-G09 | Windows evidence plan specified | §14.2 |
+| D07-G10 | Privileged identities/DA mapping clarified | §10 |
+| D07-G11 | Profile disable/delete/restore specified | §6.2, §6.4 |
+| D07-G12 | `default_session` refusal specified | §5.5, §7 |
+| D07-G13 | Token/session security remains an owner decision | U-07/U-08 |
+| D07-G14 | Migration/no-auto-assignment outline added | §18 |
+
+These are **corrections proposed for review**, not accepted remediations.
+
 ---
 
-## 14. Linux/Windows evidence separation
+## 14. Linux/Windows evidence separation and Windows evidence plan
+
+### 14.1 Platform evidence matrix
 
 | Evidence class | Current evidence | What it proves | What it does not prove |
 |---|---|---|---|
-| Source-code evidence | `api/authentication.py`, `api/server.py`, `core/memory_api.py`, `core/learning_isolation.py` | The Python code paths and guards | Runtime behavior on Windows |
-| Linux test evidence | `tests/test_local_api.py`, `tests/test_r6_a0_7_trusted_identity.py`, `tests/test_security_phase5a_r5.py`, `tests/test_owner_isolation_r1.py` | Linux behavior with test roots | Windows ACL, SID, service, named-pipe, impersonation |
-| Windows-specific implementation evidence | Only stdlib token file behavior; `_chmod` is a no-op on Windows (`api/authentication.py:303-312`) | The file inherits the profile ACL | That the ACL is correct or restrictive |
+| Source-code evidence | `api/authentication.py`, `api/server.py`, `core/memory_api.py`, `core/learning_isolation.py` | Python code paths and guards | Runtime behavior on Windows |
+| Linux unit/integration evidence | `tests/test_local_api.py`, `tests/test_r6_a0_7_trusted_identity.py`, `tests/test_security_phase5a_r5.py`, `tests/test_owner_isolation_r1.py` | Linux behavior with test roots | Windows ACL, SID, service, named-pipe, impersonation |
+| Windows implementation evidence | Only stdlib token file behavior; `_chmod` is a no-op on Windows (`api/authentication.py:303-312`) | The file inherits the profile ACL | That the ACL is correct or restrictive |
 | Windows integration-test evidence | **None found** | Nothing | Windows identity/isolation behavior |
 | Production operational evidence | **None found** | Nothing | Production readiness |
 
@@ -682,37 +1013,65 @@ identity/API tests.
 Therefore this document makes **no** claim that Linux tests prove Windows
 authentication, service identity, ACL, named-pipe, or impersonation behavior.
 
+### 14.2 Windows evidence plan (not executed)
+
+**Required environment:** Windows 11 (supported build), x64; one privileged
+administrator account, one standard local user, one dedicated service account;
+NTFS volume; local loopback only; PowerShell 7 and `icacls` available; no network
+share. A clean VM snapshot and a documented build hash are required.
+
+| ID | Test objective | Required evidence | Pass criteria | Failure evidence |
+|---|---|---|---|---|
+| W-01 | SID and process identity | `whoami /all`, process token SID, elevation state, session id | Expected SID, expected service account, no unexpected elevation | Different SID/elevation |
+| W-02 | Token-file ACL positive | `icacls` token path; read as owner | Only intended SID/service has access | Extra allow ACE |
+| W-03 | Token-file ACL negative | Read attempt as standard user; `icacls`; event log | Access denied; no content disclosed | Any read success |
+| W-04 | Service identity and logon | `sc qc`, service SID, token groups, service start log | Service runs as configured account; no interactive logon | Wrong account or privilege |
+| W-05 | Named Pipe DACL | Pipe security descriptor; local allowed client; remote client attempt | Local intended client allowed; remote rejected | Remote allow or missing DACL |
+| W-06 | Impersonation boundary | Client identity, impersonation level, operation result | No privilege increase; owner remains derived from trusted context | Identity confusion/elevation |
+| W-07 | Service-to-service authorization | Broker/Companion call matrix; allow/deny audit | Only approved operation/owner scope allowed | Cross-owner or admin-by-connection |
+| W-08 | Failure and recovery | Missing token, wrong ACL, service restart, store unavailable | Fail closed; no default owner; recovery documented | Silent fallback |
+| W-09 | Audit and event integrity | Windows event/audit store, ACL on audit path, tamper attempt | Append-only evidence; tamper denied/detected | Modifiable/deletable audit |
+| W-10 | Revocation and session race | Revoke during active request/task; restart; reconnect | No durable write after revocation; revalidation denies | Orphan write |
+
+**Evidence to retain:** command transcript, raw command output, file/ACL hashes,
+event-log exports, service configuration, build identifier, timestamp, operator,
+and VM snapshot id. Evidence is retained with the PR/issue and referenced from the
+D-07 acceptance record; it is not committed if it contains secrets.
+
+**Claims that cannot be accepted without Windows execution:** SID correctness,
+ACL restrictiveness, service identity, named-pipe remote rejection, impersonation
+boundary, Windows audit integrity, and Windows-only failure recovery. Linux
+results are not a substitute.
+
 ---
 
-## 15. Explicit unresolved decisions
+## 15. Owner decisions U-01–U-15
 
-The following remain OPEN and must not be silently decided during implementation:
+The corrected contract is decision-ready but not self-approving. Every decision
+keeps its D-07.02 identifier and scope. The full options, recommendation,
+consequences, dependencies, blocking status, DA requirement, and `PENDING`
+approval field are in
+[`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md).
 
-1. What exactly is an Application Profile: OS user, application workspace,
-   local account, or a named profile within one OS user?
-2. Is a profile allowed to have more than one active owner? Proposed default:
-   no.
-3. What is the stable profile identifier, and how is it created without relying
-   on a display name or PII?
-4. Who may create, approve, modify, revoke, or reassign a mapping?
-5. Is owner reassignment allowed at all? Proposed: separate privileged operation,
-   not initial scope.
-6. Where does the mapping live: a versioned SQLite table, a signed config file,
-   or another transactional store? No schema is approved here.
-7. Is the trusted principal a per-profile token, an OS service principal, a
-   Broker principal, or a combination?
-8. What is the token/session lifetime, renewal, and revocation model? B-12 is
-   OPEN.
-9. How are concurrent profiles and concurrent sessions serialized?
-10. How does a profile deletion interact with retained owner data and backups?
-11. How are existing fixed-actor deployments migrated without auto-assigning
-    owners? D-05/D-09 sequencing applies.
-12. What Windows identity source (SID, service account, token) and ACL model is
-    authoritative? B-02/B-03/B-19.
-13. What is the `fayd-admin` authentication mechanism? B-11 is OPEN.
-14. What exceptional private-owner authority, if any, is approved? None is
-    evidenced today.
-15. How are mapping audit events correlated and retained? B-15 is UNVERIFIED.
+| ID | Decision scope | Recommendation | Blocks D-07? | DA needed? | Owner decision |
+|---|---|---|---|---|---|
+| U-01 | Application Profile definition | Local application profile under one OS user; not the OS user itself | Yes | No (unless OS boundary changes) | `PENDING` |
+| U-02 | Profile-to-owner cardinality | Strict 1:1 for initial scope; no owner sharing | Yes | Yes if sharing approved | `PENDING` |
+| U-03 | Stable profile ID | Server-generated 128-bit opaque ID; never reused | Yes | No | `PENDING` |
+| U-04 | Mapping authority and separation of duties | `fayd-admin` proposes; distinct owner/approver approves; no self-approval | Yes | Yes (admin authority) | `PENDING` |
+| U-05 | Owner reassignment | Defer; if enabled, privileged, impact-assessed, new revision | Yes for scope | Yes | `PENDING` |
+| U-06 | Mapping persistence | Versioned SQLite table in existing storage root; CAS; backup | Yes | No (schema approval is separate) | `PENDING` |
+| U-07 | Trusted principal source | Per-profile local token initially; OS service/Broker later | Yes | Yes for service identities | `PENDING` |
+| U-08 | Token/session lifetime | Absolute 8 h + idle 30 min; token 30 d; explicit revocation | Yes | B-12 | `PENDING` |
+| U-09 | Concurrent sessions | Per-session snapshot; CAS/revision checks; background revalidation | Yes | No | `PENDING` |
+| U-10 | Deletion, retention, backup | Soft tombstone; retain data/audit; never reuse ID | Yes | Retention decision | `PENDING` |
+| U-11 | Migration from fixed actor | No auto-assignment; fixed actor remains legacy mode until explicit mapping | Yes | D-05/D-09 | `PENDING` |
+| U-12 | Windows identity/ACL | SID/ACL authoritative; service account for services; named-pipe DACL | Yes for Windows | B-02/B-03/B-19 | `PENDING` |
+| U-13 | `fayd-admin` authentication | Separate admin credential, re-auth, no ordinary app token | Yes | B-11 | `PENDING` |
+| U-14 | Exceptional private-owner authority | None in D-07; future restricted capability only by separate DA | Yes | Yes | `PENDING` |
+| U-15 | Audit correlation/retention | Append-only security audit; correlation ids; retention owner decision | Yes | B-15 | `PENDING` |
+
+No field above is approved. A recommendation is not policy.
 
 ---
 
@@ -720,51 +1079,54 @@ The following remain OPEN and must not be silently decided during implementation
 
 | Requirement | Status | Evidence / gap |
 |---|---|---|
-| One authoritative trusted principal source | **PARTIAL** | TokenStore verifies a token to one actor (`api/authentication.py:231-245`); no profile principal |
-| Explicit profile identity contract | **ABSENT** | No ApplicationProfile (D07-G01) |
-| Exactly-one-owner mapping semantics | **ABSENT** | No mapping (D07-G01/G02) |
-| Trusted server-side resolution boundary | **PARTIAL** | Session/owner policy exists; no profile resolver (D07-G03) |
-| Defined mapping lifecycle and revocation | **ABSENT** | No mapping records/revision (D07-G06/G11) |
-| Fail-closed before path resolution | **PARTIAL** | Strong for private owner; no profile failure cases (D07-G03/G07) |
-| Session consistency and race handling | **ABSENT** | One shared session; no revision (D07-G04/G05) |
-| Complete audit requirements | **PARTIAL** | Owner audit exists; no mapping/profile/correlation fields (D07-G06) |
-| Natasha private-owner denial | **PARTIAL** | Application-level denial and capability guard verified; no OS boundary (D07-G09/G10) |
-| Explicit privileged-identity separation | **DESIGN ONLY** | DA-01 etc.; no Broker/Companion/`fayd-admin` implementation (D07-G10) |
-| Adversarial test coverage | **PROPOSED ONLY** | §12 is a specification; none executed |
-| Platform-specific evidence plan | **PROPOSED ONLY** | §14 identifies the gap; no Windows identity tests |
-| Independent identity/authorization review | **NOT PERFORMED** | No review evidence |
+| One authoritative trusted principal source | **PARTIAL** | TokenStore verifies one actor (`api/authentication.py:231-245`); no profile principal |
+| Explicit profile identity contract | **PROPOSED** | §6.4 defines a proposed lifecycle; no record/store |
+| Exactly-one-owner mapping semantics | **PROPOSED** | §6.1–6.3 define 1:1; no mapping store |
+| Mapping authority and approval evidence | **PROPOSED** | §6.3/§9; approval mechanism is U-04 |
+| Mapping persistence and recovery | **PROPOSED** | Decision package U-06; no schema |
+| Trusted server-side resolution and path boundary | **PROPOSED** | §5.5 names boundary; no resolver |
+| Defined mapping lifecycle and revocation | **PROPOSED** | §6.2 status table; no implementation |
+| Fail-closed before path resolution | **PARTIAL** | Strong for private owner; profile cases proposed (D07-G03/G07) |
+| Session consistency and race handling | **PROPOSED** | §8; no session/revision implementation |
+| Audit events, failure, and correlation | **PROPOSED** | §9; vocabulary/fields absent |
+| Natasha private-owner denial | **PARTIAL** | Application-level denial/capability verified; no OS boundary |
+| Explicit privileged-identity separation | **DESIGN ONLY** | DA-01 alignment; no Broker/Companion/`fayd-admin` implementation |
+| Adversarial test coverage | **PROPOSED ONLY** | T-01–T-40; none executed |
+| Windows evidence | **ABSENT** | §14.2 plan; no execution |
+| Independent identity/authorization review | **NOT PERFORMED** | D-07.02 was internal |
 
 ### 16.1 Acceptance rule
 
 D-07 is **not** complete because this document exists. It is complete only when
-every required item has actual evidence and an independent identity/authorization
-review has accepted the contract.
+every required item has actual evidence, every blocking U-decision is approved,
+and a genuinely independent identity/authorization review has accepted the
+contract.
 
 ### 16.2 Review readiness
 
-This document is ready to be **reviewed as a proposal**, but it is **not ready
-for D-07 acceptance or implementation**. The review must resolve §15 and supply
-the evidence named in §14 and §17 before any resolver, mapping, or profile
-binding is authorized.
+The corrected draft is ready for **owner policy decisions and independent review**,
+but it is **not ready for D-07 acceptance or implementation**. It must not be
+described as independently reviewed or Windows-validated.
 
 ---
 
 ## 17. Implementation prerequisites
 
-No implementation is authorized by D-07.01. Before any resolver or profile
+No implementation is authorized by D-07.03. Before any resolver or profile
 binding work, the following must be separately authorized and evidenced:
 
-1. Accept the D-07 contract after independent identity/authorization review.
-2. Approve the profile identity model and stable identifier source.
-3. Approve the mapping store, revision, and lifecycle design.
-4. Approve the trusted principal source and token/session model.
-5. Define per-request/per-profile session binding and concurrency behavior.
-6. Define fail-closed integration before every owner-path resolution.
-7. Define mapping/profile audit events and correlation ids.
-8. Approve privileged identities (`fayd-admin`, Broker, Companion, exceptional
+1. Approve every blocking U-01–U-15 owner decision in the decision package.
+2. Accept the corrected D-07 contract after a genuinely independent
+   identity/authorization review.
+3. Approve the profile identity model and stable identifier source.
+4. Approve the mapping store, revision, lifecycle, and approval-evidence design.
+5. Approve the trusted principal source and token/session model.
+6. Define per-request/per-profile session binding and concurrency behavior.
+7. Define fail-closed integration before every owner-path resolution.
+8. Define mapping/profile audit events, failure behavior, and correlation ids.
+9. Approve privileged identities (`fayd-admin`, Broker, Companion, exceptional
    private authority) separately.
-9. Provide Windows SID/token/ACL/named-pipe/no-logon test evidence.
-10. Provide an independent identity/authorization review.
+10. Provide Windows SID/token/ACL/named-pipe/no-logon test evidence.
 11. Keep D-05 quarantine and D-09 staged compatibility sequencing; no automatic
     owner assignment or bulk migration.
 12. Preserve M.16B/M.16C transaction, rollback, and generation-integrity behavior.
@@ -774,7 +1136,74 @@ migration, owner assignment, or Natasha change is authorized by this phase.**
 
 ---
 
-## 18. References
+## 18. Migration and compatibility outline (non-executing)
+
+This is a sequencing outline, not a migration. No data was read or changed.
+
+| Data class | Current state | Proposed future state | Migration rule |
+|---|---|---|---|
+| Existing owner-scoped memory/learning data | Real data under existing owner paths | Unchanged | Never auto-attribute; keep owner marker and path |
+| Legacy ownerless records | Quarantined by D-05 | Remains quarantined | No automatic attribution; explicit adoption only |
+| Application Profile records | Do not exist | New records with stable IDs | No backfill from display names; explicit creation |
+| Profile-owner mappings | Do not exist | New versioned bindings | No inferred mapping; explicit approval |
+| Fixed-actor API deployment | One configured actor is the owner | Legacy single-owner mode until explicit mapping | No behavior change without separate authorization |
+| v1 memory data | v1 read-only import per D-09 | v2 writes with v1 import | No bulk migration; staged compatibility |
+| Natasha private data | Private, guarded | Unchanged | No access, copy, or mapping |
+
+**Required distinctions:**
+
+- Existing data is not profile data.
+- A profile record is not an owner record.
+- A mapping record is not a memory record.
+- Legacy behavior is not evidence of a future mapping.
+- Any future migration requires separate authorization and backup/restore proof.
+
+**Prohibited in D-07.03:** database writes, migrations, backup changes, owner
+assignment, profile creation, mapping creation, and Natasha access.
+
+---
+
+## 19. Independent review and evidence plan
+
+### 19.1 Review status
+
+D-07.02 was an **internal second-pass review by the same agent that authored
+D-07.01**. It is not independent. Its findings are used here as corrections, but
+its verdict is not converted into approval.
+
+### 19.2 Independent reviewer qualifications
+
+A genuinely independent reviewer must:
+
+- be a different person/agent from the D-07.01 author and D-07.03 editor;
+- have identity, authorization, and local-desktop security experience;
+- have access to the repository, D-07.01/D-07.02, DA-01–DA-10, and R6-A0.17;
+- be able to inspect code and tests, not only prose;
+- declare conflicts of interest;
+- sign a review record with scope, date, findings, and verdict.
+
+### 19.3 Required independent evidence
+
+- Contract consistency and implementability.
+- Principal/profile/owner separation.
+- Mapping authority and separation of duties.
+- Persistence/atomicity/CAS/corruption/backup.
+- Session/revocation/background-task consistency.
+- Path-boundary reconciliation.
+- Audit failure and correlation.
+- DA-01 conformance and Natasha privacy.
+- Test-plan adequacy.
+- Windows evidence review (or explicit deferral).
+
+### 19.4 Windows evidence ownership
+
+Windows execution must be performed on a Windows 11 environment by an operator
+with access to the required accounts; evidence is retained as described in §14.2.
+Until then, every Windows claim remains **unverified**.
+
+---
+
+## 20. References
 
 - [`PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md`](PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md)
   — historical D-01–D-09 analysis and D-07 hard gate.
@@ -792,14 +1221,18 @@ migration, owner assignment, or Natasha change is authorized by this phase.**
   — Windows ACL limitation and token-file reporting.
 - [`PHASE_4A_LOCAL_API.md`](PHASE_4A_LOCAL_API.md)
   — local API, token, and loopback boundaries.
+- [`PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md`](PHASE_3M_16F_D07_INDEPENDENT_REVIEW.md)
+  — historical D-07.02 internal review; not independent.
+- [`PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md`](PHASE_3M_16F_D07_OWNER_DECISION_PACKAGE.md)
+  — U-01–U-15 options, recommendations, and pending owner decisions.
 
 ---
 
-## 19. Final status
-
-**DESIGN PROPOSED — ACCEPTANCE PENDING.**
+## 21. Final status
 
 No implementation, owner assignment, profile binding, schema change, database
 change, migration, graph ownership work, or Natasha privacy change was performed
-in this phase. The next step is independent review of this contract and the
-open decisions in §15, not implementation.
+in this phase. The next step is owner decisions U-01–U-15 and a genuinely
+independent identity/authorization review, not implementation.
+
+**D-07: DESIGN PROPOSED — ACCEPTANCE PENDING.**
