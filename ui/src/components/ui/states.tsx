@@ -59,7 +59,10 @@ export interface UnavailableStateProps extends StateProps {
 
 export function UnavailableState({ title, description, details, action, className }: UnavailableStateProps) {
   return (
-    <div className={cn('flex flex-col gap-3 rounded-xl border border-dashed border-warning/40 bg-warning/5 p-5', className)}>
+    <div
+      role="status"
+      className={cn('flex flex-col gap-3 rounded-xl border border-dashed border-warning/40 bg-warning/5 p-5', className)}
+    >
       <div className="flex items-start gap-3">
         <PlugZap className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden="true" />
         <div className="space-y-1">
