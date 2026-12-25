@@ -55,9 +55,10 @@ export function ErrorState({ title, description, action, className }: StateProps
 
 export interface UnavailableStateProps extends StateProps {
   details?: readonly string[]
+  detailsClassName?: string
 }
 
-export function UnavailableState({ title, description, details, action, className }: UnavailableStateProps) {
+export function UnavailableState({ title, description, details, detailsClassName, action, className }: UnavailableStateProps) {
   return (
     <div
       role="status"
@@ -71,7 +72,7 @@ export function UnavailableState({ title, description, details, action, classNam
         </div>
       </div>
       {details?.length ? (
-        <ul className="ms-8 list-disc space-y-1 text-sm text-muted-foreground">
+        <ul className={cn('ms-8 list-disc space-y-1 text-sm text-muted-foreground', detailsClassName)}>
           {details.map((detail) => (
             <li key={detail}>{detail}</li>
           ))}

@@ -8,7 +8,9 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
+import { useState } from 'react'
 
+import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { Badge } from '@/components/ui/badge'
@@ -16,12 +18,16 @@ import { UnavailableState } from '@/components/ui/states'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
+type LearningCategory = 'foundations' | 'training' | 'autonomy'
+type LearningFilter = 'all' | LearningCategory
+
 const LEARNING_CAPABILITIES: readonly {
   key: string
   icon: LucideIcon
   title: TranslationKey
   description: TranslationKey
   badge: TranslationKey
+  category: LearningCategory
 }[] = [
   {
     key: 'curriculum',
@@ -29,6 +35,7 @@ const LEARNING_CAPABILITIES: readonly {
     title: 'learning.curriculum.title',
     description: 'learning.curriculum.description',
     badge: 'learning.curriculum.badge',
+    category: 'foundations',
   },
   {
     key: 'evaluation',
@@ -36,6 +43,7 @@ const LEARNING_CAPABILITIES: readonly {
     title: 'learning.evaluation.title',
     description: 'learning.evaluation.description',
     badge: 'learning.evaluation.badge',
+    category: 'foundations',
   },
   {
     key: 'training',
@@ -43,6 +51,7 @@ const LEARNING_CAPABILITIES: readonly {
     title: 'learning.training.title',
     description: 'learning.training.description',
     badge: 'learning.training.badge',
+    category: 'training',
   },
   {
     key: 'continuous',
@@ -50,6 +59,7 @@ const LEARNING_CAPABILITIES: readonly {
     title: 'learning.continuous.title',
     description: 'learning.continuous.description',
     badge: 'learning.continuous.badge',
+    category: 'training',
   },
   {
     key: 'study',
@@ -57,6 +67,7 @@ const LEARNING_CAPABILITIES: readonly {
     title: 'learning.study.title',
     description: 'learning.study.description',
     badge: 'learning.study.badge',
+    category: 'autonomy',
   },
   {
     key: 'consolidation',
@@ -64,6 +75,7 @@ const LEARNING_CAPABILITIES: readonly {
     title: 'learning.consolidation.title',
     description: 'learning.consolidation.description',
     badge: 'learning.consolidation.badge',
+    category: 'autonomy',
   },
 ]
 
@@ -74,6 +86,10 @@ const LOOP_STEPS: readonly { key: string; title: TranslationKey; description: Tr
   { key: 'consolidate', title: 'learning.loop.consolidate.title', description: 'learning.loop.consolidate.description' },
 ]
 
+function countCategory(category: LearningCategory): number {
+  return LEARNING_CAPABILITIES.filter((capability) => capability.category === category).length
+}
+
 const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
   'learning.unavailable.noTraining',
   'learning.unavailable.noResults',
@@ -82,6 +98,10 @@ const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
 
 export function LearningWorkspace() {
   const { t } = useI18n()
+  const [filter, setFilter] = useState<LearningFilter>('all')
+  const visibleCapabilities = LEARNING_CAPABILITIES.filter(
+    (capability) => filter === 'all' || capability.category === filter,
+  )
 
   return (
     <div className="space-y-8">
@@ -103,8 +123,23 @@ export function LearningWorkspace() {
           title={t('learning.capabilities.title')}
           description={t('learning.capabilities.description')}
         />
+        <FilterBar
+          label={t('learning.filter.label')}
+          value={filter}
+          onValueChange={setFilter}
+          summary={t('filter.showing', {
+            count: visibleCapabilities.length,
+            total: LEARNING_CAPABILITIES.length,
+          })}
+          options={[
+            { value: 'all', label: t('filter.all'), count: LEARNING_CAPABILITIES.length },
+            { value: 'foundations', label: t('learning.filter.foundations'), count: countCategory('foundations') },
+            { value: 'training', label: t('learning.filter.training'), count: countCategory('training') },
+            { value: 'autonomy', label: t('learning.filter.autonomy'), count: countCategory('autonomy') },
+          ]}
+        />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {LEARNING_CAPABILITIES.map((capability) => (
+          {visibleCapabilities.map((capability) => (
             <WorkspaceCard
               key={capability.key}
               icon={capability.icon}

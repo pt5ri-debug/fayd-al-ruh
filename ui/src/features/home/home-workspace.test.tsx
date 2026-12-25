@@ -6,7 +6,21 @@ import { HomeWorkspace } from '@/features/home/home-workspace'
 import { I18nProvider } from '@/lib/i18n/i18n-provider'
 
 describe('Home workspace', () => {
-  it('shows the foundation and the exact Python bridge blockers', async () => {
+  it('routes to a workspace from a shortcut card', async () => {
+    const user = userEvent.setup()
+    const onNavigate = vi.fn()
+    render(
+      <I18nProvider>
+        <HomeWorkspace onOpenPreferences={vi.fn()} onNavigate={onNavigate} />
+      </I18nProvider>,
+    )
+
+    await user.click(screen.getByRole('link', { name: /Conversation/ }))
+
+    expect(onNavigate).toHaveBeenCalledWith('conversation')
+  })
+
+  it('shows the UI status and the exact Python bridge blockers', async () => {
     const user = userEvent.setup()
     render(
       <I18nProvider>

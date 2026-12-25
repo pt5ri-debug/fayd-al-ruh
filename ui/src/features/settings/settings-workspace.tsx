@@ -45,7 +45,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         }
       />
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -98,7 +98,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
               </div>
               <div className="flex items-start justify-between gap-4">
                 <span className="text-muted-foreground">{t('about.stack')}</span>
-                <span className="text-end">{APP_STACK}</span>
+                <span className="min-w-0 break-words text-end">{APP_STACK}</span>
               </div>
             </CardContent>
           </Card>

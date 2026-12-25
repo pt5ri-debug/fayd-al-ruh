@@ -11,6 +11,13 @@ repository, not a standalone prototype.
 - English LTR and Arabic RTL at the application level.
 - A grouped workspace navigation: Home, Conversation, Memory and knowledge,
   Learning, Characters, Studios, and Settings.
+- Responsive shell: an icon rail at `lg`, the full grouped sidebar at `xl`, and
+  a mobile navigation menu with language, preferences, and about actions.
+- Deep-linkable workspaces (`#/conversation`, `#/memory`, ...) with browser
+  back/forward support and a remembered last workspace.
+- Real local view controls on the workspace screens: filter the character cast by
+  sharing policy, memory stores by lifetime, learning capabilities by role,
+  studios by work type, and answering characters by runtime.
 - Tkinter remains the default interface until functional parity and explicit
   owner approval.
 
@@ -24,6 +31,10 @@ repository, not a standalone prototype.
 The current environment has Node and npm. `npm run tauri -- info` reports that
 `rustc`, `cargo`, `webkit2gtk-4.1`, and `rsvg2` are missing, so the Tauri shell
 is scaffolded but its native build is not verified here.
+
+The production build splits React, Radix, icons, and common vendor code into
+separate chunks, and loads each non-Home workspace on demand. Home stays eager so
+the first screen is immediate.
 
 ## Development
 
@@ -76,9 +87,13 @@ list of placeholder links:
 | System | **Settings** | Language, direction, appearance, build information, and integration boundaries. |
 
 Every screen states what is **not** connected. The screens do not fabricate a
-transcript, a memory record, a character count, a training result, or a studio
-operation. This is deliberate: the Python core is authoritative, and the UI must
-not imply a bridge that does not exist.
+transcript, a memory record, a live character count, a training result, or a
+studio operation. This is deliberate: the Python core is authoritative, and the
+UI must not imply a bridge that does not exist.
+
+The filters and deep links are **presentation and navigation only**. They do not
+read memory, change ownership, or widen access. They move between screens and
+narrow the already-authored static descriptions the screen owns.
 
 ## Python integration boundary
 
@@ -116,7 +131,7 @@ connection, a count, or a successful operation.
 ```
 ui/
   src/app/               application composition and shell
-  src/components/        shared shell and UI primitives
+  src/components/        shared shell, filters, cards, and UI primitives
   src/features/home/     the Home workspace
   src/features/conversation/  conversation workspace
   src/features/knowledge/     memory and knowledge workspace
@@ -135,5 +150,9 @@ ui/
 
 The foundation implements semantic landmarks, a skip link, keyboard-operable
 Radix dialogs/menus/selects, visible focus rings, logical start/end spacing for
-RTL, mixed-text isolation, live status regions, and reduced-motion CSS. It does
-not claim WCAG conformance.
+RTL, mixed-text isolation, live status regions, and reduced-motion CSS. Filter
+controls use `aria-pressed` and report their result count in a polite live
+region. Dialogs cap their height to the viewport and scroll inside themselves on
+short screens. The mobile navigation carries language, preferences, and about so
+those controls remain reachable when the header condenses. It does not claim
+WCAG conformance.

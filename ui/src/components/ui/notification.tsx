@@ -84,6 +84,7 @@ function NotificationCard({
 }
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
   const [items, setItems] = useState<NotificationItem[]>([])
   const nextId = useRef(1)
 
@@ -105,7 +106,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         className="pointer-events-none fixed bottom-4 end-4 z-[60] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
-        aria-label="Notifications"
+        aria-label={t('a11y.notifications')}
         aria-live="polite"
       >
         {items.map((item) => (
