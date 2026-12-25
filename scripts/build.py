@@ -30,6 +30,23 @@ def clean() -> None:
             print(f"removed {target}")
 
 
+def build_frontend() -> bool:
+    """Build the React workspace so the portable bundle carries a real UI."""
+    try:
+        from core.desktop_ui import DesktopUiError, ensure_assets
+    except Exception as error:  # pragma: no cover - import failure is surprising
+        print(f"warning: could not load the frontend builder: {error}")
+        return False
+    try:
+        assets = ensure_assets()
+    except DesktopUiError as error:
+        print(f"warning: the React workspace was not built: {error}")
+        print("warning: the portable bundle will report the UI as unavailable.")
+        return False
+    print(f"React workspace ready: {assets.dist_dir} ({assets.asset_count} files)")
+    return True
+
+
 def build(*, clean_first: bool = False) -> Path:
     """Run PyInstaller and stage the launchers. Returns the bundle path."""
     try:
@@ -42,6 +59,8 @@ def build(*, clean_first: bool = False) -> Path:
 
     if clean_first:
         clean()
+
+    build_frontend()
 
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", str(SPEC)],

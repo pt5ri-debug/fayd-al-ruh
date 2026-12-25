@@ -52,6 +52,11 @@ py-modules = ["main"]
 "config/characters" = ["config/characters/*.json"]
 "weights" = ["weights/*.json"]
 "knowledge" = ["knowledge/*.json"]
+# The delivered React desktop workspace. It is read-only data (`ui/dist`), and
+# `core.paths.desktop_ui_dir()` resolves it at the install prefix so a wheel
+# install can serve the same build a source checkout can.
+"ui/dist" = ["ui/dist/*.html"]
+"ui/dist/assets" = ["ui/dist/assets/*"]
 
 [tool.setuptools.package-data]
 "ml.llm" = ["checkpoints/*"]

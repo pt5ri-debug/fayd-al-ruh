@@ -153,6 +153,13 @@ def run_gui(argv: Sequence[str] = ()) -> int:
     return gui_main(list(argv))
 
 
+def run_desktop_ui(argv: Sequence[str] = ()) -> int:
+    """Serve the built React desktop workspace on loopback and open it."""
+    from cli.desktop_ui import main as desktop_ui_main
+
+    return desktop_ui_main(list(argv))
+
+
 def run_voice(argv: Sequence[str] = ()) -> int:
     """Run one voice turn through the assistant (transcript in, WAV out)."""
     return _run_module("ai.voice", argv)
@@ -629,6 +636,11 @@ def run_curriculum(argv: Sequence[str] = ()) -> int:
 
 MENU: tuple[tuple[str, Action, Sequence[str]], ...] = (
     ("Open the graphical interface (ChatGPT-style)", run_gui, ()),
+    (
+        "Open the new React desktop workspace (browser UI, distinct from Tkinter)",
+        run_desktop_ui,
+        (),
+    ),
     ("Local API: status, start/stop, configuration, and token lifecycle", run_api, ("status",)),
     ("One voice turn", run_voice, ("--write-wav", "voice-turn.wav", "water")),
     ("Read text aloud: choose a voice (men, women, boys, girls)", run_speak, ("list",)),
@@ -1125,6 +1137,7 @@ __all__ = [
     "run_curriculum",
     "run_demo",
     "run_deps",
+    "run_desktop_ui",
     "run_docs",
     "run_embeddings",
     "run_evaluation",

@@ -6,8 +6,10 @@ import { App } from '@/app/App'
 
 describe('application shell', () => {
   it('renders the Home-first shell, navigation, and honest backend state', () => {
-    render(<App />)
+    const { container } = render(<App />)
 
+    expect(container.querySelector('[data-ui-runtime="react"]')).not.toBeNull()
+    expect(screen.getByText('React desktop workspace')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute(
       'href',
       '#main-content',

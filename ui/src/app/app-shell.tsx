@@ -121,7 +121,7 @@ export function AppShell() {
   }
 
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground" data-ui-runtime="react">
       <a
         href="#main-content"
         onClick={(event) => {
@@ -174,6 +174,8 @@ export function AppShell() {
             <StatusIndicator label={t('header.status.local')} tone="success" />
             <span aria-hidden="true">·</span>
             <span>{t('footer.localFirst')}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t('footer.reactWorkspace')}</span>
             <span aria-hidden="true">·</span>
             <span className="text-identifier">{t('app.version')}</span>
           </div>

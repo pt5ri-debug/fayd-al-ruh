@@ -2,7 +2,9 @@
 
 Usage:
     python -m cli                     # interactive numbered menu
-    python -m cli gui                 # open the ChatGPT-style graphical interface
+    python -m cli gui                 # open the ChatGPT-style Tkinter interface
+    python -m cli ui                  # serve the built React desktop workspace
+    python -m cli ui status           # is the React build delivered and current?
     python -m cli voice "your question" # one voice turn
     python -m cli speak "text" --voice man-1  # read text aloud with a chosen voice
     python -m cli voices              # list the reading voices (men/women/boys/girls)
@@ -128,6 +130,7 @@ from cli.menu import (
     run_curriculum,
     run_demo,
     run_deps,
+    run_desktop_ui,
     run_docs,
     run_embeddings,
     run_evaluation,
@@ -205,6 +208,9 @@ _COMMANDS = {
     "shared": run_shared_models,
     "chat": run_chat,
     "gui": run_gui,
+    "ui": run_desktop_ui,
+    "desktop-ui": run_desktop_ui,
+    "workspace-ui": run_desktop_ui,
     "mind-chat": run_mind_chat,
     "ultron-chat": run_ultron_chat,
     "vision-chat": run_vision_chat,

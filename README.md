@@ -43,6 +43,27 @@ corrected scope is recorded in §14 of the report. See `ui/README.md` for
 development and build commands, and `docs/ui/UI_FOUNDATION_R6_A0_39.md` for the
 integration and security boundary.
 
+The built React workspace is delivered by the Python program itself. It is a
+separate opt-in surface, so `python -m cli gui` continues to open Tkinter:
+
+```bash
+python -m cli ui            # build if needed, serve on loopback, open the browser
+python -m cli ui status     # is the delivered build present and current?
+python -m cli ui build      # run the frontend's own locked build
+python -m cli ui open --no-browser --port 8765
+```
+
+The same launcher is a visible sidebar action in the Tkinter window (**AI
+Interaction → React workspace (new UI)**), so the new interface is reachable from
+the application a user already runs as well as from the CLI.
+
+The launcher serves only the generated `ui/dist` files. It does not proxy the
+Python API, expose its bearer token, or manufacture backend data; the React
+workspace keeps its honest **Backend not connected** state until the separately
+approved IPC/API contract exists. A source checkout builds the frontend on first
+launch (or after a frontend update); a wheel or portable bundle carries the
+generated files as read-only assets.
+
 ## Domain identity: a petroleum-engineering mind
 
 The project defines itself in `core/self_model.py`, and the initial domain

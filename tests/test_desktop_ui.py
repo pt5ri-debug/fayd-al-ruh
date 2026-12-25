@@ -1,0 +1,241 @@
+"""The React desktop workspace must be buildable, served, and honestly reported."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import subprocess
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+from core import desktop_ui
+from core.desktop_ui import (
+    DesktopUiBuildError,
+    DesktopUiServer,
+    DesktopUiUnavailable,
+    build_ui,
+    ensure_assets,
+    launch_ui,
+    open_in_background,
+    stop_background_workspace,
+    ui_assets,
+    ui_status,
+)
+
+
+def _source(tmp_path: Path, *, built: bool = True) -> Path:
+    source = tmp_path / "ui"
+    (source / "src").mkdir(parents=True, exist_ok=True)
+    (source / "package.json").write_text('{"name":"test-ui"}', encoding="utf-8")
+    (source / "src" / "main.tsx").write_text("export {}\n", encoding="utf-8")
+    if built:
+        dist = source / "dist"
+        (dist / "assets").mkdir(parents=True, exist_ok=True)
+        (dist / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
+        (dist / "assets" / "app.js").write_text("console.log('ui')\n", encoding="utf-8")
+    return source
+
+
+def _write_build(source: Path) -> subprocess.CompletedProcess[str]:
+    dist = source / "dist"
+    (dist / "assets").mkdir(parents=True, exist_ok=True)
+    (dist / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log('built')\n", encoding="utf-8")
+    return subprocess.CompletedProcess(["npm", "run", "build"], 0, "built", "")
+
+
+def test_assets_report_a_ready_build_and_a_stale_source(tmp_path: Path) -> None:
+    source = _source(tmp_path)
+    assets = ui_assets(ui_dir=source)
+
+    assert assets.ready is True
+    assert assets.source_present is True
+    assert assets.asset_count == 2
+    assert assets.stale is False
+
+    os.utime(source / "src" / "main.tsx", (2_000_000_000, 2_000_000_000))
+    assert ui_assets(ui_dir=source).stale is True
+
+
+def test_auto_build_repairs_a_missing_bundle_with_an_injected_runner(tmp_path: Path, monkeypatch) -> None:
+    source = _source(tmp_path, built=False)
+    (source / "node_modules").mkdir()
+    calls: list[list[str]] = []
+
+    def runner(command: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        assert cwd == source
+        assert timeout == desktop_ui.BUILD_TIMEOUT_SECONDS
+        return _write_build(source)
+
+    monkeypatch.setattr(desktop_ui.shutil, "which", lambda name: "/usr/bin/npm")
+    assets = ensure_assets(ui_dir=source, runner=runner)
+
+    assert assets.ready is True
+    assert calls == [["/usr/bin/npm", "run", "build"]]
+
+
+def test_a_stale_bundle_is_rebuilt_unless_auto_build_is_disabled(tmp_path: Path, monkeypatch) -> None:
+    source = _source(tmp_path)
+    dist_index = source / "dist" / "index.html"
+    os.utime(source / "src" / "main.tsx", (2_000_000_000, 2_000_000_000))
+    assert ui_assets(ui_dir=source).stale is True
+
+    (source / "node_modules").mkdir()
+    monkeypatch.setattr(desktop_ui.shutil, "which", lambda name: "/usr/bin/npm")
+    with pytest.raises(DesktopUiUnavailable, match="stale"):
+        ensure_assets(ui_dir=source, auto_build=False)
+    assert not (source / "dist" / "assets" / "app.js").read_text(encoding="utf-8").startswith("built")
+
+    def runner(command: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
+        return _write_build(source)
+
+    assets = ensure_assets(ui_dir=source, runner=runner)
+    assert assets.ready is True
+    assert "built" in (source / "dist" / "assets" / "app.js").read_text(encoding="utf-8")
+    assert dist_index.exists()
+
+
+def test_a_failed_build_is_reported_as_a_build_error(tmp_path: Path, monkeypatch) -> None:
+    source = _source(tmp_path, built=False)
+    (source / "node_modules").mkdir()
+    monkeypatch.setattr(desktop_ui.shutil, "which", lambda name: "/usr/bin/npm")
+
+    def runner(command: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, 1, "", "vite failed")
+
+    result = build_ui(ui_dir=source, runner=runner)
+    assert result.ok is False
+    assert result.returncode == 1
+    assert "vite failed" in result.output
+
+    with pytest.raises(DesktopUiBuildError, match="vite failed"):
+        ensure_assets(ui_dir=source, runner=runner)
+
+
+def test_the_launcher_serves_only_the_built_files_on_loopback(tmp_path: Path) -> None:
+    source = _source(tmp_path)
+    assets = ui_assets(ui_dir=source)
+    server = DesktopUiServer(assets, port=0)
+    server.start()
+    base = f"http://127.0.0.1:{server.port}"
+    try:
+        with urllib.request.urlopen(f"{base}/", timeout=5) as response:
+            body = response.read().decode("utf-8")
+            assert response.status == 200
+            assert "id=root" in body
+            assert response.headers["X-Frame-Options"] == "DENY"
+            assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+
+        with urllib.request.urlopen(f"{base}/assets/app.js", timeout=5) as response:
+            assert response.read().decode("utf-8") == "console.log('ui')\n"
+            assert response.headers["Cache-Control"].startswith("public")
+
+        with pytest.raises(urllib.error.HTTPError) as missing:
+            urllib.request.urlopen(f"{base}/assets/missing.js", timeout=5)
+        assert missing.value.code == 404
+
+        connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+        connection.request("GET", "/../package.json")
+        assert connection.getresponse().status == 404
+        connection.close()
+
+        connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+        connection.request("GET", "/", headers={"Host": "evil.example"})
+        assert connection.getresponse().status == 403
+        connection.close()
+    finally:
+        server.stop()
+
+
+def test_only_loopback_bind_hosts_are_accepted(tmp_path: Path) -> None:
+    assets = ui_assets(ui_dir=_source(tmp_path))
+    with pytest.raises(ValueError):
+        DesktopUiServer(assets, host="0.0.0.0")
+
+
+def test_launch_ui_reports_the_url_and_can_open_a_browser(tmp_path: Path) -> None:
+    source = _source(tmp_path)
+    opened: list[str] = []
+
+    def opener(url: str) -> bool:
+        opened.append(url)
+        return True
+
+    launch = launch_ui(
+        ui_dir=source,
+        auto_build=False,
+        browser=opener,
+        port=0,
+    )
+    try:
+        assert launch.assets.ready is True
+        assert launch.url.startswith("http://127.0.0.1:")
+        assert launch.url.endswith("/#/home")
+        assert launch.browser_opened is True
+        assert opened == [launch.url]
+        status = launch.as_dict()
+        assert status["url"] == launch.url
+        assert status["assets"]["ready"] is True  # type: ignore[index]
+    finally:
+        launch.server.stop()
+
+
+def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) -> None:
+    status = ui_status()
+    assert status["mode"] == "react-desktop-workspace"
+    assert status["default_interface"] == "tkinter"
+    assert status["backend_connected"] is False
+    assert status["launch_command"] == "python -m cli ui"
+    assert status["tkinter_command"] == "python -m cli gui"
+    assert json.loads(desktop_ui.status_json())["mode"] == "react-desktop-workspace"
+
+
+def test_the_cli_registers_the_ui_command_and_a_menu_entry() -> None:
+    from cli import menu
+    from cli.__main__ import _COMMANDS
+
+    assert menu.run_desktop_ui in _COMMANDS.values()
+    assert "run_desktop_ui" in menu.__all__
+    labels = [title for title, _command, _argv in menu.MENU]
+    assert "Open the new React desktop workspace (browser UI, distinct from Tkinter)" in labels
+
+
+def test_open_flags_work_before_or_after_the_subcommand() -> None:
+    from cli.desktop_ui import _parser
+
+    before = _parser().parse_args(["--build", "--port", "8765", "open", "--no-browser"])
+    after = _parser().parse_args(["open", "--build", "--port", "8765", "--no-browser"])
+    for args in (before, after):
+        assert args.build is True
+        assert args.port == 8765
+        assert args.no_browser is True
+
+
+def test_the_gui_sidebar_opens_the_react_workspace(tmp_path: Path) -> None:
+    from gui.actions import ACTION_GROUPS, action_by_key, visible_actions
+
+    action = action_by_key("desktop-ui")
+    assert action.hidden is False
+    assert action.sidebar_label == "React workspace (new UI)"
+    assert action.argv == ("open", "--no-wait")
+    visible = {item.key for item in visible_actions()}
+    assert "desktop-ui" in visible
+    assistant = next(group for group in ACTION_GROUPS if group.key == "assistant")
+    assert "desktop-ui" in assistant.keys
+
+    first = open_in_background(
+        ui_dir=_source(tmp_path), auto_build=False, open_browser=False, port=0
+    )
+    try:
+        assert first.server.running is True
+        second = open_in_background(
+            ui_dir=_source(tmp_path), auto_build=False, open_browser=False, port=0
+        )
+        assert second is first
+    finally:
+        assert stop_background_workspace() is True
+    assert first.server.running is False

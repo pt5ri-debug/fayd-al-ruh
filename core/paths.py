@@ -648,6 +648,18 @@ def bundled_knowledge_dir() -> Path:
     return _first_asset("knowledge")
 
 
+def desktop_ui_dir() -> Path:
+    """The built React desktop workspace (``ui/dist``).
+
+    A source checkout builds it beside the frontend source; a wheel places the
+    ``ui/dist`` data files at the install prefix; a PyInstaller bundle carries
+    them in its extraction directory. :func:`_first_asset` searches all three,
+    so the launcher resolves the same delivered files however the program was
+    installed.
+    """
+    return _first_asset("ui", "dist")
+
+
 def bundled_checkpoints_dir() -> Path:
     """Read-only language-model checkpoints inside the code or bundle.
 
