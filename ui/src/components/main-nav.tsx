@@ -1,15 +1,6 @@
-import {
-  Boxes,
-  GraduationCap,
-  Home,
-  LibraryBig,
-  Menu,
-  Settings2,
-  UsersRound,
-  type LucideIcon,
-} from 'lucide-react'
+import { Menu } from 'lucide-react'
 
-import { Badge } from '@/components/ui/badge'
+import { WORKSPACE_GROUPS, type WorkspaceId } from '@/app/workspaces'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,83 +10,66 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { IconButton } from '@/components/ui/icon-button'
-import { Separator } from '@/components/ui/separator'
+import { StatusIndicator } from '@/components/ui/status-indicator'
 import { useI18n } from '@/lib/i18n/i18n-provider'
-import type { TranslationKey } from '@/lib/i18n/translations'
-
-interface PlannedItem {
-  key: string
-  labelKey: TranslationKey
-  icon: LucideIcon
-}
-
-const PLANNED_ITEMS: readonly PlannedItem[] = [
-  { key: 'knowledge', labelKey: 'nav.knowledge', icon: LibraryBig },
-  { key: 'learning', labelKey: 'nav.learning', icon: GraduationCap },
-  { key: 'companions', labelKey: 'nav.companions', icon: UsersRound },
-  { key: 'models', labelKey: 'nav.models', icon: Boxes },
-]
+import { cn } from '@/lib/utils'
 
 export interface MainNavProps {
-  onOpenPreferences: () => void
+  activeWorkspace: WorkspaceId
+  onNavigate: (workspace: WorkspaceId) => void
 }
 
-function DesktopNav({ onOpenPreferences }: MainNavProps) {
+function DesktopNav({ activeWorkspace, onNavigate }: MainNavProps) {
   const { t } = useI18n()
 
   return (
-    <aside className="hidden w-64 shrink-0 border-e border-sidebar-border bg-sidebar text-sidebar-foreground lg:block">
-      <div className="flex min-h-[calc(100dvh-4.5rem)] flex-col gap-4 p-4">
+    <aside className="hidden w-72 shrink-0 border-e border-sidebar-border bg-sidebar text-sidebar-foreground lg:block">
+      <div className="flex min-h-[calc(100dvh-4.5rem)] flex-col gap-5 p-4">
         <nav aria-label={t('a11y.mainNavigation')} className="space-y-6">
-          <div className="space-y-1">
-            <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {t('nav.primary')}
-            </p>
-            <a
-              href="#home"
-              aria-current="page"
-              className="flex items-center gap-3 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-foreground"
-            >
-              <Home className="size-4" aria-hidden="true" />
-              {t('nav.home')}
-            </a>
-          </div>
-
-          <div className="space-y-1">
-            <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {t('nav.planned')}
-            </p>
-            {PLANNED_ITEMS.map((item) => {
-              const Icon = item.icon
-              return (
-                <div
-                  key={item.key}
-                  aria-disabled="true"
-                  className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground opacity-70"
-                >
-                  <Icon className="size-4" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
-                  <Badge variant="outline" className="text-[10px]">
-                    {t('nav.soon')}
-                  </Badge>
-                </div>
-              )
-            })}
-          </div>
-
-          <Separator />
-
-          <button
-            type="button"
-            onClick={onOpenPreferences}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Settings2 className="size-4" aria-hidden="true" />
-            {t('nav.preferences')}
-          </button>
+          {WORKSPACE_GROUPS.map((group) => (
+            <div key={group.key} className="space-y-1.5">
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                {t(group.labelKey)}
+              </p>
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon
+                  const active = item.id === activeWorkspace
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => onNavigate(item.id)}
+                      className={cn(
+                        'group flex w-full items-center gap-3 rounded-lg border px-2.5 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar',
+                        active
+                          ? 'border-primary/15 bg-primary/10 font-medium text-foreground shadow-sm'
+                          : 'border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors',
+                          active
+                            ? 'bg-primary/10 text-primary'
+                            : 'bg-muted/60 text-muted-foreground group-hover:bg-background/70 group-hover:text-foreground',
+                        )}
+                      >
+                        <Icon className="size-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
+                      {active ? <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" /> : null}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="mt-auto rounded-xl border border-sidebar-border bg-background/40 p-3">
+        <div className="mt-auto space-y-2.5 rounded-xl border border-sidebar-border bg-background/45 p-3">
+          <StatusIndicator label={t('header.status.backendDisconnected')} tone="warning" />
           <p className="text-xs leading-5 text-muted-foreground">{t('nav.notAuthorization')}</p>
         </div>
       </div>
@@ -103,7 +77,7 @@ function DesktopNav({ onOpenPreferences }: MainNavProps) {
   )
 }
 
-export function MobileNav({ onOpenPreferences }: MainNavProps) {
+export function MobileNav({ activeWorkspace, onNavigate }: MainNavProps) {
   const { t } = useI18n()
 
   return (
@@ -113,38 +87,38 @@ export function MobileNav({ onOpenPreferences }: MainNavProps) {
           <Menu aria-hidden="true" />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel>{t('nav.primary')}</DropdownMenuLabel>
-        <DropdownMenuItem asChild>
-          <a href="#home" className="flex items-center gap-2">
-            <Home className="size-4" aria-hidden="true" />
-            {t('nav.home')}
-          </a>
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-72">
+        {WORKSPACE_GROUPS.map((group, index) => (
+          <div key={group.key}>
+            {index > 0 ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuLabel>{t(group.labelKey)}</DropdownMenuLabel>
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const active = item.id === activeWorkspace
+              return (
+                <DropdownMenuItem
+                  key={item.id}
+                  aria-current={active ? 'page' : undefined}
+                  onSelect={() => onNavigate(item.id)}
+                  className={cn('gap-2', active && 'bg-accent font-medium text-accent-foreground')}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
+                  {active ? <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" /> : null}
+                </DropdownMenuItem>
+              )
+            })}
+          </div>
+        ))}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{t('nav.planned')}</DropdownMenuLabel>
-        {PLANNED_ITEMS.map((item) => {
-          const Icon = item.icon
-          return (
-            <DropdownMenuItem key={item.key} disabled>
-              <Icon className="size-4" aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
-              <Badge variant="outline" className="text-[10px]">
-                {t('nav.soon')}
-              </Badge>
-            </DropdownMenuItem>
-          )
-        })}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenPreferences}>
-          <Settings2 className="size-4" aria-hidden="true" />
-          {t('nav.preferences')}
-        </DropdownMenuItem>
+        <div className="px-2 py-1.5">
+          <StatusIndicator label={t('header.status.backendDisconnected')} tone="warning" />
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-export function MainNav({ onOpenPreferences }: MainNavProps) {
-  return <DesktopNav onOpenPreferences={onOpenPreferences} />
+export function MainNav({ activeWorkspace, onNavigate }: MainNavProps) {
+  return <DesktopNav activeWorkspace={activeWorkspace} onNavigate={onNavigate} />
 }
