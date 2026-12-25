@@ -1,0 +1,76 @@
+name: UI CI
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "ui/**"
+      - ".github/workflows/ui-ci.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "ui/**"
+      - ".github/workflows/ui-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ui-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: UI quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ui
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Show Node and npm versions
+        run: |
+          node --version
+          npm --version
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Verify lockfile is unchanged
+        working-directory: .
+        run: git diff --exit-code -- ui/package-lock.json
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Verify no tracked UI files changed
+        working-directory: .
+        run: |
+          git diff --exit-code -- ui
+          test -z "$(git status --porcelain -- ui)"
