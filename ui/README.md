@@ -36,6 +36,29 @@ The production build splits React, Radix, icons, and common vendor code into
 separate chunks, and loads each non-Home workspace on demand. Home stays eager so
 the first screen is immediate.
 
+## Launch from the project
+
+The project ships a launcher that serves the **built** workspace, so a user does
+not have to know Vite or keep a development server running:
+
+```bash
+python -m cli ui            # build if needed, serve on loopback, open the browser
+python -m cli ui status     # source/build state, without starting a server
+python -m cli ui build      # run the frontend's own build
+python -m cli ui open --no-browser --port 8765
+```
+
+The Tkinter window exposes the same launcher as the visible sidebar action
+**AI Interaction → React workspace (new UI)**, so the built workspace can also be
+opened from the application a user already runs. `--no-wait` is the internal
+variant that action uses: the server keeps running while the window stays open.
+
+This is an opt-in surface. `python -m cli gui` still opens Tkinter, which remains
+the default interface. The launcher serves only `ui/dist`; it does not proxy the
+Python API or fabricate backend data. A wheel and the portable bundle carry
+`ui/dist` as a read-only data asset; a source checkout builds it when it is
+missing or stale.
+
 ## Development
 
 ```bash
@@ -44,7 +67,9 @@ npm install
 npm run dev
 ```
 
-Vite serves the browser preview at `http://localhost:1420`.
+Vite serves the browser preview at `http://localhost:1420`. The preview and the
+project launcher are the same React application; the difference is that the
+launcher serves the production `ui/dist` build.
 
 ## Verification
 

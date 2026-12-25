@@ -30,6 +30,7 @@ from cli.menu import (
     run_curriculum,
     run_demo,
     run_deps,
+    run_desktop_ui,
     run_docs,
     run_evaluation,
     run_hakeem_chat,
@@ -69,6 +70,7 @@ Command = Callable[[Sequence[str]], int]
 #: only what the narrow sidebar draws, so a grouped menu reads cleanly instead of
 #: showing a sentence per row. An action with no entry here keeps its full label.
 SIDEBAR_LABELS: dict[str, str] = {
+    "desktop-ui": "React workspace (new UI)",
     "insight": "✨   What the AI can do",
     "workplace": "🏢   Workplace (EPRI/TSTC)",
     "romance": "❤   Romance & Companion Studio",
@@ -193,6 +195,7 @@ _GROUP_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         "AI Interaction",
         "✨",
         (
+            "desktop-ui",
             "insight",
             "ask-teacher",
         ),
@@ -343,6 +346,12 @@ def grouped_visible_actions() -> tuple[tuple[ActionGroup, tuple[GuiAction, ...]]
 # Entries 11..14 (the Import Center, Code Studio, Presentation Studio, and image
 # generation) are hidden too, because the composer's ＋ menu already opens them.
 ACTIONS: tuple[GuiAction, ...] = (
+    GuiAction(
+        "desktop-ui",
+        "Open the new React desktop workspace (browser UI, separate from Tkinter)",
+        run_desktop_ui,
+        ("open", "--no-wait"),
+    ),
     GuiAction(
         "ultron",
         "Answer from Ultron (general local model)",

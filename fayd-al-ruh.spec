@@ -27,6 +27,15 @@ datas = [
     (str(PROJECT_ROOT / "weights"), "weights"),
 ]
 
+# The built React workspace is a read-only asset of the program, not a second
+# launcher. CI builds it before packaging; `scripts/build.py` builds it too when
+# the frontend toolchain is available. If it is genuinely absent, the bundle
+# still builds but `python -m cli ui` honestly reports that the frontend is not
+# present instead of silently launching the Tkinter window.
+_ui_dist = PROJECT_ROOT / "ui" / "dist"
+if _ui_dist.is_dir():
+    datas.append((str(_ui_dist), "ui/dist"))
+
 # These modules are imported dynamically (importlib in cli/menu.py) or are
 # __main__ modules, so the static analyzer would otherwise miss them. The `gui`
 # package is imported lazily by the `gui` command, so it is listed explicitly to
@@ -43,6 +52,7 @@ hiddenimports = (
         "cli.deps",
         "cli.image",
         "cli.api",
+        "cli.desktop_ui",
     ]
     + collect_submodules("api")
     + collect_submodules("ml")
