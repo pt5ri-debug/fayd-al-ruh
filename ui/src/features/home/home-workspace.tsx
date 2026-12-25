@@ -12,6 +12,7 @@ import {
 import { useState } from 'react'
 
 import { WORKSPACES, type WorkspaceId } from '@/app/workspaces'
+import { CapabilityOverview } from '@/components/capability-status'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceLinkCard } from '@/components/layout/workspace-link-card'
 import { Badge } from '@/components/ui/badge'
@@ -177,6 +178,21 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
             </CardContent>
           </Card>
         </div>
+      </section>
+
+      <section aria-label={t('capability.overview.title')} className="space-y-4">
+        <SectionHeading
+          title={t('capability.overview.title')}
+          description={t('capability.overview.description')}
+        />
+        <Card>
+          <CardContent className="pt-5">
+            <CapabilityOverview />
+            <p className="mt-4 text-xs leading-5 text-muted-foreground">
+              {t('capability.description')}
+            </p>
+          </CardContent>
+        </Card>
       </section>
 
       <section aria-label={t('home.workspaces.title')} className="space-y-4">

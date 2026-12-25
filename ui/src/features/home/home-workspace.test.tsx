@@ -36,6 +36,10 @@ describe('Home workspace', () => {
       within(unavailable).getByText('No approved Tauri IPC command contract exists for Python operations.'),
     ).toBeInTheDocument()
     expect(within(unavailable).getAllByRole('listitem')).toHaveLength(4)
+    expect(
+      screen.getByRole('heading', { name: 'Integration readiness' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Safe to integrate').length).toBe(7)
 
     await user.click(screen.getByRole('button', { name: 'View the exact blockers' }))
 

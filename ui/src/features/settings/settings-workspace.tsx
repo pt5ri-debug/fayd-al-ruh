@@ -1,7 +1,8 @@
 import { Info, Settings2, ShieldCheck } from 'lucide-react'
 
+import { CapabilityStatusPanel } from '@/components/capability-status'
 import { PreferencesForm } from '@/components/preferences-form'
-import { PageHeader } from '@/components/layout/page-header'
+import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui/card'
 import { UnavailableState } from '@/components/ui/states'
 import { APP_STACK, APP_VERSION } from '@/app/config'
+import { CAPABILITIES } from '@/lib/backend/capabilities'
 import { backendStatus } from '@/lib/backend/status'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
@@ -104,6 +106,15 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
           </Card>
         </div>
       </div>
+
+      <section aria-label={t('capability.map.title')} className="space-y-4">
+        <SectionHeading
+          title={t('capability.map.title')}
+          description={t('capability.map.description')}
+        />
+        <CapabilityStatusPanel capabilities={CAPABILITIES} />
+        <p className="text-xs leading-5 text-muted-foreground">{t('capability.map.note')}</p>
+      </section>
     </div>
   )
 }
