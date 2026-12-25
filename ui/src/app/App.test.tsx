@@ -16,7 +16,7 @@ describe('application shell', () => {
       screen.getByRole('heading', { level: 1, name: /A clear starting point/ }),
     ).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
-    expect(screen.getByText('Backend not connected')).toBeInTheDocument()
+    expect(screen.getAllByText('Backend not connected').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Not connected').length).toBeGreaterThan(0)
     expect(screen.getByText('Navigation is not authorization.')).toBeInTheDocument()
   })

@@ -9,6 +9,8 @@ repository, not a standalone prototype.
 - **Radix UI** primitives behind locally owned, shadcn-style components in
   `src/components/ui/`.
 - English LTR and Arabic RTL at the application level.
+- A grouped workspace navigation: Home, Conversation, Memory and knowledge,
+  Learning, Characters, Studios, and Settings.
 - Tkinter remains the default interface until functional parity and explicit
   owner approval.
 
@@ -58,6 +60,26 @@ npm run tauri:build
 These commands require Rust and the Tauri platform prerequisites. The shell
 registers **no custom IPC commands**. There is no generic `invoke` surface.
 
+## Information architecture
+
+The desktop shell is organized around the real project capabilities, not a flat
+list of placeholder links:
+
+| Group | Workspace | Responsibility |
+| --- | --- | --- |
+| Workspace | **Home** | Operational overview, status, and workspace entry points. |
+| Workspace | **Conversation** | Answering characters, transcript canvas, and the governed message composer. |
+| Knowledge | **Memory and knowledge** | Working, episodic, semantic, and procedural memory; concept graph; local corpus. |
+| Knowledge | **Learning** | Curriculum, evaluation gate, Training Center, continuous learning, study, and consolidation. |
+| People | **Characters** | Seven independent personas, the project model, and the isolation policy. |
+| System | **Studios** | Code, presentations, documents, knowledge, training, 3D scenes, companions, and workplace. |
+| System | **Settings** | Language, direction, appearance, build information, and integration boundaries. |
+
+Every screen states what is **not** connected. The screens do not fabricate a
+transcript, a memory record, a character count, a training result, or a studio
+operation. This is deliberate: the Python core is authoritative, and the UI must
+not imply a bridge that does not exist.
+
 ## Python integration boundary
 
 The Python application is authoritative for AI, domain, memory, learning, and
@@ -96,6 +118,12 @@ ui/
   src/app/               application composition and shell
   src/components/        shared shell and UI primitives
   src/features/home/     the Home workspace
+  src/features/conversation/  conversation workspace
+  src/features/knowledge/     memory and knowledge workspace
+  src/features/learning/      learning workspace
+  src/features/characters/    character workspace
+  src/features/studios/       studio directory
+  src/features/settings/      interface and boundary settings
   src/lib/backend/       the honest backend status boundary
   src/lib/i18n/          English/Arabic translations and direction
   src/lib/settings/      local UI preferences only

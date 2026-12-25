@@ -1,22 +1,19 @@
 import {
   ArrowRight,
   BadgeCheck,
-  Boxes,
   Database,
-  GraduationCap,
   Languages,
   LayoutDashboard,
-  LibraryBig,
   LockKeyhole,
   MonitorSmartphone,
   PlugZap,
   Server,
   ShieldCheck,
   Sparkles,
-  UsersRound,
 } from 'lucide-react'
 import { useState } from 'react'
 
+import { WORKSPACES, type WorkspaceId } from '@/app/workspaces'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,6 +42,7 @@ import type { TranslationKey } from '@/lib/i18n/translations'
 
 export interface HomeWorkspaceProps {
   onOpenPreferences: () => void
+  onNavigate?: (workspace: WorkspaceId) => void
 }
 
 const INVENTORY: readonly { component: TranslationKey; purpose: TranslationKey }[] = [
@@ -59,12 +57,7 @@ const INVENTORY: readonly { component: TranslationKey; purpose: TranslationKey }
   { component: 'home.inventory.notifications', purpose: 'home.inventory.notificationsPurpose' },
 ]
 
-const PLANNED: readonly { key: string; label: TranslationKey; icon: typeof LibraryBig }[] = [
-  { key: 'knowledge', label: 'home.planned.knowledge', icon: LibraryBig },
-  { key: 'learning', label: 'home.planned.learning', icon: GraduationCap },
-  { key: 'companions', label: 'home.planned.companions', icon: UsersRound },
-  { key: 'models', label: 'home.planned.models', icon: Boxes },
-]
+const WORKSPACE_SHORTCUTS = WORKSPACES.filter((workspace) => workspace.id !== 'home')
 
 const BOUNDARIES: readonly TranslationKey[] = [
   'home.boundaries.navigation',
@@ -74,7 +67,7 @@ const BOUNDARIES: readonly TranslationKey[] = [
   'home.boundaries.token',
 ]
 
-export function HomeWorkspace({ onOpenPreferences }: HomeWorkspaceProps) {
+export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: HomeWorkspaceProps) {
   const { direction, locale, t } = useI18n()
   const [integrationOpen, setIntegrationOpen] = useState(false)
   const status = backendStatus()
@@ -239,25 +232,31 @@ export function HomeWorkspace({ onOpenPreferences }: HomeWorkspaceProps) {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Languages className="size-4 text-primary" aria-hidden="true" />
-                <CardTitle>{t('home.planned.title')}</CardTitle>
+                <CardTitle>{t('home.workspaces.title')}</CardTitle>
               </div>
-              <CardDescription>{t('home.planned.description')}</CardDescription>
+              <CardDescription>{t('home.workspaces.description')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              {PLANNED.map((item) => {
+              {WORKSPACE_SHORTCUTS.map((item) => {
                 const Icon = item.icon
                 return (
-                  <div
-                    key={item.key}
-                    aria-disabled="true"
-                    className="flex items-center gap-3 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground opacity-80"
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    className="group flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-start text-sm transition-colors hover:border-border hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <Icon className="size-4" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>
-                    <Badge variant="outline" className="text-[10px]">
-                      {t('common.soon')}
-                    </Badge>
-                  </div>
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground group-hover:bg-background group-hover:text-foreground">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{t(item.labelKey)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {t(item.descriptionKey)}
+                      </span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+                  </button>
                 )
               })}
             </CardContent>

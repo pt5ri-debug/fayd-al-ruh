@@ -1,21 +1,68 @@
 import { useEffect, useState } from 'react'
 
+import { workspaceById, type WorkspaceId } from '@/app/workspaces'
 import { AboutDialog } from '@/components/about-dialog'
 import { AppHeader } from '@/components/app-header'
 import { MainNav } from '@/components/main-nav'
 import { PreferencesDialog } from '@/components/preferences-dialog'
 import { StatusIndicator } from '@/components/ui/status-indicator'
+import { CharactersWorkspace } from '@/features/characters/characters-workspace'
+import { ConversationWorkspace } from '@/features/conversation/conversation-workspace'
 import { HomeWorkspace } from '@/features/home/home-workspace'
+import { MemoryWorkspace } from '@/features/knowledge/memory-workspace'
+import { LearningWorkspace } from '@/features/learning/learning-workspace'
+import { SettingsWorkspace } from '@/features/settings/settings-workspace'
+import { StudiosWorkspace } from '@/features/studios/studios-workspace'
 import { useI18n } from '@/lib/i18n/i18n-provider'
+
+function WorkspaceContent({
+  workspace,
+  onOpenPreferences,
+  onOpenAbout,
+  onNavigate,
+}: {
+  workspace: WorkspaceId
+  onOpenPreferences: () => void
+  onOpenAbout: () => void
+  onNavigate: (workspace: WorkspaceId) => void
+}) {
+  switch (workspace) {
+    case 'conversation':
+      return <ConversationWorkspace />
+    case 'memory':
+      return <MemoryWorkspace />
+    case 'learning':
+      return <LearningWorkspace />
+    case 'characters':
+      return <CharactersWorkspace />
+    case 'studios':
+      return <StudiosWorkspace />
+    case 'settings':
+      return <SettingsWorkspace onOpenAbout={onOpenAbout} />
+    case 'home':
+    default:
+      return <HomeWorkspace onOpenPreferences={onOpenPreferences} onNavigate={onNavigate} />
+  }
+}
 
 export function AppShell() {
   const { t } = useI18n()
   const [preferencesOpen, setPreferencesOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('home')
 
   useEffect(() => {
-    document.title = t('app.documentTitle')
-  }, [t])
+    const workspace = workspaceById(activeWorkspace)
+    document.title = `${t(workspace.labelKey)} · ${t('app.name')}`
+  }, [activeWorkspace, t])
+
+  const handleNavigate = (workspace: WorkspaceId) => {
+    setActiveWorkspace(workspace)
+    window.requestAnimationFrame(() => {
+      if (window.scrollY > 0) window.scrollTo(0, 0)
+      document.getElementById('main-content')?.focus({ preventScroll: true })
+    })
+  }
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -27,18 +74,25 @@ export function AppShell() {
       </a>
 
       <AppHeader
+        activeWorkspace={activeWorkspace}
+        onNavigate={handleNavigate}
         onOpenPreferences={() => setPreferencesOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
       />
 
       <div className="mx-auto flex w-full max-w-[1600px]">
-        <MainNav onOpenPreferences={() => setPreferencesOpen(true)} />
+        <MainNav activeWorkspace={activeWorkspace} onNavigate={handleNavigate} />
         <main
           id="main-content"
           tabIndex={-1}
           className="min-w-0 flex-1 px-4 py-6 focus-visible:outline-none sm:px-6 lg:px-8 lg:py-8"
         >
-          <HomeWorkspace onOpenPreferences={() => setPreferencesOpen(true)} />
+          <WorkspaceContent
+            workspace={activeWorkspace}
+            onOpenPreferences={() => setPreferencesOpen(true)}
+            onOpenAbout={() => setAboutOpen(true)}
+            onNavigate={handleNavigate}
+          />
         </main>
       </div>
 
