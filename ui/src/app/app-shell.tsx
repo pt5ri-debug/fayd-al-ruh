@@ -1,19 +1,58 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
-import { workspaceById, type WorkspaceId } from '@/app/workspaces'
+import { WORKSPACES, workspaceById, type WorkspaceId } from '@/app/workspaces'
 import { AboutDialog } from '@/components/about-dialog'
 import { AppHeader } from '@/components/app-header'
 import { MainNav } from '@/components/main-nav'
 import { PreferencesDialog } from '@/components/preferences-dialog'
+import { LoadingState } from '@/components/ui/states'
 import { StatusIndicator } from '@/components/ui/status-indicator'
-import { CharactersWorkspace } from '@/features/characters/characters-workspace'
-import { ConversationWorkspace } from '@/features/conversation/conversation-workspace'
 import { HomeWorkspace } from '@/features/home/home-workspace'
-import { MemoryWorkspace } from '@/features/knowledge/memory-workspace'
-import { LearningWorkspace } from '@/features/learning/learning-workspace'
-import { SettingsWorkspace } from '@/features/settings/settings-workspace'
-import { StudiosWorkspace } from '@/features/studios/studios-workspace'
 import { useI18n } from '@/lib/i18n/i18n-provider'
+import { readPreference, WORKSPACE_PREFERENCE, writePreference } from '@/lib/settings/local-preferences'
+
+const ConversationWorkspace = lazy(() =>
+  import('@/features/conversation/conversation-workspace').then((module) => ({
+    default: module.ConversationWorkspace,
+  })),
+)
+const MemoryWorkspace = lazy(() =>
+  import('@/features/knowledge/memory-workspace').then((module) => ({
+    default: module.MemoryWorkspace,
+  })),
+)
+const LearningWorkspace = lazy(() =>
+  import('@/features/learning/learning-workspace').then((module) => ({
+    default: module.LearningWorkspace,
+  })),
+)
+const CharactersWorkspace = lazy(() =>
+  import('@/features/characters/characters-workspace').then((module) => ({
+    default: module.CharactersWorkspace,
+  })),
+)
+const StudiosWorkspace = lazy(() =>
+  import('@/features/studios/studios-workspace').then((module) => ({
+    default: module.StudiosWorkspace,
+  })),
+)
+const SettingsWorkspace = lazy(() =>
+  import('@/features/settings/settings-workspace').then((module) => ({
+    default: module.SettingsWorkspace,
+  })),
+)
+
+function workspaceFromHash(): WorkspaceId | null {
+  const key = window.location.hash.replace(/^#\/?/, '')
+  return WORKSPACES.some((workspace) => workspace.id === key) ? (key as WorkspaceId) : null
+}
+
+function initialWorkspace(): WorkspaceId {
+  const fromHash = workspaceFromHash()
+  if (fromHash) return fromHash
+  const saved = readPreference(WORKSPACE_PREFERENCE, 'home')
+  return WORKSPACES.some((workspace) => workspace.id === saved) ? (saved as WorkspaceId) : 'home'
+}
 
 function WorkspaceContent({
   workspace,
@@ -49,15 +88,32 @@ export function AppShell() {
   const { t } = useI18n()
   const [preferencesOpen, setPreferencesOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('home')
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>(initialWorkspace)
 
   useEffect(() => {
     const workspace = workspaceById(activeWorkspace)
     document.title = `${t(workspace.labelKey)} · ${t('app.name')}`
+    writePreference(WORKSPACE_PREFERENCE, activeWorkspace)
+    const hash = `#/${activeWorkspace}`
+    if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
   }, [activeWorkspace, t])
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const workspace = workspaceFromHash()
+      if (workspace) {
+        setActiveWorkspace(workspace)
+      } else if (window.location.hash && window.location.hash !== `#/${activeWorkspace}`) {
+        window.history.replaceState(null, '', `#/${activeWorkspace}`)
+      }
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [activeWorkspace])
 
   const handleNavigate = (workspace: WorkspaceId) => {
     setActiveWorkspace(workspace)
+    if (window.location.hash !== `#/${workspace}`) window.location.hash = `/${workspace}`
     window.requestAnimationFrame(() => {
       if (window.scrollY > 0) window.scrollTo(0, 0)
       document.getElementById('main-content')?.focus({ preventScroll: true })
@@ -68,6 +124,12 @@ export function AppShell() {
     <div className="min-h-dvh bg-background text-foreground">
       <a
         href="#main-content"
+        onClick={(event) => {
+          event.preventDefault()
+          const main = document.getElementById('main-content')
+          main?.focus({ preventScroll: true })
+          main?.scrollIntoView({ block: 'start' })
+        }}
         className="sr-only z-[100] rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
       >
         {t('app.skipToContent')}
@@ -85,14 +147,24 @@ export function AppShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 px-4 py-6 focus-visible:outline-none sm:px-6 lg:px-8 lg:py-8"
+          className="min-w-0 flex-1 scroll-mt-[4.5rem] px-4 py-6 focus-visible:outline-none sm:px-6 lg:px-8 lg:py-8"
         >
-          <WorkspaceContent
-            workspace={activeWorkspace}
-            onOpenPreferences={() => setPreferencesOpen(true)}
-            onOpenAbout={() => setAboutOpen(true)}
-            onNavigate={handleNavigate}
-          />
+          <Suspense
+            fallback={
+              <LoadingState
+                title={t('workspace.loading')}
+                description={t('app.subtitle')}
+                className="min-h-64"
+              />
+            }
+          >
+            <WorkspaceContent
+              workspace={activeWorkspace}
+              onOpenPreferences={() => setPreferencesOpen(true)}
+              onOpenAbout={() => setAboutOpen(true)}
+              onNavigate={handleNavigate}
+            />
+          </Suspense>
         </main>
       </div>
 

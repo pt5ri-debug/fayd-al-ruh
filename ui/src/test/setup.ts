@@ -53,6 +53,7 @@ if (!window.HTMLElement.prototype.releasePointerCapture) {
 afterEach(() => {
   cleanup()
   window.localStorage.clear()
+  window.history.replaceState(null, '', '/')
   document.documentElement.className = ''
   document.documentElement.dir = 'ltr'
   document.documentElement.lang = 'en'

@@ -11,7 +11,9 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
+import { useState } from 'react'
 
+import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { Badge } from '@/components/ui/badge'
@@ -20,17 +22,25 @@ import { UnavailableState } from '@/components/ui/states'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
+type MemoryScope = 'durable' | 'runtime'
+type MemoryFilter = 'all' | MemoryScope
+
 const MEMORY_STORES: readonly {
   key: string
   icon: LucideIcon
   title: TranslationKey
   description: TranslationKey
+  scope: MemoryScope
 }[] = [
-  { key: 'working', icon: Layers3, title: 'memory.working.title', description: 'memory.working.description' },
-  { key: 'episodic', icon: ScrollText, title: 'memory.episodic.title', description: 'memory.episodic.description' },
-  { key: 'semantic', icon: Network, title: 'memory.semantic.title', description: 'memory.semantic.description' },
-  { key: 'procedural', icon: Workflow, title: 'memory.procedural.title', description: 'memory.procedural.description' },
+  { key: 'working', icon: Layers3, title: 'memory.working.title', description: 'memory.working.description', scope: 'runtime' },
+  { key: 'episodic', icon: ScrollText, title: 'memory.episodic.title', description: 'memory.episodic.description', scope: 'durable' },
+  { key: 'semantic', icon: Network, title: 'memory.semantic.title', description: 'memory.semantic.description', scope: 'durable' },
+  { key: 'procedural', icon: Workflow, title: 'memory.procedural.title', description: 'memory.procedural.description', scope: 'durable' },
 ]
+
+function countScope(scope: MemoryScope): number {
+  return MEMORY_STORES.filter((store) => store.scope === scope).length
+}
 
 const ISOLATION_RULES: readonly TranslationKey[] = [
   'memory.isolation.own',
@@ -47,6 +57,8 @@ const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
 
 export function MemoryWorkspace() {
   const { t } = useI18n()
+  const [filter, setFilter] = useState<MemoryFilter>('all')
+  const visibleStores = MEMORY_STORES.filter((store) => filter === 'all' || store.scope === filter)
 
   return (
     <div className="space-y-8">
@@ -68,8 +80,19 @@ export function MemoryWorkspace() {
           title={t('memory.stores.title')}
           description={t('memory.stores.description')}
         />
+        <FilterBar
+          label={t('memory.filter.label')}
+          value={filter}
+          onValueChange={setFilter}
+          summary={t('filter.showing', { count: visibleStores.length, total: MEMORY_STORES.length })}
+          options={[
+            { value: 'all', label: t('filter.all'), count: MEMORY_STORES.length },
+            { value: 'durable', label: t('memory.filter.durable'), count: countScope('durable') },
+            { value: 'runtime', label: t('memory.filter.runtime'), count: countScope('runtime') },
+          ]}
+        />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {MEMORY_STORES.map((store) => (
+          {visibleStores.map((store) => (
             <WorkspaceCard
               key={store.key}
               icon={store.icon}
@@ -81,7 +104,7 @@ export function MemoryWorkspace() {
         </div>
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <WorkspaceCard
           icon={BrainCircuit}
           title={t('memory.graph.title')}

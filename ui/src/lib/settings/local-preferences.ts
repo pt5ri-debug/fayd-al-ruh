@@ -2,6 +2,7 @@ const PREFIX = 'fayd.ui.'
 
 export const LOCALE_PREFERENCE = 'locale'
 export const THEME_PREFERENCE = 'theme'
+export const WORKSPACE_PREFERENCE = 'workspace'
 
 export function readPreference(key: string, fallback: string): string {
   try {

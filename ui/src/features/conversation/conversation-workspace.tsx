@@ -9,6 +9,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
+import { useState } from 'react'
 
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -20,25 +21,30 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Textarea } from '@/components/ui/textarea'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { UnavailableState } from '@/components/ui/states'
+import { Textarea } from '@/components/ui/textarea'
 import { backendStatus } from '@/lib/backend/status'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
+
+type CharacterKind = 'grounded' | 'local' | 'companion' | 'remote'
+type CharacterFilter = 'all' | CharacterKind
 
 const ANSWERING_MODES: readonly {
   key: string
   icon: LucideIcon
   name: TranslationKey
   role: TranslationKey
+  kind: CharacterKind
 }[] = [
-  { key: 'jarvis', icon: ShieldCheck, name: 'character.jarvis.name', role: 'character.jarvis.role' },
-  { key: 'ultron', icon: Bot, name: 'character.ultron.name', role: 'character.ultron.role' },
-  { key: 'vision', icon: BrainCircuit, name: 'character.vision.name', role: 'character.vision.role' },
-  { key: 'banner', icon: Presentation, name: 'character.banner.name', role: 'character.banner.role' },
-  { key: 'natasha', icon: Sparkles, name: 'character.natasha.name', role: 'character.natasha.role' },
-  { key: 'hakeem', icon: GraduationCap, name: 'character.hakeem.name', role: 'character.hakeem.role' },
-  { key: 'cloud', icon: Cloud, name: 'character.cloud.name', role: 'character.cloud.role' },
+  { key: 'jarvis', icon: ShieldCheck, name: 'character.jarvis.name', role: 'character.jarvis.role', kind: 'grounded' },
+  { key: 'ultron', icon: Bot, name: 'character.ultron.name', role: 'character.ultron.role', kind: 'local' },
+  { key: 'vision', icon: BrainCircuit, name: 'character.vision.name', role: 'character.vision.role', kind: 'local' },
+  { key: 'banner', icon: Presentation, name: 'character.banner.name', role: 'character.banner.role', kind: 'local' },
+  { key: 'natasha', icon: Sparkles, name: 'character.natasha.name', role: 'character.natasha.role', kind: 'companion' },
+  { key: 'hakeem', icon: GraduationCap, name: 'character.hakeem.name', role: 'character.hakeem.role', kind: 'local' },
+  { key: 'cloud', icon: Cloud, name: 'character.cloud.name', role: 'character.cloud.role', kind: 'remote' },
 ]
 
 const BOUNDARIES: readonly TranslationKey[] = [
@@ -47,9 +53,15 @@ const BOUNDARIES: readonly TranslationKey[] = [
   'conversation.boundaries.noStore',
 ]
 
+function countKind(kind: CharacterKind): number {
+  return ANSWERING_MODES.filter((mode) => mode.kind === kind).length
+}
+
 export function ConversationWorkspace() {
   const { t } = useI18n()
   const status = backendStatus()
+  const [filter, setFilter] = useState<CharacterFilter>('all')
+  const visibleModes = ANSWERING_MODES.filter((mode) => filter === 'all' || mode.kind === filter)
 
   return (
     <div className="space-y-8">
@@ -60,13 +72,7 @@ export function ConversationWorkspace() {
         actions={<Badge variant="warning">{t('conversation.notConnectedBadge')}</Badge>}
       />
 
-      <UnavailableState
-        title={t('conversation.unavailable.title')}
-        description={t('conversation.unavailable.description')}
-        details={status.blockerKeys.slice(0, 3).map((key) => t(key))}
-      />
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -76,7 +82,13 @@ export function ConversationWorkspace() {
             <CardDescription>{t('conversation.canvas.description')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex min-h-64 flex-col justify-center rounded-xl border border-dashed bg-muted/25 p-6 text-center">
+            <UnavailableState
+              title={t('conversation.unavailable.title')}
+              description={t('conversation.unavailable.description')}
+              details={status.blockerKeys.slice(0, 2).map((key) => t(key))}
+            />
+
+            <div className="flex min-h-44 flex-col justify-center rounded-xl border border-dashed bg-muted/25 p-6 text-center">
               <p className="text-sm font-medium">{t('conversation.canvas.emptyTitle')}</p>
               <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
                 {t('conversation.canvas.emptyDescription')}
@@ -109,9 +121,21 @@ export function ConversationWorkspace() {
             <CardTitle>{t('conversation.modes.title')}</CardTitle>
             <CardDescription>{t('conversation.modes.description')}</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            <SegmentedControl
+              label={t('conversation.filter.label')}
+              value={filter}
+              onValueChange={setFilter}
+              options={[
+                { value: 'all', label: t('filter.all'), count: ANSWERING_MODES.length },
+                { value: 'grounded', label: t('conversation.filter.grounded'), count: countKind('grounded') },
+                { value: 'local', label: t('conversation.filter.local'), count: countKind('local') },
+                { value: 'companion', label: t('conversation.filter.companion'), count: countKind('companion') },
+                { value: 'remote', label: t('conversation.filter.remote'), count: countKind('remote') },
+              ]}
+            />
             <ul className="space-y-3">
-              {ANSWERING_MODES.map((mode) => {
+              {visibleModes.map((mode) => {
                 const Icon = mode.icon
                 return (
                   <li key={mode.key} className="flex items-start gap-3 border-b pb-3 last:border-0 last:pb-0">
@@ -126,6 +150,9 @@ export function ConversationWorkspace() {
                 )
               })}
             </ul>
+            <p aria-live="polite" className="text-xs tabular-nums text-muted-foreground">
+              {t('filter.showing', { count: visibleModes.length, total: ANSWERING_MODES.length })}
+            </p>
           </CardContent>
         </Card>
       </div>

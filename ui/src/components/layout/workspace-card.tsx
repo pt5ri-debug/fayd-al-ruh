@@ -34,7 +34,7 @@ export function WorkspaceCard({
   className,
 }: WorkspaceCardProps) {
   return (
-    <Card className={cn('flex h-full flex-col bg-card/85', className)}>
+    <Card className={cn('flex h-full min-w-0 flex-col bg-card/85', className)}>
       <CardHeader className="gap-3">
         <div className="flex items-start justify-between gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10 text-primary">

@@ -49,12 +49,21 @@ export function AppHeader({
           <StatusIndicator
             label={t('header.status.backendDisconnected')}
             tone="warning"
-            className="me-1 hidden md:inline-flex"
+            className="me-1 hidden lg:inline-flex"
           />
-          <LanguageSwitcher />
+          <div className="hidden sm:block">
+            <LanguageSwitcher />
+          </div>
           <ThemeToggle />
-          <ProfileMenu onOpenPreferences={onOpenPreferences} onOpenAbout={onOpenAbout} />
-          <MobileNav activeWorkspace={activeWorkspace} onNavigate={onNavigate} />
+          <div className="hidden sm:block">
+            <ProfileMenu onOpenPreferences={onOpenPreferences} onOpenAbout={onOpenAbout} />
+          </div>
+          <MobileNav
+            activeWorkspace={activeWorkspace}
+            onNavigate={onNavigate}
+            onOpenPreferences={onOpenPreferences}
+            onOpenAbout={onOpenAbout}
+          />
         </div>
       </div>
     </header>

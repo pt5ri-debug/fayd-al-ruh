@@ -13,7 +13,7 @@ describe('workspace navigation', () => {
     await user.click(conversation)
 
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'A focused workspace for every answering character',
       }),
@@ -22,7 +22,7 @@ describe('workspace navigation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Memory and knowledge' }))
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Memory and knowledge, clearly separated' }),
+      await screen.findByRole('heading', { level: 1, name: 'Memory and knowledge, clearly separated' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Memory and knowledge' })).toHaveAttribute(
       'aria-current',
@@ -31,7 +31,7 @@ describe('workspace navigation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Learning' }))
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'A learning system that measures before it promotes',
       }),
@@ -39,7 +39,7 @@ describe('workspace navigation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Characters' }))
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'Independent characters with explicit boundaries',
       }),
@@ -48,12 +48,12 @@ describe('workspace navigation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Studios' }))
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Studios for real project work' }),
+      await screen.findByRole('heading', { level: 1, name: 'Studios for real project work' }),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         level: 1,
         name: 'Interface settings and application boundaries',
       }),
@@ -70,7 +70,7 @@ describe('workspace navigation', () => {
 
     expect(document.documentElement.dir).toBe('rtl')
     expect(
-      screen.getByRole('heading', { level: 1, name: 'مساحة مركّزة لكل شخصية مجيبة' }),
+      await screen.findByRole('heading', { level: 1, name: 'مساحة مركّزة لكل شخصية مجيبة' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'الذاكرة والمعرفة' })).toBeInTheDocument()
   })

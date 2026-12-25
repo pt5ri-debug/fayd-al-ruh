@@ -9,7 +9,9 @@ import {
   UserRoundCog,
   type LucideIcon,
 } from 'lucide-react'
+import { useState } from 'react'
 
+import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +19,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { UnavailableState } from '@/components/ui/states'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
+
+type CastScope = 'shareable' | 'private' | 'project'
+type CastFilter = 'all' | CastScope
 
 const CHARACTERS: readonly {
   key: string
@@ -26,6 +31,7 @@ const CHARACTERS: readonly {
   description: TranslationKey
   badge: TranslationKey
   badgeVariant: 'default' | 'secondary' | 'outline' | 'warning'
+  scope: CastScope
 }[] = [
   {
     key: 'jarvis',
@@ -35,6 +41,7 @@ const CHARACTERS: readonly {
     description: 'character.jarvis.description',
     badge: 'character.jarvis.badge',
     badgeVariant: 'secondary',
+    scope: 'shareable',
   },
   {
     key: 'ultron',
@@ -44,6 +51,7 @@ const CHARACTERS: readonly {
     description: 'character.ultron.description',
     badge: 'character.ultron.badge',
     badgeVariant: 'outline',
+    scope: 'shareable',
   },
   {
     key: 'vision',
@@ -53,6 +61,7 @@ const CHARACTERS: readonly {
     description: 'character.vision.description',
     badge: 'character.vision.badge',
     badgeVariant: 'outline',
+    scope: 'shareable',
   },
   {
     key: 'banner',
@@ -62,6 +71,7 @@ const CHARACTERS: readonly {
     description: 'character.banner.description',
     badge: 'character.banner.badge',
     badgeVariant: 'outline',
+    scope: 'shareable',
   },
   {
     key: 'natasha',
@@ -71,6 +81,7 @@ const CHARACTERS: readonly {
     description: 'character.natasha.description',
     badge: 'character.natasha.badge',
     badgeVariant: 'warning',
+    scope: 'private',
   },
   {
     key: 'hakeem',
@@ -80,6 +91,7 @@ const CHARACTERS: readonly {
     description: 'character.hakeem.description',
     badge: 'character.hakeem.badge',
     badgeVariant: 'outline',
+    scope: 'shareable',
   },
   {
     key: 'cloud',
@@ -89,6 +101,7 @@ const CHARACTERS: readonly {
     description: 'character.cloud.description',
     badge: 'character.cloud.badge',
     badgeVariant: 'outline',
+    scope: 'shareable',
   },
   {
     key: 'project',
@@ -98,6 +111,7 @@ const CHARACTERS: readonly {
     description: 'character.project.description',
     badge: 'character.project.badge',
     badgeVariant: 'secondary',
+    scope: 'project',
   },
 ]
 
@@ -108,6 +122,10 @@ const ISOLATION_RULES: readonly TranslationKey[] = [
   'characters.isolation.natasha',
 ]
 
+function countScope(scope: CastScope): number {
+  return CHARACTERS.filter((character) => character.scope === scope).length
+}
+
 const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
   'characters.unavailable.noConfigApi',
   'characters.unavailable.noLiveMemory',
@@ -116,6 +134,10 @@ const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
 
 export function CharactersWorkspace() {
   const { t } = useI18n()
+  const [filter, setFilter] = useState<CastFilter>('all')
+  const visibleCharacters = CHARACTERS.filter(
+    (character) => filter === 'all' || character.scope === filter,
+  )
 
   return (
     <div className="space-y-8">
@@ -132,8 +154,21 @@ export function CharactersWorkspace() {
         details={UNAVAILABLE_DETAILS.map((key) => t(key))}
       />
 
+      <FilterBar
+        label={t('characters.filter.label')}
+        value={filter}
+        onValueChange={setFilter}
+        summary={t('filter.showing', { count: visibleCharacters.length, total: CHARACTERS.length })}
+        options={[
+          { value: 'all', label: t('filter.all'), count: CHARACTERS.length },
+          { value: 'shareable', label: t('characters.filter.shareable'), count: countScope('shareable') },
+          { value: 'private', label: t('characters.filter.private'), count: countScope('private') },
+          { value: 'project', label: t('characters.filter.project'), count: countScope('project') },
+        ]}
+      />
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {CHARACTERS.map((character) => (
+        {visibleCharacters.map((character) => (
           <WorkspaceCard
             key={character.key}
             icon={character.icon}
