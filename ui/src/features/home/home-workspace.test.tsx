@@ -16,9 +16,12 @@ describe('Home workspace', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: /A clear starting point/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Python backend' })).toBeInTheDocument()
+    const unavailable = screen.getByRole('status')
+    expect(within(unavailable).getByText('Not connected')).toBeInTheDocument()
     expect(
-      screen.getByText('No approved Tauri IPC command contract exists for Python operations.'),
+      within(unavailable).getByText('No approved Tauri IPC command contract exists for Python operations.'),
     ).toBeInTheDocument()
+    expect(within(unavailable).getAllByRole('listitem')).toHaveLength(4)
 
     await user.click(screen.getByRole('button', { name: 'View the exact blockers' }))
 

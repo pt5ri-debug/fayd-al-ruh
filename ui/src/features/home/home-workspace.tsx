@@ -2,7 +2,6 @@ import {
   ArrowRight,
   BadgeCheck,
   Boxes,
-  CircleAlert,
   Database,
   GraduationCap,
   Languages,
@@ -29,6 +28,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
+import { UnavailableState } from '@/components/ui/states'
 import { StatusIndicator } from '@/components/ui/status-indicator'
 import {
   Table,
@@ -134,22 +134,16 @@ export function HomeWorkspace({ onOpenPreferences }: HomeWorkspaceProps) {
               </div>
               <CardDescription>{t(status.descriptionKey)}</CardDescription>
             </CardHeader>
-            <CardContent className="mt-auto space-y-4">
-              <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-sm font-medium">
-                <CircleAlert className="size-4 text-warning" aria-hidden="true" />
-                {t('home.status.backend.label')}
-              </div>
-              <ul className="space-y-2 text-sm leading-6 text-muted-foreground">
-                {status.blockerKeys.map((key) => (
-                  <li key={key} className="flex gap-2">
-                    <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
-                    <span>{t(key)}</span>
-                  </li>
-                ))}
-              </ul>
-              <Button type="button" size="sm" variant="outline" onClick={() => setIntegrationOpen(true)}>
-                {t('home.status.backend.action')}
-              </Button>
+            <CardContent className="mt-auto">
+              <UnavailableState
+                title={t('home.status.backend.label')}
+                details={status.blockerKeys.map((key) => t(key))}
+                action={
+                  <Button type="button" size="sm" variant="outline" onClick={() => setIntegrationOpen(true)}>
+                    {t('home.status.backend.action')}
+                  </Button>
+                }
+              />
             </CardContent>
           </Card>
 
