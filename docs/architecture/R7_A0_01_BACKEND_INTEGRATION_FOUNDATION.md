@@ -1,9 +1,12 @@
 # R7-A0.01 — Integrated Backend Readiness & Frontend Contract Foundation
 
 **Status:** contract foundation implemented; **no React-to-Python connection was implemented in this batch**.
-**Superseded in part:** R7-A0.02 now connects `health.check` only; the capability
-map, D-07 boundary, and every other statement here still apply. See
-[`R7_A0_02_HEALTH_CHECK_INTEGRATION.md`](R7_A0_02_HEALTH_CHECK_INTEGRATION.md).
+**Superseded in part:** R7-A0.02 connected `health.check`, and R7-A0.03 added
+`health.ready`, `app.info`, and `app.features`; the capability map, D-07
+boundary, and every other statement here still apply. See
+[`R7_A0_02_HEALTH_CHECK_INTEGRATION.md`](R7_A0_02_HEALTH_CHECK_INTEGRATION.md)
+and
+[`R7_A0_03_READ_ONLY_CAPABILITIES.md`](R7_A0_03_READ_ONLY_CAPABILITIES.md).
 **Baseline:** `main` @ `faeaa42` (PR #396 merged).
 **Date:** 2026-12-25.
 **D-07:** **DESIGN PROPOSED — ACCEPTANCE PENDING.** Independent review is still required.

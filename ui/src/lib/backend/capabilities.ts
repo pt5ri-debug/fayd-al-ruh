@@ -7,7 +7,7 @@ import type { OperationId } from '@/lib/backend/contract'
  *
  * `SAFE_TO_INTEGRATE` means the Python operation exists and its authorization
  * semantics are established, with no owner selection in the request. Only the
- * explicitly marked ``live`` entry is connected; every other connected claim
+ * explicitly marked ``live`` entries are connected; every other connected claim
  * still needs an approved desktop bridge.
  */
 export type CapabilityClassification =
@@ -43,8 +43,8 @@ export const CAPABILITY_CLASSIFICATIONS: readonly CapabilityClassification[] = [
  *
  * An operation id is present only when a real Python/HTTP operation exists.
  * `null` means no versioned operation exists yet, so the UI must not imply one.
- * D-07 is the trusted profile-to-owner mapping and remains
- * DESIGN PROPOSED — ACCEPTANCE PENDING.
+ * R7-A0.03 connects four read-only operations. D-07 is the trusted
+ * profile-to-owner mapping and remains DESIGN PROPOSED — ACCEPTANCE PENDING.
  */
 export const CAPABILITIES: readonly CapabilityDefinition[] = [
   {
@@ -62,11 +62,12 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     id: 'home.readiness',
     workspace: 'home',
     operation: 'health.ready',
-    classification: 'CONTRACT_READY_APPROVAL_REQUIRED',
+    classification: 'SAFE_TO_INTEGRATE',
     readOnly: true,
     requiresActor: false,
-    ownerScoped: true,
-    approvalGate: 'desktop-ipc',
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
   },
   {
     id: 'home.dashboard',
@@ -287,6 +288,28 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     requiresActor: true,
     ownerScoped: true,
     approvalGate: 'D-07',
+  },
+  {
+    id: 'settings.app-info',
+    workspace: 'settings',
+    operation: 'app.info',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
+  },
+  {
+    id: 'settings.runtime-features',
+    workspace: 'settings',
+    operation: 'app.features',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
   },
   {
     id: 'settings.api-status',

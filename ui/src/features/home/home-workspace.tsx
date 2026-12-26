@@ -13,6 +13,7 @@ import { useState } from 'react'
 
 import { WORKSPACES, type WorkspaceId } from '@/app/workspaces'
 import { BackendHealthPanel } from '@/components/backend-health'
+import { BackendReadinessPanel } from '@/components/backend-readiness'
 import { CapabilityOverview } from '@/components/capability-status'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceLinkCard } from '@/components/layout/workspace-link-card'
@@ -105,6 +106,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
         />
 
         <BackendHealthPanel />
+        <BackendReadinessPanel />
         <Card>
           <CardHeader>
             <CardTitle>{t('home.status.backend.title')}</CardTitle>

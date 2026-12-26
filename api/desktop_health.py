@@ -1,37 +1,45 @@
-"""The one approved desktop health operation.
+"""The approved desktop health and readiness operations.
 
-R7-A0.01 measured ``GET /health`` as the only capability whose Python operation
-exists and whose authorization semantics are already established: it returns
-three fixed fields, reads no owner store, carries no token, and exposes no
-memory content.
+``GET /health`` and ``GET /ready`` are the two Local API endpoints whose Python
+implementations exist and whose authorization semantics are already established:
+both are unauthenticated, return only a fixed public payload, read no owner
+store, carry no token, and expose no memory content.
 
-This module is the narrow server-side half of the first React-to-Python slice.
-The desktop workspace server calls :func:`health_check_response` for one exact
-route and one exact operation. It never proxies another path, never forwards a
-bearer token, and never accepts an owner or actor from the frontend.
+The desktop workspace server calls :func:`health_check_response` and
+:func:`ready_check_response` for two exact same-origin routes. It never proxies
+another path, never forwards a bearer token, and never accepts an owner or actor
+from the frontend.
 """
 
 from __future__ import annotations
 
 import http.client
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-DESKTOP_CONTRACT_VERSION = "1.0"
+from api.desktop_contract import (
+    DESKTOP_CONTRACT_VERSION,
+    failure_response,
+    success_response,
+    validate_operation_request,
+)
+from api.desktop_routes import HEALTH_ROUTE, READY_ROUTE
+
 HEALTH_OPERATION = "health.check"
+READY_OPERATION = "health.ready"
 LOCAL_API_SERVICE = "fayd-al-ruh-local-api"
 LOCAL_API_HEALTH_PATH = "/health"
+LOCAL_API_READY_PATH = "/ready"
 
 HEALTH_MIN_TIMEOUT_MS = 250
 HEALTH_MAX_TIMEOUT_MS = 3_000
+READY_MIN_TIMEOUT_MS = 250
+READY_MAX_TIMEOUT_MS = 5_000
 DESKTOP_HEALTH_BODY_BYTES = 4_096
 LOCAL_API_HEALTH_BYTES = 65_536
 
-_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
-_REQUEST_KEYS = frozenset({"contract_version", "operation", "request_id", "timeout_ms", "payload"})
 _RESULT_KEYS = frozenset({"status", "service", "contract_version"})
 
 
@@ -51,7 +59,7 @@ class HealthTarget:
 
 @dataclass(frozen=True)
 class HealthProbe:
-    """One normalized health observation.
+    """One normalized health or readiness observation.
 
     ``result`` is populated only from the Local API's own three public fields.
     No exception text, filesystem path, token, owner, or session detail is kept.
@@ -75,17 +83,19 @@ def unavailable_probe(message: str = "The local Python service is not reachable.
     )
 
 
-def timeout_probe() -> HealthProbe:
+def timeout_probe(
+    message: str = "The Python health check timed out before the local service answered.",
+) -> HealthProbe:
     return HealthProbe(
         ok=False,
         category="failed",
         code="TIMEOUT",
-        message="The Python health check timed out before the local service answered.",
+        message=message,
         retryable=True,
     )
 
 
-def invalid_probe(message: str = "The Python service returned an invalid health response.") -> HealthProbe:
+def invalid_probe(message: str = "The Python service returned an invalid response.") -> HealthProbe:
     return HealthProbe(
         ok=False,
         category="invalid",
@@ -137,39 +147,37 @@ def resolve_health_target(settings_store: Any | None = None) -> HealthTarget:
     return HealthTarget(host=host, port=port, source="settings")
 
 
-def _http_failure(status: int) -> HealthProbe:
+def _http_failure(status: int, *, label: str) -> HealthProbe:
     if status in (401, 403):
         return HealthProbe(
             ok=False,
             category="unauthorized",
             code="AUTH_REQUIRED",
-            message="The local Python service refused the health request.",
+            message=f"The local Python service refused the {label} request.",
             retryable=False,
         )
     if status in (400, 404, 405, 422):
-        return invalid_probe("The local Python service did not expose the expected health endpoint.")
+        return invalid_probe(f"The local Python service did not expose the expected {label} endpoint.")
     if status == 429 or status >= 500:
         return unavailable_probe("The local Python service is unavailable.")
     return HealthProbe(
         ok=False,
         category="failed",
         code="FAILED",
-        message="The local Python service rejected the health check.",
+        message=f"The local Python service rejected the {label} check.",
         retryable=True,
     )
 
 
-def probe_local_health(
+def _probe_local_status(
     *,
+    path: str,
+    expected_status: str,
+    label: str,
     timeout_seconds: float = 1.5,
     target: HealthTarget | None = None,
 ) -> HealthProbe:
-    """Read ``GET /health`` from the configured loopback Local API.
-
-    The request deliberately carries no ``Authorization`` header and no owner
-    identifier. The response is accepted only when it is the documented three
-    public fields of the existing health handler.
-    """
+    """Read one fixed, unauthenticated Local API status endpoint."""
 
     resolved = target if target is not None else resolve_health_target()
     if not resolved.usable:
@@ -180,41 +188,51 @@ def probe_local_health(
     try:
         connection.request(
             "GET",
-            LOCAL_API_HEALTH_PATH,
+            path,
             headers={"Accept": "application/json", "Connection": "close"},
         )
         response = connection.getresponse()
         body = response.read(LOCAL_API_HEALTH_BYTES + 1)
         if len(body) > LOCAL_API_HEALTH_BYTES:
-            return invalid_probe("The Python health response exceeded the allowed size.")
+            return invalid_probe(f"The Python {label} response exceeded the allowed size.")
         if response.status != 200:
-            return _http_failure(response.status)
+            return _http_failure(response.status, label=label)
         content_type = str(response.getheader("Content-Type") or "")
         if not content_type.lower().startswith("application/json"):
-            return invalid_probe("The Python health response was not JSON.")
+            return invalid_probe(f"The Python {label} response was not JSON.")
         try:
             payload = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            return invalid_probe("The Python health response was not valid JSON.")
+            return invalid_probe(f"The Python {label} response was not valid JSON.")
         if not isinstance(payload, dict) or set(payload) != _RESULT_KEYS:
-            return invalid_probe("The Python health response did not match the public health contract.")
-        if payload.get("status") != "ok":
-            return invalid_probe("The Python health response did not report the service as ok.")
+            return invalid_probe(
+                f"The Python {label} response did not match the public {label} contract."
+            )
+        if payload.get("status") != expected_status:
+            return invalid_probe(
+                f"The Python {label} response did not report the expected status."
+            )
         if payload.get("service") != LOCAL_API_SERVICE:
-            return invalid_probe("The Python health response named a different service.")
+            return invalid_probe(f"The Python {label} response named a different service.")
         version = payload.get("contract_version")
         if not isinstance(version, str) or not version or len(version) > 64:
-            return invalid_probe("The Python health response carried no usable contract version.")
+            return invalid_probe(
+                f"The Python {label} response carried no usable contract version."
+            )
         result = {
-            "status": "ok",
+            "status": expected_status,
             "service": LOCAL_API_SERVICE,
             "contract_version": version,
         }
         return HealthProbe(ok=True, result=result, category="", code="", message="", retryable=False)
     except TimeoutError:
-        return timeout_probe()
+        return timeout_probe(
+            f"The Python {label} check timed out before the local service answered."
+        )
     except (ConnectionError, OSError):
-        return unavailable_probe("The local Python service is not reachable on its configured loopback endpoint.")
+        return unavailable_probe(
+            "The local Python service is not reachable on its configured loopback endpoint."
+        )
     finally:
         try:
             connection.close()
@@ -222,83 +240,62 @@ def probe_local_health(
             pass
 
 
-def _failure(
+def probe_local_health(
     *,
-    request_id: str,
-    status: int,
-    category: str,
-    code: str,
-    message: str,
-    retryable: bool,
-) -> tuple[int, dict[str, Any]]:
-    return status, {
-        "contract_version": DESKTOP_CONTRACT_VERSION,
-        "operation": HEALTH_OPERATION,
-        "request_id": request_id,
-        "ok": False,
-        "error": {
-            "category": category,
-            "code": code,
-            "message": message,
-            "retryable": retryable,
-        },
-    }
+    timeout_seconds: float = 1.5,
+    target: HealthTarget | None = None,
+) -> HealthProbe:
+    """Read ``GET /health`` from the configured loopback Local API."""
+
+    return _probe_local_status(
+        path=LOCAL_API_HEALTH_PATH,
+        expected_status="ok",
+        label="health",
+        timeout_seconds=timeout_seconds,
+        target=target,
+    )
 
 
-def _safe_request_id(value: object) -> str:
-    if isinstance(value, str) and _REQUEST_ID_RE.fullmatch(value):
-        return value
-    return "invalid-request"
+def probe_local_ready(
+    *,
+    timeout_seconds: float = 2.0,
+    target: HealthTarget | None = None,
+) -> HealthProbe:
+    """Read ``GET /ready`` from the configured loopback Local API."""
+
+    return _probe_local_status(
+        path=LOCAL_API_READY_PATH,
+        expected_status="ready",
+        label="readiness",
+        timeout_seconds=timeout_seconds,
+        target=target,
+    )
 
 
-def _valid_request(value: object) -> tuple[dict[str, Any] | None, str, str]:
-    request_id = _safe_request_id(value.get("request_id") if isinstance(value, dict) else None)
-    if not isinstance(value, dict) or set(value) != _REQUEST_KEYS:
-        return None, request_id, "INVALID_REQUEST"
-    if value.get("contract_version") != DESKTOP_CONTRACT_VERSION:
-        return None, request_id, "INVALID_REQUEST"
-    operation = value.get("operation")
-    if operation != HEALTH_OPERATION:
-        code = "UNSUPPORTED_OPERATION" if isinstance(operation, str) else "INVALID_REQUEST"
-        return None, request_id, code
-    if not isinstance(value.get("request_id"), str) or not _REQUEST_ID_RE.fullmatch(value["request_id"]):
-        return None, request_id, "INVALID_REQUEST"
-    timeout = value.get("timeout_ms")
-    if (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, int)
-        or timeout < HEALTH_MIN_TIMEOUT_MS
-        or timeout > HEALTH_MAX_TIMEOUT_MS
-    ):
-        return None, request_id, "INVALID_REQUEST"
-    payload = value.get("payload")
-    if not isinstance(payload, dict) or payload:
-        return None, request_id, "INVALID_REQUEST"
-    return value, request_id, ""
-
-
-def health_check_response(
+def _operation_response(
     request: object,
     *,
-    probe: Callable[[float], HealthProbe] | None = None,
+    operation: str,
+    max_timeout_ms: int,
+    expected_status: str,
+    label: str,
+    probe: Callable[[float], HealthProbe] | None,
+    default_probe: Callable[[float], HealthProbe],
 ) -> tuple[int, dict[str, Any]]:
-    """Validate one desktop envelope and return one contract response.
-
-    The function is deliberately operation-specific. An unsupported operation
-    is refused rather than forwarded, which is what keeps this from becoming a
-    generic Python invocation bridge.
-    """
-
-    validated, request_id, code = _valid_request(request)
+    validated, request_id, code = validate_operation_request(
+        request,
+        operation=operation,
+        max_timeout_ms=max_timeout_ms,
+    )
     if validated is None:
         message = (
-            "This bridge exposes only the health.check operation."
+            f"This bridge does not expose the requested operation; only {operation} is served here."
             if code == "UNSUPPORTED_OPERATION"
-            else "The desktop health request did not match DesktopOperationRequest.v1."
+            else f"The desktop {label} request did not match DesktopOperationRequest.v1."
         )
-        return _failure(
+        return 400, failure_response(
+            operation=operation,
             request_id=request_id,
-            status=400,
             category="invalid",
             code=code,
             message=message,
@@ -307,47 +304,43 @@ def health_check_response(
 
     timeout_seconds = int(validated["timeout_ms"]) / 1000.0
     try:
-        observation = (probe or (lambda timeout: probe_local_health(timeout_seconds=timeout)))(
-            timeout_seconds
-        )
+        observation = (probe or default_probe)(timeout_seconds)
     except Exception:
-        return _failure(
+        return 503, failure_response(
+            operation=operation,
             request_id=request_id,
-            status=503,
             category="unavailable",
             code="UNAVAILABLE",
-            message="The Python health check could not be completed.",
+            message=f"The Python {label} check could not be completed.",
             retryable=True,
         )
 
     if not isinstance(observation, HealthProbe):
-        return _failure(
+        return 503, failure_response(
+            operation=operation,
             request_id=request_id,
-            status=503,
             category="failed",
             code="FAILED",
-            message="The Python health check returned an invalid observation.",
+            message=f"The Python {label} check returned an invalid observation.",
             retryable=True,
         )
 
     if observation.ok:
         result = dict(observation.result or {})
-        if set(result) != _RESULT_KEYS or not all(isinstance(value, str) for value in result.values()):
-            return _failure(
+        if (
+            set(result) != _RESULT_KEYS
+            or not all(isinstance(value, str) for value in result.values())
+            or result.get("status") != expected_status
+        ):
+            return 502, failure_response(
+                operation=operation,
                 request_id=request_id,
-                status=502,
                 category="invalid",
                 code="INVALID_RESPONSE",
-                message="The Python health check returned an invalid result.",
+                message=f"The Python {label} check returned an invalid result.",
                 retryable=False,
             )
-        return 200, {
-            "contract_version": DESKTOP_CONTRACT_VERSION,
-            "operation": HEALTH_OPERATION,
-            "request_id": request_id,
-            "ok": True,
-            "result": result,
-        }
+        return 200, success_response(operation=operation, request_id=request_id, result=result)
 
     if observation.code == "TIMEOUT":
         status = 504
@@ -359,13 +352,49 @@ def health_check_response(
         status = 503
     else:
         status = 500
-    return _failure(
+    return status, failure_response(
+        operation=operation,
         request_id=request_id,
-        status=status,
         category=observation.category,
         code=observation.code,
         message=observation.message,
         retryable=observation.retryable,
+    )
+
+
+def health_check_response(
+    request: object,
+    *,
+    probe: Callable[[float], HealthProbe] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Validate one health envelope and return one contract response."""
+
+    return _operation_response(
+        request,
+        operation=HEALTH_OPERATION,
+        max_timeout_ms=HEALTH_MAX_TIMEOUT_MS,
+        expected_status="ok",
+        label="health",
+        probe=probe,
+        default_probe=lambda timeout: probe_local_health(timeout_seconds=timeout),
+    )
+
+
+def ready_check_response(
+    request: object,
+    *,
+    probe: Callable[[float], HealthProbe] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Validate one readiness envelope and return one contract response."""
+
+    return _operation_response(
+        request,
+        operation=READY_OPERATION,
+        max_timeout_ms=READY_MAX_TIMEOUT_MS,
+        expected_status="ready",
+        label="readiness",
+        probe=probe,
+        default_probe=lambda timeout: probe_local_ready(timeout_seconds=timeout),
     )
 
 
@@ -374,13 +403,21 @@ __all__ = [
     "HEALTH_MAX_TIMEOUT_MS",
     "HEALTH_MIN_TIMEOUT_MS",
     "HEALTH_OPERATION",
+    "HEALTH_ROUTE",
     "LOCAL_API_HEALTH_PATH",
+    "LOCAL_API_READY_PATH",
     "LOCAL_API_SERVICE",
+    "READY_MAX_TIMEOUT_MS",
+    "READY_MIN_TIMEOUT_MS",
+    "READY_OPERATION",
+    "READY_ROUTE",
     "HealthProbe",
     "HealthTarget",
     "health_check_response",
     "invalid_probe",
     "probe_local_health",
+    "probe_local_ready",
+    "ready_check_response",
     "resolve_health_target",
     "timeout_probe",
     "unavailable_probe",
