@@ -57,12 +57,16 @@ The same launcher is a visible sidebar action in the Tkinter window (**AI
 Interaction → React workspace (new UI)**), so the new interface is reachable from
 the application a user already runs as well as from the CLI.
 
-The launcher serves only the generated `ui/dist` files. It does not proxy the
-Python API, expose its bearer token, or manufacture backend data; the React
-workspace keeps its honest **Backend not connected** state until the separately
-approved IPC/API contract exists. A source checkout builds the frontend on first
-launch (or after a frontend update); a wheel or portable bundle carries the
-generated files as read-only assets.
+The launcher serves the generated `ui/dist` files and exactly one approved
+same-origin operation: `POST /api/health` validates a `DesktopOperationRequest.v1`
+envelope for `health.check` and reads the loopback Python API's `GET /health`.
+It adds no generic proxy, exposes no bearer token, accepts no owner, and reads
+no memory or character data. The React workspace therefore reports its real
+Python health (connected, unavailable, unauthorized, invalid, or failed) while
+every owner-scoped capability remains outside React until D-07 and a specific
+operation are approved. A source checkout builds the frontend on first launch
+(or after a frontend update); a wheel or portable bundle carries the generated
+files as read-only assets.
 
 ## Domain identity: a petroleum-engineering mind
 

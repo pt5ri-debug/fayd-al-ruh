@@ -6,9 +6,9 @@ import type { OperationId } from '@/lib/backend/contract'
  * How a real backend capability relates to this React workspace.
  *
  * `SAFE_TO_INTEGRATE` means the Python operation exists and its authorization
- * semantics are established, with no owner selection in the request. It does
- * **not** mean this build is connected. Every connected claim still needs an
- * approved desktop bridge.
+ * semantics are established, with no owner selection in the request. Only the
+ * explicitly marked ``live`` entry is connected; every other connected claim
+ * still needs an approved desktop bridge.
  */
 export type CapabilityClassification =
   | 'SAFE_TO_INTEGRATE'
@@ -27,6 +27,8 @@ export interface CapabilityDefinition {
   readonly requiresActor: boolean
   readonly ownerScoped: boolean
   readonly approvalGate: CapabilityApprovalGate
+  /** True only for an operation this build really calls. */
+  readonly live?: boolean
 }
 
 export const CAPABILITY_CLASSIFICATIONS: readonly CapabilityClassification[] = [
@@ -54,6 +56,7 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     requiresActor: false,
     ownerScoped: false,
     approvalGate: 'none',
+    live: true,
   },
   {
     id: 'home.readiness',

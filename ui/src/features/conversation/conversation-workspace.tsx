@@ -24,7 +24,6 @@ import {
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { UnavailableState } from '@/components/ui/states'
 import { Textarea } from '@/components/ui/textarea'
-import { backendStatus } from '@/lib/backend/status'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
@@ -59,7 +58,6 @@ function countKind(kind: CharacterKind): number {
 
 export function ConversationWorkspace() {
   const { t } = useI18n()
-  const status = backendStatus()
   const [filter, setFilter] = useState<CharacterFilter>('all')
   const visibleModes = ANSWERING_MODES.filter((mode) => filter === 'all' || mode.kind === filter)
 
@@ -85,7 +83,7 @@ export function ConversationWorkspace() {
             <UnavailableState
               title={t('conversation.unavailable.title')}
               description={t('conversation.unavailable.description')}
-              details={status.blockerKeys.slice(0, 2).map((key) => t(key))}
+              details={[t('conversation.unavailable.reasonOwner'), t('conversation.unavailable.reasonHealthOnly')]}
             />
 
             <div className="flex min-h-44 flex-col justify-center rounded-xl border border-dashed bg-muted/25 p-6 text-center">

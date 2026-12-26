@@ -170,7 +170,7 @@ describe('desktop operation contract', () => {
     expect(NOT_CONNECTED_ERROR).toMatchObject({
       category: 'unavailable',
       code: 'NOT_CONNECTED',
-      retryable: false,
+      retryable: true,
     })
     expect(cancelledError()).toMatchObject({ category: 'failed', code: 'CANCELLED' })
     expect(unsupportedOperationError()).toMatchObject({

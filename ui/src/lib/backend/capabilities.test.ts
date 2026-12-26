@@ -40,7 +40,9 @@ describe('workspace capability map', () => {
       requiresActor: false,
       ownerScoped: false,
       approvalGate: 'none',
+      live: true,
     })
+    expect(CAPABILITIES.filter((item) => item.live === true)).toHaveLength(1)
     expect(capabilityById('characters.identities')).toMatchObject({
       operation: 'characters.list',
       classification: 'CONTRACT_READY_APPROVAL_REQUIRED',

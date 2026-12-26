@@ -1,5 +1,6 @@
 import { Info, Settings2, ShieldCheck } from 'lucide-react'
 
+import { BackendHealthPanel } from '@/components/backend-health'
 import { CapabilityStatusPanel } from '@/components/capability-status'
 import { PreferencesForm } from '@/components/preferences-form'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
@@ -11,10 +12,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { UnavailableState } from '@/components/ui/states'
 import { APP_STACK, APP_VERSION } from '@/app/config'
 import { CAPABILITIES } from '@/lib/backend/capabilities'
-import { backendStatus } from '@/lib/backend/status'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
@@ -31,7 +30,6 @@ export interface SettingsWorkspaceProps {
 
 export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
   const { t } = useI18n()
-  const status = backendStatus()
 
   return (
     <div className="space-y-8">
@@ -62,11 +60,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         </Card>
 
         <div className="space-y-6">
-          <UnavailableState
-            title={t('settings.integration.title')}
-            description={t('settings.integration.description')}
-            details={status.blockerKeys.slice(0, 3).map((key) => t(key))}
-          />
+          <BackendHealthPanel />
 
           <Card>
             <CardHeader>
