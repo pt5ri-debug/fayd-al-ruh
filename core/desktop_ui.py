@@ -57,6 +57,7 @@ from api.desktop_routes import (
 
 from core import paths
 from core.best_effort import best_effort
+from core.desktop_runtime import DesktopRuntime
 
 DEFAULT_HOST = "127.0.0.1"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -177,18 +178,31 @@ class UiBuildResult:
 
 @dataclass(frozen=True)
 class UiLaunch:
-    """A running desktop workspace server."""
+    """A running desktop workspace server and the Local API it supervises."""
 
     assets: UiAssets
     server: DesktopUiServer
     url: str
     browser_opened: bool
+    runtime: DesktopRuntime | None = None
+    owns_runtime: bool = False
+
+    def stop(self) -> None:
+        """Stop the workspace, then any Local API this launch owns."""
+        self.server.stop()
+        if self.runtime is not None and self.owns_runtime:
+            self.runtime.stop()
 
     def as_dict(self) -> dict[str, object]:
         return {
             "url": self.url,
             "browser_opened": self.browser_opened,
             "assets": self.assets.as_dict(),
+            "local_api": (
+                self.runtime.snapshot().to_primitive()
+                if self.runtime is not None
+                else None
+            ),
         }
 
 
@@ -657,24 +671,45 @@ def launch_ui(
     ready_probe: Callable[[float], Any] | None = None,
     app_info_provider: Callable[[], Any] | None = None,
     app_features_provider: Callable[[], Any] | None = None,
+    runtime: DesktopRuntime | None = None,
+    start_local_api: bool = True,
 ) -> UiLaunch:
     """Build if needed, serve the generated files, and optionally open a browser."""
     assets = ensure_assets(build=build, auto_build=auto_build, ui_dir=ui_dir, runner=runner)
-    server = DesktopUiServer(
-        assets,
-        port=port,
-        health_probe=health_probe,
-        ready_probe=ready_probe,
-        app_info_provider=app_info_provider,
-        app_features_provider=app_features_provider,
+    active_runtime = runtime
+    owns_runtime = False
+    if active_runtime is None and start_local_api:
+        active_runtime = DesktopRuntime()
+        owns_runtime = True
+    if active_runtime is not None:
+        active_runtime.start()
+    try:
+        server = DesktopUiServer(
+            assets,
+            port=port,
+            health_probe=health_probe or (active_runtime.health_probe if active_runtime else None),
+            ready_probe=ready_probe or (active_runtime.ready_probe if active_runtime else None),
+            app_info_provider=app_info_provider,
+            app_features_provider=app_features_provider,
+        )
+        server.start()
+        opened = False
+        if open_browser:
+            opener = browser or (lambda url: webbrowser.open(url, new=2))
+            with best_effort("open the React desktop workspace in a browser"):
+                opened = bool(opener(server.url))
+    except Exception:
+        if owns_runtime and active_runtime is not None:
+            active_runtime.stop()
+        raise
+    return UiLaunch(
+        assets=assets,
+        server=server,
+        url=server.url,
+        browser_opened=opened,
+        runtime=active_runtime,
+        owns_runtime=owns_runtime,
     )
-    server.start()
-    opened = False
-    if open_browser:
-        opener = browser or (lambda url: webbrowser.open(url, new=2))
-        with best_effort("open the React desktop workspace in a browser"):
-            opened = bool(opener(server.url))
-    return UiLaunch(assets=assets, server=server, url=server.url, browser_opened=opened)
 
 
 _ACTIVE_LAUNCH: UiLaunch | None = None
@@ -693,6 +728,8 @@ def open_in_background(
     ready_probe: Callable[[float], Any] | None = None,
     app_info_provider: Callable[[], Any] | None = None,
     app_features_provider: Callable[[], Any] | None = None,
+    runtime: DesktopRuntime | None = None,
+    start_local_api: bool = True,
 ) -> UiLaunch:
     """Open the workspace and return, leaving it served by a daemon thread.
 
@@ -708,7 +745,7 @@ def open_in_background(
                 opener(_ACTIVE_LAUNCH.url)
         return _ACTIVE_LAUNCH
     if _ACTIVE_LAUNCH is not None:
-        _ACTIVE_LAUNCH.server.stop()
+        _ACTIVE_LAUNCH.stop()
     _ACTIVE_LAUNCH = launch_ui(
         build=build,
         auto_build=auto_build,
@@ -721,6 +758,8 @@ def open_in_background(
         ready_probe=ready_probe,
         app_info_provider=app_info_provider,
         app_features_provider=app_features_provider,
+        runtime=runtime,
+        start_local_api=start_local_api,
     )
     return _ACTIVE_LAUNCH
 
@@ -730,7 +769,7 @@ def stop_background_workspace() -> bool:
     global _ACTIVE_LAUNCH
     if _ACTIVE_LAUNCH is None:
         return False
-    _ACTIVE_LAUNCH.server.stop()
+    _ACTIVE_LAUNCH.stop()
     _ACTIVE_LAUNCH = None
     return True
 
@@ -758,11 +797,13 @@ def ui_status() -> dict[str, object]:
     status["health_route"] = HEALTH_ROUTE
     status["health_requires_token"] = False
     status["health_owner_scoped"] = False
+    status["local_api"] = DesktopRuntime().snapshot().to_primitive()
     return status
 
 
 def status_text() -> str:
     """The human-readable status the CLI prints."""
+    runtime = DesktopRuntime().snapshot()
     return "\n".join(
         [
             "React desktop workspace",
@@ -778,6 +819,7 @@ def status_text() -> str:
             "  info   : POST /api/app/info -> version, packaging, Python, offline state",
             "  features: POST /api/app/features -> fixed optional-runtime availability",
             "  note   : four read-only operations are connected; every owner-scoped capability remains gated by D-07.",
+            f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )
 

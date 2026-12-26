@@ -75,6 +75,9 @@ describe('BackendReadinessPanel', () => {
       expect(screen.getAllByText('Python service: check failed').length).toBeGreaterThan(0),
     )
     expect(screen.getByText(/did not answer within the request timeout/)).toBeInTheDocument()
+    expect(screen.getByText('The readiness probe timed out.')).toBeInTheDocument()
+    expect(screen.getByText('Last successful check')).toBeInTheDocument()
+    expect(screen.getByText('Last failed check')).toBeInTheDocument()
     expect(screen.queryByText('fayd-al-ruh-local-api')).not.toBeInTheDocument()
   })
 

@@ -47,6 +47,8 @@ describe('BackendHealthPanel', () => {
     )
     expect(screen.getByText('fayd-al-ruh-local-api')).toBeInTheDocument()
     expect(screen.getByText('DesktopOperationResponse.v1.0')).toBeInTheDocument()
+    expect(screen.getByText('Service lifecycle')).toBeInTheDocument()
+    expect(screen.getByText('Ready')).toBeInTheDocument()
     expect(
       screen.getByText(/Connected means only this health endpoint answered/),
     ).toBeInTheDocument()
@@ -97,6 +99,48 @@ describe('BackendHealthPanel', () => {
       expect(screen.getAllByText('Python health: check failed').length).toBeGreaterThan(0),
     )
     expect(screen.getByText(/did not answer within the request timeout/)).toBeInTheDocument()
+    expect(screen.getByText('The Python health check timed out.')).toBeInTheDocument()
+    expect(screen.getByText('Last successful check')).toBeInTheDocument()
+    expect(screen.getByText('Last failed check')).toBeInTheDocument()
     expect(screen.queryByText('fayd-al-ruh-local-api')).not.toBeInTheDocument()
+  })
+
+  it('does not keep a stale success on screen after a failed recheck', async () => {
+    const user = userEvent.setup()
+    let call = 0
+    const check = vi.fn(async () => {
+      call += 1
+      if (call === 1) return connected()
+      return {
+        state: 'unavailable' as const,
+        result: null,
+        error: {
+          category: 'unavailable' as const,
+          code: 'UNAVAILABLE' as const,
+          message: 'The Local API is disabled. Enable it in Local API settings.',
+          retryable: true,
+        },
+        requestId: 'req-failure-2',
+        checkedAt: '2026-12-25T10:31:00.000Z',
+      }
+    })
+    render(
+      <I18nProvider>
+        <BackendHealthProvider check={check} autoCheck={false}>
+          <BackendHealthPanel />
+        </BackendHealthProvider>
+      </I18nProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Check again/ }))
+    await waitFor(() => expect(screen.getByText('fayd-al-ruh-local-api')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Check again/ }))
+    await waitFor(() =>
+      expect(screen.getAllByText('Python health: unavailable').length).toBeGreaterThan(0),
+    )
+    expect(screen.queryByText('fayd-al-ruh-local-api')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('The Local API is disabled. Enable it in Local API settings.'),
+    ).toBeInTheDocument()
   })
 })

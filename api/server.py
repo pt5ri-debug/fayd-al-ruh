@@ -499,13 +499,7 @@ class _LocalApiHandler(BaseHTTPRequestHandler):
     def _handle_ready(self, params: dict[str, str], query: str) -> None:
         del params
         query_values(query, allowed=set())
-        session = self.api.session
-        try:
-            if session is None:
-                raise RuntimeError("the session is not initialized")
-            _ = session.memory
-        except Exception as error:
-            self.api._log_error(error)
+        if self.api.session is None:
             self._send_json(
                 {
                     "status": "unavailable",
@@ -515,6 +509,8 @@ class _LocalApiHandler(BaseHTTPRequestHandler):
                 status=503,
             )
             return
+        # Readiness is public. The session is opened once by the trusted service
+        # lifecycle; this route must not open or read an owner-scoped store.
         self._send_json(
             {
                 "status": "ready",

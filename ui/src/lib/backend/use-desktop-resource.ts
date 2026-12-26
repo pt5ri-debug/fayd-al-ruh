@@ -11,6 +11,8 @@ export interface DesktopResource<T> {
   readonly error: OperationError | null
   readonly requestId: string | null
   readonly checkedAt: string | null
+  readonly lastSuccessAt: string | null
+  readonly lastFailureAt: string | null
   readonly refresh: () => Promise<DesktopCallResult<T> | null>
 }
 
@@ -46,6 +48,8 @@ export function useDesktopResource<T>(
   const [error, setError] = useState<OperationError | null>(null)
   const [requestId, setRequestId] = useState<string | null>(null)
   const [checkedAt, setCheckedAt] = useState<string | null>(null)
+  const [lastSuccessAt, setLastSuccessAt] = useState<string | null>(null)
+  const [lastFailureAt, setLastFailureAt] = useState<string | null>(null)
   const sequence = useRef(0)
   const inFlight = useRef<AbortController | null>(null)
 
@@ -79,8 +83,10 @@ export function useDesktopResource<T>(
     setCheckedAt(next.checkedAt)
     if (next.state === 'success') {
       setData(next.result)
+      setLastSuccessAt(next.checkedAt)
     } else {
       setData(null)
+      setLastFailureAt(next.checkedAt)
     }
     return next
   }, [load])
@@ -99,7 +105,16 @@ export function useDesktopResource<T>(
   }, [options.auto, refresh])
 
   return useMemo(
-    () => ({ status, data, error, requestId, checkedAt, refresh }),
-    [checkedAt, data, error, refresh, requestId, status],
+    () => ({
+      status,
+      data,
+      error,
+      requestId,
+      checkedAt,
+      lastSuccessAt,
+      lastFailureAt,
+      refresh,
+    }),
+    [checkedAt, data, error, lastFailureAt, lastSuccessAt, refresh, requestId, status],
   )
 }

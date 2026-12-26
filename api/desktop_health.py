@@ -40,6 +40,12 @@ READY_MAX_TIMEOUT_MS = 5_000
 DESKTOP_HEALTH_BODY_BYTES = 4_096
 LOCAL_API_HEALTH_BYTES = 65_536
 
+#: The bridge must answer before the caller's own AbortController fires. Keeping
+#: a small margin means a slow or black-holed Local API produces our stable
+#: 504/503 envelope instead of a client-side timeout with no body.
+PROBE_SAFETY_MARGIN_SECONDS = 0.35
+PROBE_MINIMUM_SECONDS = 0.1
+
 _RESULT_KEYS = frozenset({"status", "service", "contract_version"})
 
 
@@ -272,6 +278,14 @@ def probe_local_ready(
     )
 
 
+def probe_budget_seconds(timeout_ms: int) -> float:
+    """The upstream budget left after reserving the caller's safety margin."""
+    return max(
+        PROBE_MINIMUM_SECONDS,
+        (float(timeout_ms) / 1000.0) - PROBE_SAFETY_MARGIN_SECONDS,
+    )
+
+
 def _operation_response(
     request: object,
     *,
@@ -302,7 +316,7 @@ def _operation_response(
             retryable=False,
         )
 
-    timeout_seconds = int(validated["timeout_ms"]) / 1000.0
+    timeout_seconds = probe_budget_seconds(int(validated["timeout_ms"]))
     try:
         observation = (probe or default_probe)(timeout_seconds)
     except Exception:
