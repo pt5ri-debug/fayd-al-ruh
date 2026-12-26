@@ -17,10 +17,12 @@ This module is that launch path:
   server, so the browser UI is a real delivered surface rather than a manual
   ``npm run dev`` step.
 
-The server is static-only. It does not proxy the Python local API, invent
-backend data, or expose a token. The React UI therefore keeps its honest
-"Backend not connected" state until the separately approved IPC/API contract
-exists.
+The server is static, plus **one** explicitly approved same-origin operation:
+``POST /api/health`` validates a ``DesktopOperationRequest.v1`` envelope for
+``health.check`` and reads the existing loopback Local API ``GET /health``. It
+proxies no other path, accepts no operation identifier beyond ``health.check``,
+and never reads, stores, or forwards the bearer token. Every other backend
+capability remains outside React.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from core import paths
@@ -352,7 +355,11 @@ def ensure_assets(
     return assets
 
 
-def _handler_for(root: Path) -> type[BaseHTTPRequestHandler]:
+def _handler_for(
+    root: Path,
+    *,
+    health_probe: Callable[[float], Any] | None = None,
+) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
 
     class UiRequestHandler(BaseHTTPRequestHandler):
@@ -363,10 +370,26 @@ def _handler_for(root: Path) -> type[BaseHTTPRequestHandler]:
             return
 
         def do_GET(self) -> None:
+            if self._is_health_path():
+                self._send_health(
+                    status=405,
+                    payload=None,
+                    allow="POST",
+                )
+                return
             self._serve(head=False)
 
         def do_HEAD(self) -> None:
+            if self._is_health_path():
+                self._send_health(status=405, payload=None, allow="POST")
+                return
             self._serve(head=True)
+
+        def do_POST(self) -> None:
+            if not self._is_health_path():
+                self.send_error(404, "Not found.")
+                return
+            self._serve_health()
 
         def _serve(self, *, head: bool) -> None:
             if not self._request_is_allowed():
@@ -390,6 +413,56 @@ def _handler_for(root: Path) -> type[BaseHTTPRequestHandler]:
             if not head:
                 self.wfile.write(payload)
 
+        def _serve_health(self) -> None:
+            from api.desktop_health import health_check_response
+
+            if not self._request_is_allowed() or not self._same_origin():
+                self._send_health(status=403, payload=None)
+                return
+            content_type = str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            try:
+                length = int(str(self.headers.get("Content-Length") or ""))
+            except ValueError:
+                length = -1
+            if content_type != "application/json" or length < 0 or length > 4_096:
+                status, response = health_check_response({})
+                self._send_health(status=status, payload=response)
+                return
+            body = self.rfile.read(length)
+            try:
+                request = json.loads(body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                request = {}
+            status, response = health_check_response(request, probe=health_probe)
+            self._send_health(status=status, payload=response)
+
+        def _send_health(
+            self,
+            *,
+            status: int,
+            payload: dict[str, object] | None,
+            allow: str = "",
+        ) -> None:
+            if payload is None:
+                self.send_response(status)
+                self.send_header("Allow", allow or "POST")
+                self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
+                self.close_connection = True
+                self.end_headers()
+                return
+            encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.send_header("Cache-Control", "no-store")
+            self.close_connection = True
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def _is_health_path(self) -> bool:
+            return urlsplit(self.path).path == "/api/health"
+
         def _request_is_allowed(self) -> bool:
             host = self.headers.get("Host", "")
             if not _loopback_url(host):
@@ -399,6 +472,19 @@ def _handler_for(root: Path) -> type[BaseHTTPRequestHandler]:
                 return False
             forwarded = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto")
             return not any(self.headers.get(header) for header in forwarded)
+
+        def _same_origin(self) -> bool:
+            """A browser bridge call must be exactly this workspace's origin.
+
+            A missing Origin is allowed for a local command-line probe; a
+            present Origin must name the same loopback host and port, so a
+            different local web page cannot drive this route.
+            """
+            origin = self.headers.get("Origin")
+            if not origin:
+                return True
+            parsed = urlsplit(origin)
+            return parsed.scheme in {"http", "https"} and parsed.netloc == self.headers.get("Host", "")
 
         def _target(self) -> Path | None:
             raw_path = unquote(urlsplit(self.path).path)
@@ -452,6 +538,7 @@ class DesktopUiServer:
         *,
         host: str = DEFAULT_HOST,
         port: int = DEFAULT_PORT,
+        health_probe: Callable[[float], Any] | None = None,
     ) -> None:
         if host not in {"127.0.0.1", "::1"}:
             raise ValueError("The desktop workspace server may bind only to loopback.")
@@ -461,7 +548,9 @@ class DesktopUiServer:
         if not bundle.ready:
             raise DesktopUiUnavailable(bundle.describe())
         self.assets = bundle
-        self._httpd = ThreadingHTTPServer((host, port), _handler_for(bundle.dist_dir))
+        self._httpd = ThreadingHTTPServer(
+            (host, port), _handler_for(bundle.dist_dir, health_probe=health_probe)
+        )
         self._httpd.daemon_threads = True
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
@@ -516,10 +605,11 @@ def launch_ui(
     ui_dir: Path | None = None,
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     browser: Callable[[str], bool] | None = None,
+    health_probe: Callable[[float], Any] | None = None,
 ) -> UiLaunch:
     """Build if needed, serve the generated files, and optionally open a browser."""
     assets = ensure_assets(build=build, auto_build=auto_build, ui_dir=ui_dir, runner=runner)
-    server = DesktopUiServer(assets, port=port)
+    server = DesktopUiServer(assets, port=port, health_probe=health_probe)
     server.start()
     opened = False
     if open_browser:
@@ -541,6 +631,7 @@ def open_in_background(
     ui_dir: Path | None = None,
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     browser: Callable[[str], bool] | None = None,
+    health_probe: Callable[[float], Any] | None = None,
 ) -> UiLaunch:
     """Open the workspace and return, leaving it served by a daemon thread.
 
@@ -565,6 +656,7 @@ def open_in_background(
         ui_dir=ui_dir,
         runner=runner,
         browser=browser,
+        health_probe=health_probe,
     )
     return _ACTIVE_LAUNCH
 
@@ -586,6 +678,11 @@ def ui_status() -> dict[str, object]:
     status["mode"] = "react-desktop-workspace"
     status["default_interface"] = "tkinter"
     status["backend_connected"] = False
+    status["connected_operations"] = ["health.check"]
+    status["health_operation"] = "health.check"
+    status["health_route"] = "/api/health"
+    status["health_requires_token"] = False
+    status["health_owner_scoped"] = False
     return status
 
 
@@ -601,7 +698,8 @@ def status_text() -> str:
             f"  legacy : {TKINTER_COMMAND} (Tkinter remains the default interface)",
             f"  build  : cd ui && {BUILD_COMMAND}",
             f"  install: cd ui && {INSTALL_COMMAND}",
-            "  note   : the React workspace does not call the Python API yet; it reports that boundary honestly.",
+            "  health : POST /api/health -> local API GET /health (no token, no owner, no memory)",
+            "  note   : only health.check is connected; every owner-scoped capability remains gated by D-07.",
         ]
     )
 

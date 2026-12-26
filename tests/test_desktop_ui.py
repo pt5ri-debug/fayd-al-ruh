@@ -189,6 +189,9 @@ def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) 
     assert status["mode"] == "react-desktop-workspace"
     assert status["default_interface"] == "tkinter"
     assert status["backend_connected"] is False
+    assert status["connected_operations"] == ["health.check"]
+    assert status["health_requires_token"] is False
+    assert status["health_owner_scoped"] is False
     assert status["launch_command"] == "python -m cli ui"
     assert status["tkinter_command"] == "python -m cli gui"
     assert json.loads(desktop_ui.status_json())["mode"] == "react-desktop-workspace"

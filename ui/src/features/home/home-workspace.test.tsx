@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { HomeWorkspace } from '@/features/home/home-workspace'
+import { BackendHealthProvider } from '@/lib/backend/health-provider'
 import { I18nProvider } from '@/lib/i18n/i18n-provider'
 
 describe('Home workspace', () => {
@@ -24,18 +25,19 @@ describe('Home workspace', () => {
     const user = userEvent.setup()
     render(
       <I18nProvider>
-        <HomeWorkspace onOpenPreferences={vi.fn()} />
+        <BackendHealthProvider autoCheck={false}>
+          <HomeWorkspace onOpenPreferences={vi.fn()} />
+        </BackendHealthProvider>
       </I18nProvider>,
     )
 
     expect(screen.getByRole('heading', { level: 1, name: /A clear starting point/ })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Python backend' })).toBeInTheDocument()
-    const unavailable = screen.getByRole('status')
-    expect(within(unavailable).getByText('Not connected')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Python health' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Python integration boundaries' })).toBeInTheDocument()
+    expect(screen.getAllByText('Not checked').length).toBeGreaterThan(0)
     expect(
-      within(unavailable).getByText('No approved Tauri IPC command contract exists for Python operations.'),
+      screen.getByText(/Connected means only this health endpoint answered/),
     ).toBeInTheDocument()
-    expect(within(unavailable).getAllByRole('listitem')).toHaveLength(4)
     expect(
       screen.getByRole('heading', { name: 'Integration readiness' }),
     ).toBeInTheDocument()

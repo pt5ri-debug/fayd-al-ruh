@@ -12,6 +12,7 @@ import {
 import { useState } from 'react'
 
 import { WORKSPACES, type WorkspaceId } from '@/app/workspaces'
+import { BackendHealthPanel } from '@/components/backend-health'
 import { CapabilityOverview } from '@/components/capability-status'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceLinkCard } from '@/components/layout/workspace-link-card'
@@ -24,10 +25,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { UnavailableState } from '@/components/ui/states'
 import { StatusIndicator } from '@/components/ui/status-indicator'
 import { IntegrationDialog } from '@/features/home/integration-dialog'
-import { backendStatus, isTauriRuntime } from '@/lib/backend/status'
+import { isTauriRuntime } from '@/lib/backend/status'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
@@ -49,7 +49,6 @@ const BOUNDARIES: readonly TranslationKey[] = [
 export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: HomeWorkspaceProps) {
   const { direction, locale, t } = useI18n()
   const [integrationOpen, setIntegrationOpen] = useState(false)
-  const status = backendStatus()
   const desktopShell = isTauriRuntime()
 
   return (
@@ -105,25 +104,16 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
           description={t('home.status.description')}
         />
 
-        <Card className="border-warning/25">
+        <BackendHealthPanel />
+        <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <CardTitle>{t('home.status.backend.title')}</CardTitle>
-              <StatusIndicator label={t(status.labelKey)} tone="warning" />
-            </div>
-            <CardDescription>{t(status.descriptionKey)}</CardDescription>
+            <CardTitle>{t('home.status.backend.title')}</CardTitle>
+            <CardDescription>{t('home.status.backend.description')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <UnavailableState
-              title={t('home.status.backend.label')}
-              details={status.blockerKeys.map((key) => t(key))}
-              detailsClassName="grid gap-x-8 gap-y-1 sm:grid-cols-2"
-              action={
-                <Button type="button" size="sm" variant="outline" onClick={() => setIntegrationOpen(true)}>
-                  {t('home.status.backend.action')}
-                </Button>
-              }
-            />
+            <Button type="button" size="sm" variant="outline" onClick={() => setIntegrationOpen(true)}>
+              {t('home.status.backend.action')}
+            </Button>
           </CardContent>
         </Card>
 

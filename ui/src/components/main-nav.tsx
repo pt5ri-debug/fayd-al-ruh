@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { IconButton } from '@/components/ui/icon-button'
-import { StatusIndicator } from '@/components/ui/status-indicator'
+import { BackendHealthIndicator } from '@/components/backend-health'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import { cn } from '@/lib/utils'
 
@@ -76,10 +76,7 @@ function DesktopNav({ activeWorkspace, onNavigate }: MainNavProps) {
 
         <div className="mt-auto rounded-xl border border-sidebar-border bg-background/45 p-2 xl:space-y-2.5 xl:p-3">
           <div className="flex items-center justify-center gap-2 xl:justify-start">
-            <span className="size-2.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
-            <span className="hidden text-xs font-medium text-muted-foreground xl:inline">
-              {t('header.status.backendDisconnected')}
-            </span>
+            <BackendHealthIndicator />
           </div>
           <p className="hidden text-xs leading-5 text-muted-foreground xl:block">{t('nav.notAuthorization')}</p>
         </div>
@@ -163,7 +160,7 @@ export function MobileNav({
         ) : null}
         <DropdownMenuSeparator />
         <div className="px-2 py-1.5">
-          <StatusIndicator label={t('header.status.backendDisconnected')} tone="warning" />
+          <BackendHealthIndicator />
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

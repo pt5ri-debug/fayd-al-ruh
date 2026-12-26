@@ -1,11 +1,12 @@
 /**
  * The versioned desktop-to-Python contract foundation.
  *
- * This module defines the shape a future authorized bridge must use. It does
- * **not** open a socket, import Tauri, read a token, or send a request. The
- * existing Python local API remains the authoritative implementation; the
- * desktop bridge that would call it is still gated by the approval work
- * documented in `docs/architecture/R7_A0_01_BACKEND_INTEGRATION_FOUNDATION.md`.
+ * This module defines the shape any authorized bridge must use. It does **not**
+ * open a socket, import Tauri, read a token, or send a request itself. The
+ * existing Python local API remains the authoritative implementation. Only
+ * ``health.check`` has an approved route today (R7-A0.02); every owner-scoped
+ * operation is still gated by the approval work documented in
+ * `docs/architecture/R7_A0_01_BACKEND_INTEGRATION_FOUNDATION.md`.
  */
 
 export const DESKTOP_CONTRACT_VERSION = '1.0' as const
@@ -293,6 +294,7 @@ export type OperationErrorCode =
   | 'AUTH_REQUIRED'
   | 'OWNER_DENIED'
   | 'INVALID_REQUEST'
+  | 'INVALID_RESPONSE'
   | 'IMPLICIT_IDENTITY'
   | 'CREDENTIAL_IN_PAYLOAD'
   | 'PAYLOAD_TOO_LARGE'
@@ -364,6 +366,7 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   'AUTH_REQUIRED',
   'OWNER_DENIED',
   'INVALID_REQUEST',
+  'INVALID_RESPONSE',
   'IMPLICIT_IDENTITY',
   'CREDENTIAL_IN_PAYLOAD',
   'PAYLOAD_TOO_LARGE',
@@ -625,8 +628,8 @@ export function operationFailure(
 export const NOT_CONNECTED_ERROR: OperationError = {
   category: 'unavailable',
   code: 'NOT_CONNECTED',
-  message: 'No approved desktop-to-Python bridge is connected in this build.',
-  retryable: false,
+  message: 'The desktop workspace could not reach its Python health route.',
+  retryable: true,
 }
 
 export function cancelledError(): OperationError {

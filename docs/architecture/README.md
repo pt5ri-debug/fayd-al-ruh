@@ -158,8 +158,13 @@ Each delivered phase has its own implementation report beside these documents:
   — the **R7-A0.01 frontend/backend readiness foundation**: the measured
   seven-workspace capability map, the versioned desktop request/response
   contract, stable error categories, the D-07-blocked set, and the shared
-  frontend status primitives. It implements **no** IPC/HTTP connection, owner
-  resolver, schema change, or D-07 behavior.
+  frontend status primitives. That batch implemented **no** IPC/HTTP connection,
+  owner resolver, schema change, or D-07 behavior.
+- [`R7_A0_02_HEALTH_CHECK_INTEGRATION.md`](R7_A0_02_HEALTH_CHECK_INTEGRATION.md)
+  — the **R7-A0.02 first safe vertical slice**: one same-origin
+  `POST /api/health` facade forwards only `health.check` to the loopback Local
+  API `GET /health`. No token reaches React, no owner is accepted, no memory is
+  read, and every owner-scoped operation remains gated by D-07.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

@@ -1,11 +1,11 @@
 import { Sparkles } from 'lucide-react'
 
 import type { WorkspaceId } from '@/app/workspaces'
+import { BackendHealthIndicator } from '@/components/backend-health'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { MobileNav } from '@/components/main-nav'
 import { ProfileMenu } from '@/components/profile-menu'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { StatusIndicator } from '@/components/ui/status-indicator'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 
 export interface AppHeaderProps {
@@ -46,11 +46,7 @@ export function AppHeader({
         </button>
 
         <div className="ms-auto flex items-center gap-2">
-          <StatusIndicator
-            label={t('header.status.backendDisconnected')}
-            tone="warning"
-            className="me-1 hidden lg:inline-flex"
-          />
+          <BackendHealthIndicator className="me-1 hidden lg:inline-flex" />
           <div className="hidden sm:block">
             <LanguageSwitcher />
           </div>

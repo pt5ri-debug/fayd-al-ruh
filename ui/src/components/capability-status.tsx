@@ -98,9 +98,14 @@ export function CapabilityStatusPanel({ capabilities, className }: CapabilitySta
                   ) : null}
                 </div>
               </div>
-              <Badge variant={CLASSIFICATION_VARIANTS[capability.classification]}>
-                {t(CLASSIFICATION_LABEL_KEYS[capability.classification])}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                {capability.live ? (
+                  <Badge variant="success">{t('capability.connected')}</Badge>
+                ) : null}
+                <Badge variant={CLASSIFICATION_VARIANTS[capability.classification]}>
+                  {t(CLASSIFICATION_LABEL_KEYS[capability.classification])}
+                </Badge>
+              </div>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-1.5 text-[0.7rem] text-muted-foreground">
