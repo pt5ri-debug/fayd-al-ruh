@@ -77,6 +77,12 @@ def _add_open_flags(
         help="leave the server running and return (the GUI uses this)",
     )
     parser.add_argument(
+        "--no-local-api",
+        action="store_true",
+        default=default,
+        help="leave the Local API alone (a caller manages it separately)",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=argparse.SUPPRESS if suppress_defaults else 0,
@@ -129,6 +135,7 @@ def _open(args: argparse.Namespace) -> int:
             auto_build=not bool(args.no_build),
             open_browser=not bool(args.no_browser),
             port=int(args.port),
+            start_local_api=not bool(args.no_local_api),
         )
     except DesktopUiUnavailable as error:
         print(str(error), file=sys.stderr)
@@ -153,7 +160,7 @@ def _open(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         print("\nStopping the React desktop workspace.")
     finally:
-        launch.server.stop()
+        launch.stop()
     return 0
 
 

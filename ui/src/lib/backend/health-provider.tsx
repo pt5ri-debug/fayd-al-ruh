@@ -25,6 +25,8 @@ export interface HealthSnapshot {
   readonly error: OperationError | null
   readonly requestId: string | null
   readonly checkedAt: string | null
+  readonly lastSuccessAt: string | null
+  readonly lastFailureAt: string | null
 }
 
 export interface BackendHealthContextValue {
@@ -38,6 +40,8 @@ const IDLE_SNAPSHOT: HealthSnapshot = {
   error: null,
   requestId: null,
   checkedAt: null,
+  lastSuccessAt: null,
+  lastFailureAt: null,
 }
 
 const IDLE_RESULT: HealthCheckResult = {
@@ -82,7 +86,12 @@ export function BackendHealthProvider({
     inFlight.current?.abort()
     const controller = new AbortController()
     inFlight.current = controller
-    setSnapshot((previous) => ({ ...previous, status: 'checking', error: null }))
+    setSnapshot((previous) => ({
+      ...previous,
+      status: 'checking',
+      result: null,
+      error: null,
+    }))
 
     let next: HealthCheckResult
     try {
@@ -102,13 +111,17 @@ export function BackendHealthProvider({
       }
     }
     if (requestSequence !== sequence.current) return next
-    setSnapshot({
+    setSnapshot((previous) => ({
       status: next.state,
       result: next.result,
       error: next.error,
       requestId: next.requestId,
       checkedAt: next.checkedAt,
-    })
+      lastSuccessAt:
+        next.state === 'connected' ? next.checkedAt : previous.lastSuccessAt,
+      lastFailureAt:
+        next.state === 'connected' ? previous.lastFailureAt : next.checkedAt,
+    }))
     return next
   }, [check])
 

@@ -112,6 +112,27 @@ def test_ready_is_public_and_reports_the_internal_components(server: LocalApiSer
     assert payload["status"] == "ready"
 
 
+def test_readiness_does_not_open_or_read_an_owner_scoped_memory_store(tmp_path: Path) -> None:
+    class SessionWithoutMemory:
+        actor = "fayd_al_ruh"
+        audit = type("Audit", (), {"log": lambda *args, **kwargs: None})()
+
+        @property
+        def memory(self) -> object:
+            raise AssertionError("readiness must not touch owner-scoped memory")
+
+    instance = LocalApiServer(
+        ApiConfig(host="127.0.0.1", port=0, data_root=tmp_path),
+        session=SessionWithoutMemory(),  # type: ignore[arg-type]
+    ).start()
+    try:
+        status, payload = _request(instance, "GET", "/ready")
+        assert status == 200
+        assert payload["status"] == "ready"
+    finally:
+        instance.stop()
+
+
 def test_authentication_is_required_and_a_bad_token_is_generic(server: LocalApiServer) -> None:
     status, payload = _request(server, "GET", "/v1/characters")
     assert status == 401

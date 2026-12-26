@@ -227,6 +227,10 @@ def test_open_flags_work_before_or_after_the_subcommand() -> None:
         assert args.build is True
         assert args.port == 8765
         assert args.no_browser is True
+        assert args.no_local_api is False
+
+    skipped = _parser().parse_args(["open", "--no-local-api"])
+    assert skipped.no_local_api is True
 
 
 def test_the_gui_sidebar_opens_the_react_workspace(tmp_path: Path) -> None:

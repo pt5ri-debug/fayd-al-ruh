@@ -51,6 +51,8 @@ function Probe() {
     <div>
       <span data-testid="health-status">{snapshot.status}</span>
       <span data-testid="health-request">{snapshot.requestId ?? 'none'}</span>
+      <span data-testid="health-last-success">{snapshot.lastSuccessAt ?? 'never'}</span>
+      <span data-testid="health-last-failure">{snapshot.lastFailureAt ?? 'never'}</span>
       <button type="button" onClick={() => void refresh()}>
         refresh
       </button>
@@ -69,6 +71,37 @@ describe('BackendHealthProvider', () => {
     await waitFor(() => expect(screen.getByTestId('health-status')).toHaveTextContent('connected'))
     expect(check).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('health-request')).toHaveTextContent('req-test-connected')
+    expect(screen.getByTestId('health-last-success')).toHaveTextContent(
+      '2026-12-25T00:00:00.000Z',
+    )
+    expect(screen.getByTestId('health-last-failure')).toHaveTextContent('never')
+  })
+
+  it('retains the last success when a later check fails', async () => {
+    const user = userEvent.setup()
+    let call = 0
+    const check = vi.fn(async () => {
+      call += 1
+      return call === 1 ? connected() : unavailable()
+    })
+    render(
+      <BackendHealthProvider check={check} autoCheck={false}>
+        <Probe />
+      </BackendHealthProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'refresh' }))
+    await waitFor(() => expect(screen.getByTestId('health-status')).toHaveTextContent('connected'))
+    await user.click(screen.getByRole('button', { name: 'refresh' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('health-status')).toHaveTextContent('unavailable'),
+    )
+    expect(screen.getByTestId('health-last-success')).toHaveTextContent(
+      '2026-12-25T00:00:00.000Z',
+    )
+    expect(screen.getByTestId('health-last-failure')).toHaveTextContent(
+      '2026-12-25T00:00:01.000Z',
+    )
   })
 
   it('does not check until asked when autoCheck is off', async () => {

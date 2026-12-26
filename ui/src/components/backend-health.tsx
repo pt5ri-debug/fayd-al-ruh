@@ -55,6 +55,16 @@ const ERROR_KEYS: Partial<Record<OperationErrorCode, TranslationKey>> = {
   FAILED: 'backend.health.reason.failed',
 }
 
+const LIFECYCLE_KEYS: Readonly<Record<HealthStatus, TranslationKey>> = {
+  idle: 'backend.lifecycle.state.unknown',
+  checking: 'backend.lifecycle.state.starting',
+  connected: 'backend.lifecycle.state.ready',
+  unavailable: 'backend.lifecycle.state.unavailable',
+  unauthorized: 'backend.lifecycle.state.failed',
+  invalid: 'backend.lifecycle.state.failed',
+  failed: 'backend.lifecycle.state.failed',
+}
+
 export interface BackendHealthIndicatorProps {
   className?: string
 }
@@ -82,11 +92,15 @@ export function BackendHealthPanel({ className }: BackendHealthPanelProps) {
   const { locale, t } = useI18n()
   const { refresh, snapshot } = useBackendHealth()
   const errorKey = snapshot.error ? ERROR_KEYS[snapshot.error.code] : undefined
-  const checked = snapshot.checkedAt ? new Date(snapshot.checkedAt) : null
-  const checkedLabel =
-    checked && !Number.isNaN(checked.getTime())
-      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(checked)
+  const formatTime = (value: string | null): string => {
+    const date = value ? new Date(value) : null
+    return date && !Number.isNaN(date.getTime())
+      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(date)
       : t('backend.health.neverChecked')
+  }
+  const checkedLabel = formatTime(snapshot.checkedAt)
+  const lastSuccessLabel = formatTime(snapshot.lastSuccessAt)
+  const lastFailureLabel = formatTime(snapshot.lastFailureAt)
 
   return (
     <Card className={cn('border-primary/20', className)}>
@@ -110,12 +124,29 @@ export function BackendHealthPanel({ className }: BackendHealthPanelProps) {
         <div className="rounded-lg border bg-muted/25 p-3 text-sm leading-6 text-muted-foreground">
           <p>{t(STATE_DETAIL_KEYS[snapshot.status])}</p>
           {errorKey ? <p className="mt-1">{t(errorKey)}</p> : null}
+          {snapshot.error ? (
+            <p className="mt-1 break-words font-mono text-xs">{snapshot.error.message}</p>
+          ) : null}
         </div>
 
         <dl className="grid gap-2 text-xs sm:grid-cols-2">
           <div className="flex items-center justify-between gap-3 border-b pb-2">
+            <dt className="text-muted-foreground">{t('backend.health.lifecycle')}</dt>
+            <dd className="font-mono text-foreground">
+              {t(LIFECYCLE_KEYS[snapshot.status])}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b pb-2">
             <dt className="text-muted-foreground">{t('backend.health.lastChecked')}</dt>
             <dd className="font-mono text-foreground">{checkedLabel}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b pb-2">
+            <dt className="text-muted-foreground">{t('backend.health.lastSuccess')}</dt>
+            <dd className="font-mono text-foreground">{lastSuccessLabel}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b pb-2">
+            <dt className="text-muted-foreground">{t('backend.health.lastFailure')}</dt>
+            <dd className="font-mono text-foreground">{lastFailureLabel}</dd>
           </div>
           <div className="flex items-center justify-between gap-3 border-b pb-2">
             <dt className="text-muted-foreground">{t('backend.health.operation')}</dt>

@@ -78,9 +78,15 @@ export interface BackendReadinessPanelProps {
 
 /** A real readiness probe, separate from health and honest about its scope. */
 export function BackendReadinessPanel({ className, load }: BackendReadinessPanelProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const resource = useDesktopResource(load ?? loadReadiness)
   const errorKey = resource.error ? ERROR_KEYS[resource.error.code] : undefined
+  const formatTime = (value: string | null): string => {
+    const date = value ? new Date(value) : null
+    return date && !Number.isNaN(date.getTime())
+      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(date)
+      : t('backend.health.neverChecked')
+  }
 
   return (
     <Card className={cn('border-primary/20', className)}>
@@ -104,7 +110,25 @@ export function BackendReadinessPanel({ className, load }: BackendReadinessPanel
         <div className="rounded-lg border bg-muted/25 p-3 text-sm leading-6 text-muted-foreground">
           <p>{t(STATE_DETAIL_KEYS[resource.status])}</p>
           {errorKey ? <p className="mt-1">{t(errorKey)}</p> : null}
+          {resource.error ? (
+            <p className="mt-1 break-words font-mono text-xs">{resource.error.message}</p>
+          ) : null}
         </div>
+
+        <dl className="grid gap-2 text-xs sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-3 border-b pb-2">
+            <dt className="text-muted-foreground">{t('backend.health.lastChecked')}</dt>
+            <dd className="font-mono text-foreground">{formatTime(resource.checkedAt)}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b pb-2">
+            <dt className="text-muted-foreground">{t('backend.health.lastSuccess')}</dt>
+            <dd className="font-mono text-foreground">{formatTime(resource.lastSuccessAt)}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b pb-2">
+            <dt className="text-muted-foreground">{t('backend.health.lastFailure')}</dt>
+            <dd className="font-mono text-foreground">{formatTime(resource.lastFailureAt)}</dd>
+          </div>
+        </dl>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
