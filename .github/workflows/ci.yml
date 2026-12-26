@@ -125,6 +125,7 @@ jobs:
           tests/test_desktop_readonly.py
           tests/test_desktop_ui.py
           tests/test_local_api_lifecycle.py
+          tests/test_local_api.py
 
       - name: Build the React workspace
         working-directory: ui
