@@ -15,11 +15,12 @@ from api.desktop_health import (
     HealthTarget,
     probe_budget_seconds,
     probe_local_health,
+    timeout_probe,
     unavailable_probe,
 )
 from api.lifecycle import ApiLifecycleManager
 from api.settings import ApiSettings, ApiSettingsStore
-from core import desktop_ui
+from core import desktop_runtime, desktop_ui
 from core.desktop_runtime import DesktopRuntime, DesktopRuntimeState
 from core.desktop_ui import DesktopUiServer, launch_ui, ui_assets
 
@@ -115,6 +116,24 @@ def test_an_enabled_service_without_a_token_reports_the_real_next_step(tmp_path:
 
     assert snapshot.state == DesktopRuntimeState.UNAVAILABLE.value
     assert snapshot.running is False
+    assert "token" in snapshot.detail.lower()
+    assert _local_api_threads() == 0
+
+
+def test_a_timeout_on_the_initial_probe_is_reported_as_unreachable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = _manager(tmp_path, enabled=True)
+    runtime = DesktopRuntime(manager)
+    monkeypatch.setattr(
+        desktop_runtime,
+        "probe_local_ready",
+        lambda **kwargs: timeout_probe("closed loopback port timed out"),
+    )
+
+    snapshot = runtime.start()
+
+    assert snapshot.state == DesktopRuntimeState.UNAVAILABLE.value
     assert "token" in snapshot.detail.lower()
     assert _local_api_threads() == 0
 

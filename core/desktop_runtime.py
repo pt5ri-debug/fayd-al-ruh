@@ -219,7 +219,11 @@ class DesktopRuntime:
                     self._state = DesktopRuntimeState.READY
                     self._detail = "The Local API was already running and is ready."
                 return self.snapshot()
-            if existing.category != "unavailable":
+            # A timeout on the initial probe means no listener answered on this
+            # platform (Windows can report a closed loopback port as a timeout
+            # rather than an immediate refusal). Treat it as unreachable, not as
+            # a service that answered but failed readiness.
+            if existing.category != "unavailable" and existing.code != "TIMEOUT":
                 self._set(
                     DesktopRuntimeState.FAILED,
                     "The Local API answered but did not become ready.",

@@ -35,7 +35,7 @@ def _source(tmp_path: Path, *, built: bool = True) -> Path:
         dist = source / "dist"
         (dist / "assets").mkdir(parents=True, exist_ok=True)
         (dist / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
-        (dist / "assets" / "app.js").write_text("console.log('ui')\n", encoding="utf-8")
+        (dist / "assets" / "app.js").write_bytes(b"console.log('ui')\n")
     return source
 
 
