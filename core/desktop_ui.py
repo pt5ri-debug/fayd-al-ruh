@@ -17,12 +17,18 @@ This module is that launch path:
   server, so the browser UI is a real delivered surface rather than a manual
   ``npm run dev`` step.
 
-The server is static, plus **one** explicitly approved same-origin operation:
-``POST /api/health`` validates a ``DesktopOperationRequest.v1`` envelope for
-``health.check`` and reads the existing loopback Local API ``GET /health``. It
-proxies no other path, accepts no operation identifier beyond ``health.check``,
-and never reads, stores, or forwards the bearer token. Every other backend
-capability remains outside React.
+The server is static, plus a **closed set** of approved same-origin read-only
+operations. Each operation has its own fixed route; there is no generic
+operation path, no arbitrary URL, and no arbitrary Python invocation:
+
+* ``POST /api/health`` -> ``health.check`` -> Local API ``GET /health``.
+* ``POST /api/health/ready`` -> ``health.ready`` -> Local API ``GET /ready``.
+* ``POST /api/app/info`` -> ``app.info`` -> the project's public build metadata.
+* ``POST /api/app/features`` -> ``app.features`` -> a fixed optional-runtime
+  feature list.
+
+No operation reads, stores, or forwards the Local API bearer token. No owner,
+actor, memory, character, or Romance data is reachable through these routes.
 """
 
 from __future__ import annotations
@@ -40,6 +46,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
+
+from api.desktop_routes import (
+    APP_FEATURES_ROUTE,
+    APP_INFO_ROUTE,
+    BRIDGE_ROUTES,
+    HEALTH_ROUTE,
+    READY_ROUTE,
+)
 
 from core import paths
 from core.best_effort import best_effort
@@ -359,6 +373,9 @@ def _handler_for(
     root: Path,
     *,
     health_probe: Callable[[float], Any] | None = None,
+    ready_probe: Callable[[float], Any] | None = None,
+    app_info_provider: Callable[[], Any] | None = None,
+    app_features_provider: Callable[[], Any] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
 
@@ -370,26 +387,22 @@ def _handler_for(
             return
 
         def do_GET(self) -> None:
-            if self._is_health_path():
-                self._send_health(
-                    status=405,
-                    payload=None,
-                    allow="POST",
-                )
+            if self._bridge_path():
+                self._send_method_not_allowed()
                 return
             self._serve(head=False)
 
         def do_HEAD(self) -> None:
-            if self._is_health_path():
-                self._send_health(status=405, payload=None, allow="POST")
+            if self._bridge_path():
+                self._send_method_not_allowed()
                 return
             self._serve(head=True)
 
         def do_POST(self) -> None:
-            if not self._is_health_path():
+            if not self._bridge_path():
                 self.send_error(404, "Not found.")
                 return
-            self._serve_health()
+            self._serve_operation()
 
         def _serve(self, *, head: bool) -> None:
             if not self._request_is_allowed():
@@ -413,11 +426,12 @@ def _handler_for(
             if not head:
                 self.wfile.write(payload)
 
-        def _serve_health(self) -> None:
-            from api.desktop_health import health_check_response
+        def _serve_operation(self) -> None:
+            from api.desktop_app import app_features_response, app_info_response
+            from api.desktop_health import health_check_response, ready_check_response
 
             if not self._request_is_allowed() or not self._same_origin():
-                self._send_health(status=403, payload=None)
+                self._send_operation(status=403, payload=None)
                 return
             content_type = str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
             try:
@@ -425,27 +439,45 @@ def _handler_for(
             except ValueError:
                 length = -1
             if content_type != "application/json" or length < 0 or length > 4_096:
-                status, response = health_check_response({})
-                self._send_health(status=status, payload=response)
+                request: object = {}
+            else:
+                body = self.rfile.read(length)
+                try:
+                    request = json.loads(body.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+                    request = {}
+            path = urlsplit(self.path).path
+            if path == HEALTH_ROUTE:
+                status, response = health_check_response(request, probe=health_probe)
+            elif path == READY_ROUTE:
+                status, response = ready_check_response(request, probe=ready_probe)
+            elif path == APP_INFO_ROUTE:
+                status, response = app_info_response(request, info_provider=app_info_provider)
+            elif path == APP_FEATURES_ROUTE:
+                status, response = app_features_response(
+                    request, features_provider=app_features_provider
+                )
+            else:  # The route table is closed; this is defensive only.
+                self.send_error(404, "Not found.")
                 return
-            body = self.rfile.read(length)
-            try:
-                request = json.loads(body.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                request = {}
-            status, response = health_check_response(request, probe=health_probe)
-            self._send_health(status=status, payload=response)
+            self._send_operation(status=status, payload=response)
 
-        def _send_health(
+        def _send_method_not_allowed(self) -> None:
+            self.send_response(405)
+            self.send_header("Allow", "POST")
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.close_connection = True
+            self.end_headers()
+
+        def _send_operation(
             self,
             *,
             status: int,
             payload: dict[str, object] | None,
-            allow: str = "",
         ) -> None:
             if payload is None:
                 self.send_response(status)
-                self.send_header("Allow", allow or "POST")
                 self.send_header("Content-Length", "0")
                 self.send_header("Cache-Control", "no-store")
                 self.close_connection = True
@@ -460,8 +492,8 @@ def _handler_for(
             self.end_headers()
             self.wfile.write(encoded)
 
-        def _is_health_path(self) -> bool:
-            return urlsplit(self.path).path == "/api/health"
+        def _bridge_path(self) -> bool:
+            return urlsplit(self.path).path in BRIDGE_ROUTES
 
         def _request_is_allowed(self) -> bool:
             host = self.headers.get("Host", "")
@@ -470,7 +502,13 @@ def _handler_for(
             origin = self.headers.get("Origin")
             if origin and not _loopback_url(origin, origin=True):
                 return False
-            forwarded = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto")
+            forwarded = (
+                "Forwarded",
+                "X-Forwarded-For",
+                "X-Forwarded-Host",
+                "X-Forwarded-Proto",
+                "X-Real-IP",
+            )
             return not any(self.headers.get(header) for header in forwarded)
 
         def _same_origin(self) -> bool:
@@ -539,6 +577,9 @@ class DesktopUiServer:
         host: str = DEFAULT_HOST,
         port: int = DEFAULT_PORT,
         health_probe: Callable[[float], Any] | None = None,
+        ready_probe: Callable[[float], Any] | None = None,
+        app_info_provider: Callable[[], Any] | None = None,
+        app_features_provider: Callable[[], Any] | None = None,
     ) -> None:
         if host not in {"127.0.0.1", "::1"}:
             raise ValueError("The desktop workspace server may bind only to loopback.")
@@ -549,7 +590,14 @@ class DesktopUiServer:
             raise DesktopUiUnavailable(bundle.describe())
         self.assets = bundle
         self._httpd = ThreadingHTTPServer(
-            (host, port), _handler_for(bundle.dist_dir, health_probe=health_probe)
+            (host, port),
+            _handler_for(
+                bundle.dist_dir,
+                health_probe=health_probe,
+                ready_probe=ready_probe,
+                app_info_provider=app_info_provider,
+                app_features_provider=app_features_provider,
+            ),
         )
         self._httpd.daemon_threads = True
         self._thread = threading.Thread(
@@ -606,10 +654,20 @@ def launch_ui(
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     browser: Callable[[str], bool] | None = None,
     health_probe: Callable[[float], Any] | None = None,
+    ready_probe: Callable[[float], Any] | None = None,
+    app_info_provider: Callable[[], Any] | None = None,
+    app_features_provider: Callable[[], Any] | None = None,
 ) -> UiLaunch:
     """Build if needed, serve the generated files, and optionally open a browser."""
     assets = ensure_assets(build=build, auto_build=auto_build, ui_dir=ui_dir, runner=runner)
-    server = DesktopUiServer(assets, port=port, health_probe=health_probe)
+    server = DesktopUiServer(
+        assets,
+        port=port,
+        health_probe=health_probe,
+        ready_probe=ready_probe,
+        app_info_provider=app_info_provider,
+        app_features_provider=app_features_provider,
+    )
     server.start()
     opened = False
     if open_browser:
@@ -632,6 +690,9 @@ def open_in_background(
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     browser: Callable[[str], bool] | None = None,
     health_probe: Callable[[float], Any] | None = None,
+    ready_probe: Callable[[float], Any] | None = None,
+    app_info_provider: Callable[[], Any] | None = None,
+    app_features_provider: Callable[[], Any] | None = None,
 ) -> UiLaunch:
     """Open the workspace and return, leaving it served by a daemon thread.
 
@@ -657,6 +718,9 @@ def open_in_background(
         runner=runner,
         browser=browser,
         health_probe=health_probe,
+        ready_probe=ready_probe,
+        app_info_provider=app_info_provider,
+        app_features_provider=app_features_provider,
     )
     return _ACTIVE_LAUNCH
 
@@ -678,9 +742,20 @@ def ui_status() -> dict[str, object]:
     status["mode"] = "react-desktop-workspace"
     status["default_interface"] = "tkinter"
     status["backend_connected"] = False
-    status["connected_operations"] = ["health.check"]
+    status["connected_operations"] = [
+        "health.check",
+        "health.ready",
+        "app.info",
+        "app.features",
+    ]
+    status["bridge_routes"] = {
+        "health.check": HEALTH_ROUTE,
+        "health.ready": READY_ROUTE,
+        "app.info": APP_INFO_ROUTE,
+        "app.features": APP_FEATURES_ROUTE,
+    }
     status["health_operation"] = "health.check"
-    status["health_route"] = "/api/health"
+    status["health_route"] = HEALTH_ROUTE
     status["health_requires_token"] = False
     status["health_owner_scoped"] = False
     return status
@@ -699,7 +774,10 @@ def status_text() -> str:
             f"  build  : cd ui && {BUILD_COMMAND}",
             f"  install: cd ui && {INSTALL_COMMAND}",
             "  health : POST /api/health -> local API GET /health (no token, no owner, no memory)",
-            "  note   : only health.check is connected; every owner-scoped capability remains gated by D-07.",
+            "  ready  : POST /api/health/ready -> local API GET /ready (no token, no owner, no memory)",
+            "  info   : POST /api/app/info -> version, packaging, Python, offline state",
+            "  features: POST /api/app/features -> fixed optional-runtime availability",
+            "  note   : four read-only operations are connected; every owner-scoped capability remains gated by D-07.",
         ]
     )
 

@@ -54,10 +54,10 @@ opened from the application a user already runs. `--no-wait` is the internal
 variant that action uses: the server keeps running while the window stays open.
 
 This is an opt-in surface. `python -m cli gui` still opens Tkinter, which remains
-the default interface. The launcher serves only `ui/dist`; it does not proxy the
-Python API or fabricate backend data. A wheel and the portable bundle carry
-`ui/dist` as a read-only data asset; a source checkout builds it when it is
-missing or stale.
+the default interface. The launcher serves `ui/dist` plus four fixed same-origin
+read-only status routes; it has no generic Python proxy and fabricates no backend
+data. A wheel and the portable bundle carry `ui/dist` as a read-only data asset;
+a source checkout builds it when it is missing or stale.
 
 ## Development
 
@@ -111,10 +111,11 @@ list of placeholder links:
 | System | **Studios** | Code, presentations, documents, knowledge, training, 3D scenes, companions, and workplace. |
 | System | **Settings** | Language, direction, appearance, build information, and integration boundaries. |
 
-Every screen states what is **not** connected. The screens do not fabricate a
-transcript, a memory record, a live character count, a training result, or a
-studio operation. This is deliberate: the Python core is authoritative, and the
-UI must not imply a bridge that does not exist.
+Every screen states what is **not** connected. Four read-only status operations
+are live (`health.check`, `health.ready`, `app.info`, `app.features`). The screens
+do not fabricate a transcript, a memory record, a live character count, a
+training result, or a studio operation. This is deliberate: the Python core is
+authoritative, and the UI must not imply a bridge that does not exist.
 
 The filters and deep links are **presentation and navigation only**. They do not
 read memory, change ownership, or widen access. They move between screens and
@@ -123,19 +124,20 @@ narrow the already-authored static descriptions the screen owns.
 ## Python integration boundary
 
 The Python application is authoritative for AI, domain, memory, learning, and
-business behavior. This foundation deliberately does not call it yet.
+business behavior. This foundation calls it through four fixed same-origin
+read-only routes only. It has no generic Python proxy and no owner-scoped route.
 
-Current blockers are documented in the UI and in
-`docs/ui/UI_FOUNDATION_R6_A0_39.md`:
+Current boundaries are documented in the UI and in
+`docs/architecture/R7_A0_03_READ_ONLY_CAPABILITIES.md`:
 
-- No approved Tauri IPC contract for Python operations.
+- No generic Tauri IPC contract for Python operations.
 - The loopback Python API emits no CORS headers, so browser preview cannot call
-  it directly.
+  it directly; the same-origin desktop launcher is the only transport.
 - The bearer token is owner-only file material and must never be exposed to
-  React.
-- No desktop authentication or IPC protocol has been approved.
+  React; the four routes neither read nor forward it.
+- No desktop authentication or owner-selection protocol has been approved.
 
-The Home screen therefore reports **Not connected**. It does not fake a
+The Home screen reports the real health/readiness state and does not fake a
 connection, a count, or a successful operation.
 
 ## Security rules for future work

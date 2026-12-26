@@ -3,9 +3,9 @@
  *
  * This module defines the shape any authorized bridge must use. It does **not**
  * open a socket, import Tauri, read a token, or send a request itself. The
- * existing Python local API remains the authoritative implementation. Only
- * ``health.check`` has an approved route today (R7-A0.02); every owner-scoped
- * operation is still gated by the approval work documented in
+ * existing Python local API remains the authoritative implementation. Four
+ * read-only operations have an approved same-origin route today (R7-A0.03);
+ * every owner-scoped operation is still gated by the approval work documented in
  * `docs/architecture/R7_A0_01_BACKEND_INTEGRATION_FOUNDATION.md`.
  */
 
@@ -20,6 +20,8 @@ export type DesktopContractVersion = typeof DESKTOP_CONTRACT_VERSION
 export const OPERATION_IDS = [
   'health.check',
   'health.ready',
+  'app.info',
+  'app.features',
   'characters.list',
   'memory.recall',
   'memory.remember',
@@ -37,7 +39,7 @@ export const OPERATION_IDS = [
 
 export type OperationId = (typeof OPERATION_IDS)[number]
 
-export type OperationTransport = 'http' | 'local-process'
+export type OperationTransport = 'desktop-operation' | 'http' | 'local-process'
 export type OwnerPolicy = 'none' | 'server-resolved'
 
 export interface OperationSpec {
@@ -67,9 +69,9 @@ const operation = (spec: OperationSpec): OperationSpec => spec
 export const OPERATION_SPECS: Readonly<Record<OperationId, OperationSpec>> = {
   'health.check': operation({
     id: 'health.check',
-    transport: 'http',
-    method: 'GET',
-    path: '/health',
+    transport: 'desktop-operation',
+    method: 'POST',
+    path: '/api/health',
     readOnly: true,
     requiresAuthentication: false,
     ownerPolicy: 'none',
@@ -77,21 +79,49 @@ export const OPERATION_SPECS: Readonly<Record<OperationId, OperationSpec>> = {
     maxTimeoutMs: 3_000,
     cancellable: true,
     requestContract: 'DesktopOperationRequest.v1',
-    responseContract: 'DesktopOperationResponse.v1',
+    responseContract: 'HealthCheckResult.v1',
   }),
   'health.ready': operation({
     id: 'health.ready',
-    transport: 'http',
-    method: 'GET',
-    path: '/ready',
+    transport: 'desktop-operation',
+    method: 'POST',
+    path: '/api/health/ready',
     readOnly: true,
     requiresAuthentication: false,
-    ownerPolicy: 'server-resolved',
+    ownerPolicy: 'none',
     timeoutMs: 2_000,
     maxTimeoutMs: 5_000,
     cancellable: true,
     requestContract: 'DesktopOperationRequest.v1',
-    responseContract: 'DesktopOperationResponse.v1',
+    responseContract: 'HealthReadyResult.v1',
+  }),
+  'app.info': operation({
+    id: 'app.info',
+    transport: 'desktop-operation',
+    method: 'POST',
+    path: '/api/app/info',
+    readOnly: true,
+    requiresAuthentication: false,
+    ownerPolicy: 'none',
+    timeoutMs: 2_000,
+    maxTimeoutMs: 3_000,
+    cancellable: true,
+    requestContract: 'DesktopOperationRequest.v1',
+    responseContract: 'AppInfoResult.v1',
+  }),
+  'app.features': operation({
+    id: 'app.features',
+    transport: 'desktop-operation',
+    method: 'POST',
+    path: '/api/app/features',
+    readOnly: true,
+    requiresAuthentication: false,
+    ownerPolicy: 'none',
+    timeoutMs: 2_000,
+    maxTimeoutMs: 3_000,
+    cancellable: true,
+    requestContract: 'DesktopOperationRequest.v1',
+    responseContract: 'AppFeaturesResult.v1',
   }),
   'characters.list': operation({
     id: 'characters.list',

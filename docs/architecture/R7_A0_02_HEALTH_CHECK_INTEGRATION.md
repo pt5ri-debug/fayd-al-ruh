@@ -1,6 +1,10 @@
 # R7-A0.02 — First Safe React-to-Python Integration: `health.check`
 
-**Status:** implemented — one read-only operation is connected.
+**Status:** implemented — one read-only operation was connected in this batch.
+**Superseded in part:** R7-A0.03 connects `health.ready`, `app.info`, and
+`app.features` beside `health.check`. This document remains the R7-A0.02
+snapshot; see
+[`R7_A0_03_READ_ONLY_CAPABILITIES.md`](R7_A0_03_READ_ONLY_CAPABILITIES.md).
 **Baseline:** `main` @ `dbe8138` (R7-A0.01, PR #397 merged).
 **Date:** 2026-12-25.
 **D-07:** **DESIGN PROPOSED — ACCEPTANCE PENDING.** This batch does not resolve it.

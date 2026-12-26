@@ -37,11 +37,11 @@ For every belief in the system:
 
 A new desktop interface foundation lives in `ui/`: React 19, TypeScript strict,
 Tauri 2, Tailwind CSS, and Radix-based shadcn-style components. It is additive:
-Tkinter remains the default interface, and the UI deliberately does not call the
-Python API yet. The R6-A0.39 change set also touched 18 non-UI files; the
-corrected scope is recorded in §14 of the report. See `ui/README.md` for
-development and build commands, and `docs/ui/UI_FOUNDATION_R6_A0_39.md` for the
-integration and security boundary.
+Tkinter remains the default interface. The UI calls only four approved
+read-only Python status operations and no owner-scoped operation. The R6-A0.39
+change set also touched 18 non-UI files; the corrected scope is recorded in §14
+of the report. See `ui/README.md` for development and build commands, and
+`docs/ui/UI_FOUNDATION_R6_A0_39.md` for the integration and security boundary.
 
 The built React workspace is delivered by the Python program itself. It is a
 separate opt-in surface, so `python -m cli gui` continues to open Tkinter:
@@ -57,16 +57,23 @@ The same launcher is a visible sidebar action in the Tkinter window (**AI
 Interaction → React workspace (new UI)**), so the new interface is reachable from
 the application a user already runs as well as from the CLI.
 
-The launcher serves the generated `ui/dist` files and exactly one approved
-same-origin operation: `POST /api/health` validates a `DesktopOperationRequest.v1`
-envelope for `health.check` and reads the loopback Python API's `GET /health`.
-It adds no generic proxy, exposes no bearer token, accepts no owner, and reads
-no memory or character data. The React workspace therefore reports its real
-Python health (connected, unavailable, unauthorized, invalid, or failed) while
-every owner-scoped capability remains outside React until D-07 and a specific
-operation are approved. A source checkout builds the frontend on first launch
-(or after a frontend update); a wheel or portable bundle carries the generated
-files as read-only assets.
+The launcher serves the generated `ui/dist` files and four approved same-origin
+read-only operations, each with its own fixed route:
+
+- `POST /api/health` → `health.check` → the loopback Local API `GET /health`;
+- `POST /api/health/ready` → `health.ready` → `GET /ready`;
+- `POST /api/app/info` → `app.info` → public Python build metadata;
+- `POST /api/app/features` → `app.features` → a fixed optional-runtime list.
+
+Each route validates a `DesktopOperationRequest.v1` envelope. There is no generic
+proxy, no caller-chosen URL or Python function, no bearer token, no owner or
+actor, and no memory, character, learning, Romance, or database content. The
+React workspace reports the real service state while every owner-scoped
+capability remains outside React until D-07 and a specific operation are
+approved. A source checkout builds the frontend on first launch (or after a
+frontend update); a wheel or portable bundle carries the generated files as
+read-only assets. See
+[`docs/architecture/R7_A0_03_READ_ONLY_CAPABILITIES.md`](docs/architecture/R7_A0_03_READ_ONLY_CAPABILITIES.md).
 
 ## Domain identity: a petroleum-engineering mind
 

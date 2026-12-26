@@ -1,5 +1,6 @@
 import { Info, Settings2, ShieldCheck } from 'lucide-react'
 
+import { AppInfoPanel, RuntimeFeaturesPanel } from '@/components/app-runtime'
 import { BackendHealthPanel } from '@/components/backend-health'
 import { CapabilityStatusPanel } from '@/components/capability-status'
 import { PreferencesForm } from '@/components/preferences-form'
@@ -62,6 +63,8 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         <div className="space-y-6">
           <BackendHealthPanel />
 
+          <AppInfoPanel />
+
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -84,12 +87,12 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
 
           <Card>
             <CardHeader>
-              <CardTitle>{t('settings.build.title')}</CardTitle>
-              <CardDescription>{t('settings.build.description')}</CardDescription>
+              <CardTitle>{t('settings.frontend.title')}</CardTitle>
+              <CardDescription>{t('settings.frontend.description')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <div className="flex items-center justify-between gap-4 border-b pb-2">
-                <span className="text-muted-foreground">{t('about.version')}</span>
+                <span className="text-muted-foreground">{t('settings.frontend.version')}</span>
                 <span className="font-mono text-identifier">{APP_VERSION}</span>
               </div>
               <div className="flex items-start justify-between gap-4">
@@ -100,6 +103,8 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
           </Card>
         </div>
       </div>
+
+      <RuntimeFeaturesPanel />
 
       <section aria-label={t('capability.map.title')} className="space-y-4">
         <SectionHeading

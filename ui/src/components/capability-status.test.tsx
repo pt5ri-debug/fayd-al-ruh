@@ -63,6 +63,6 @@ describe('capability status presentation', () => {
     expect(screen.getByText('Settings')).toBeInTheDocument()
 
     const homeCount = classificationCounts(capabilitiesForWorkspace('home'))
-    expect(homeCount.SAFE_TO_INTEGRATE).toBe(1)
+    expect(homeCount.SAFE_TO_INTEGRATE).toBe(2)
   })
 })
