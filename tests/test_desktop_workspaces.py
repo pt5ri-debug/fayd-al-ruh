@@ -374,3 +374,9 @@ def test_the_route_table_includes_every_read_model() -> None:
     assert isinstance(routes, dict)
     assert "home.status" in operations
     assert routes["characters.catalog"] == CHARACTERS_CATALOG_ROUTE
+
+def test_the_public_memory_schema_version_matches_the_durable_store() -> None:
+    from api.desktop_workspaces import MEMORY_SCHEMA_VERSION
+    from core.memory_db import SCHEMA_VERSION
+
+    assert MEMORY_SCHEMA_VERSION == SCHEMA_VERSION

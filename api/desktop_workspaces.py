@@ -53,6 +53,11 @@ CHARACTERS_CATALOG_OPERATION = "characters.catalog"
 STUDIOS_STATUS_OPERATION = "studios.status"
 SETTINGS_STATUS_OPERATION = "settings.status"
 
+#: Public memory schema version for the read model. Kept in step with
+#: ``core.memory_db.SCHEMA_VERSION`` by a focused test so the HTTP layer never
+#: imports a storage module.
+MEMORY_SCHEMA_VERSION = 1
+
 HOME_STATUS_MAX_TIMEOUT_MS = 5_000
 CONVERSATION_STATUS_MAX_TIMEOUT_MS = 5_000
 MEMORY_STATUS_MAX_TIMEOUT_MS = 3_000
@@ -350,7 +355,6 @@ def _public_characters() -> list[dict[str, str]]:
 def _memory_status() -> dict[str, Any]:
     from core.knowledge_base import default_knowledge_base_dir
     from core.knowledge_index import KnowledgeTextIndex
-    from core.memory_db import SCHEMA_VERSION
     from core.paths import memory_root_dir
 
     base = default_knowledge_base_dir()
@@ -362,7 +366,7 @@ def _memory_status() -> dict[str, Any]:
     return {
         "storage": {
             "present": bool(memory_root_dir().is_dir()),
-            "schema_version": int(SCHEMA_VERSION),
+            "schema_version": int(MEMORY_SCHEMA_VERSION),
         },
         "categories": [
             {"key": key, "durable": durable} for key, durable in _MEMORY_CATEGORIES
@@ -944,6 +948,7 @@ __all__ = [
     "LEARNING_STATUS_MAX_TIMEOUT_MS",
     "LEARNING_STATUS_OPERATION",
     "LEARNING_STATUS_ROUTE",
+    "MEMORY_SCHEMA_VERSION",
     "MEMORY_STATUS_MAX_TIMEOUT_MS",
     "MEMORY_STATUS_OPERATION",
     "MEMORY_STATUS_ROUTE",
