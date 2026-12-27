@@ -1,10 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { App } from '@/app/App'
+import { installBackendFixture } from '@/test/backend-fixture'
 
 describe('workspace navigation', () => {
+  beforeEach(() => {
+    installBackendFixture()
+  })
+
   it('moves between the implemented workspaces and exposes the active page', async () => {
     const user = userEvent.setup()
     render(<App />)
@@ -44,7 +49,7 @@ describe('workspace navigation', () => {
         name: 'Independent characters with explicit boundaries',
       }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Private memory')).toBeInTheDocument()
+    expect(await screen.findByText('Private memory')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Studios' }))
     expect(

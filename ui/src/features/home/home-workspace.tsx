@@ -15,6 +15,7 @@ import { WORKSPACES, type WorkspaceId } from '@/app/workspaces'
 import { BackendHealthPanel } from '@/components/backend-health'
 import { BackendReadinessPanel } from '@/components/backend-readiness'
 import { CapabilityOverview } from '@/components/capability-status'
+import { ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceLinkCard } from '@/components/layout/workspace-link-card'
 import { Badge } from '@/components/ui/badge'
@@ -29,8 +30,10 @@ import {
 import { StatusIndicator } from '@/components/ui/status-indicator'
 import { IntegrationDialog } from '@/features/home/integration-dialog'
 import { isTauriRuntime } from '@/lib/backend/status'
+import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
+import { loadHomeStatus, type LocalApiState } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
-import type { TranslationKey } from '@/lib/i18n/translations'
+import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
 export interface HomeWorkspaceProps {
   onOpenPreferences: () => void
@@ -38,6 +41,132 @@ export interface HomeWorkspaceProps {
 }
 
 const WORKSPACE_SHORTCUTS = WORKSPACES.filter((workspace) => workspace.id !== 'home')
+
+const LOCAL_API_STATE_KEYS: Readonly<Record<LocalApiState, TranslationKey>> = {
+  disabled: 'readmodel.localApi.disabled',
+  stopped: 'readmodel.localApi.stopped',
+  running: 'readmodel.localApi.running',
+  starting: 'readmodel.localApi.starting',
+  stopping: 'readmodel.localApi.stopping',
+  unavailable: 'readmodel.localApi.unavailable',
+  failed: 'readmodel.localApi.failed',
+}
+
+function HomeReadModelPanel() {
+  const { t } = useI18n()
+  const resource = useDesktopResource(loadHomeStatus)
+  const data = resource.data
+  return (
+    <ReadModelCard
+      title={t('home.readmodel.title')}
+      description={t('home.readmodel.description')}
+      status={resource.status}
+      checkedAt={resource.checkedAt}
+      lastSuccessAt={resource.lastSuccessAt}
+      error={resource.error}
+      hasData={data !== null}
+      onRefresh={() => void resource.refresh()}
+    >
+      {data ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('home.readmodel.application')}
+            </p>
+            <ReadModelRows
+              rows={[
+                { label: t('app.info.version'), value: data.app.version, mono: true },
+                {
+                  label: t('app.info.packaging'),
+                  value: t(data.app.packaging === 'source' ? 'app.info.packaging.source' : 'app.info.packaging.frozen'),
+                },
+                {
+                  label: t('app.info.offline'),
+                  value: t(
+                    data.app.offline === 'enforced'
+                      ? 'app.info.offline.enforced'
+                      : data.app.offline === 'requested'
+                        ? 'app.info.offline.requested'
+                        : 'app.info.offline.not_enforced',
+                  ),
+                },
+                { label: t('home.readmodel.defaultInterface'), value: data.app.default_interface, mono: true },
+              ]}
+            />
+          </div>
+          <div className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('home.readmodel.runtime')}
+            </p>
+            <ReadModelRows
+              rows={[
+                {
+                  label: t('home.readmodel.localApiState'),
+                  value: t(LOCAL_API_STATE_KEYS[data.local_api.state]),
+                },
+                {
+                  label: t('home.readmodel.localApiEndpoint'),
+                  value: data.local_api.config_valid && data.local_api.host
+                    ? `${data.local_api.host}:${data.local_api.port}`
+                    : t('readmodel.notAvailable'),
+                  mono: true,
+                },
+                {
+                  label: t('home.readmodel.localApiToken'),
+                  value: data.local_api.token_valid
+                    ? t('readmodel.yes')
+                    : data.local_api.token_provisioned
+                      ? t('readmodel.token.invalid')
+                      : t('readmodel.token.missing'),
+                },
+                {
+                  label: t('home.readmodel.localApiManaged'),
+                  value: data.local_api.managed ? t('readmodel.yes') : t('readmodel.no'),
+                },
+              ]}
+            />
+          </div>
+          <div className="space-y-3 lg:col-span-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('home.readmodel.summaries')}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+                <p className="text-muted-foreground">{t('home.readmodel.characters')}</p>
+                <p className="mt-1 font-mono text-lg">{data.summaries.characters.total}</p>
+                <p className="text-xs text-muted-foreground">
+                  {formatMessage(t('home.readmodel.charactersBreakdown'), {
+                    shareable: data.summaries.characters.shareable,
+                    private: data.summaries.characters.private,
+                    project: data.summaries.characters.project,
+                  })}
+                </p>
+              </div>
+              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+                <p className="text-muted-foreground">{t('home.readmodel.memoryCategories')}</p>
+                <p className="mt-1 font-mono text-lg">{data.summaries.memory_categories}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+                <p className="text-muted-foreground">{t('home.readmodel.learningKinds')}</p>
+                <p className="mt-1 font-mono text-lg">{data.summaries.learning_kinds}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+                <p className="text-muted-foreground">{t('home.readmodel.studios')}</p>
+                <p className="mt-1 font-mono text-lg">{data.summaries.studios.available}</p>
+                <p className="text-xs text-muted-foreground">
+                  {formatMessage(t('home.readmodel.studiosBreakdown'), {
+                    total: data.summaries.studios.total,
+                    gated: data.summaries.studios.gated,
+                  })}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </ReadModelCard>
+  )
+}
 
 const BOUNDARIES: readonly TranslationKey[] = [
   'home.boundaries.navigation',
@@ -107,6 +236,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
 
         <BackendHealthPanel />
         <BackendReadinessPanel />
+        <HomeReadModelPanel />
         <Card>
           <CardHeader>
             <CardTitle>{t('home.status.backend.title')}</CardTitle>

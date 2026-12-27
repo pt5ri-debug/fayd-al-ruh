@@ -8465,3 +8465,24 @@ regression monitor each can refuse a change.
   `tests/test_romance_body_studio.py` gained the service gallery, the age-aware
   parameters, and the real window's gallery + language switch. Gates: ruff clean,
   mypy clean, the figures/body/scene/anatomy suites green.
+
+- Phase 77 — **the React desktop workspace shows real backend read models, not
+  authored placeholders**. R7-A0.04 adds seven fixed, read-only, owner-free
+  operations (`home.status`, `conversation.status`, `memory.status`,
+  `learning.status`, `characters.catalog`, `studios.status`, `settings.status`)
+  to the existing desktop bridge, so the seven workspaces report real Python
+  configuration and architecture state. `api/desktop_workspaces.py` builds and
+  validates each result; `api/desktop_routes.py` and `core/desktop_ui.py` expose
+  them on the same `DesktopOperationRequest.v1` envelope; `ui/src/lib/backend/`
+  registers the typed operations and validates every response strictly (an
+  extra field, an unknown state, or any token field is rejected). The result
+  shapes deliberately expose **no** token, token path, data path, owner record,
+  memory record, learning record, or character configuration: the Local API is
+  represented only by `token_provisioned`/`token_valid` booleans. D-07 remains
+  the boundary for message submission, history, memory records, character
+  configuration, and Romance/knowledge-base operations, which are reported as
+  blocked rather than simulated. The Local API remains opt-in: `python -m cli ui`
+  starts it only when the saved configuration is enabled and a token exists;
+  `--no-local-api` leaves it to the caller; and the runtime never silently
+  enables or provisions it. Docs:
+  `docs/architecture/R7_A0_04_WORKSPACE_READ_MODELS.md`.

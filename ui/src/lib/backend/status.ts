@@ -11,15 +11,12 @@ export interface BackendStatus {
 }
 
 /**
- * The only backend status the foundation may report today.
- *
- * The Python local API exists, but the desktop bridge does not. Keeping this
- * value explicit prevents a screen from inventing a connected state or a fake
- * operational count.
+ * The honest backend status: the fixed read-only routes are connected; every
+ * owner-scoped operation is still gated.
  */
 export const UI_BACKEND_STATUS: BackendStatus = {
-  state: 'not-connected',
-  labelKey: 'backend.state.notConnected',
+  state: 'connected',
+  labelKey: 'backend.state.connected',
   descriptionKey: 'home.status.backend.description',
   blockerKeys: [
     'backend.reason.noIpc',

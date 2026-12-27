@@ -12,6 +12,7 @@ import {
 import { useState } from 'react'
 
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,6 +25,11 @@ import {
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { UnavailableState } from '@/components/ui/states'
 import { Textarea } from '@/components/ui/textarea'
+import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
+import {
+  loadConversationStatus,
+  type ConversationState,
+} from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
@@ -52,6 +58,69 @@ const BOUNDARIES: readonly TranslationKey[] = [
   'conversation.boundaries.noStore',
 ]
 
+const CONVERSATION_STATE_KEYS: Readonly<Record<ConversationState, TranslationKey>> = {
+  available: 'readmodel.conversation.available',
+  runtime_missing: 'readmodel.conversation.runtimeMissing',
+  no_model: 'readmodel.conversation.noModel',
+  unavailable: 'readmodel.conversation.unavailable',
+  approval_required: 'readmodel.conversation.approvalRequired',
+  blocked: 'readmodel.conversation.blocked',
+}
+
+const CONVERSATION_SERVICE_KEYS: Readonly<Record<string, TranslationKey>> = {
+  grounded_answers: 'conversation.readmodel.service.grounded',
+  local_model_answers: 'conversation.readmodel.service.local',
+  cloud_answers: 'conversation.readmodel.service.cloud',
+  message_submission: 'conversation.readmodel.service.submission',
+  conversation_history: 'conversation.readmodel.service.history',
+}
+
+function conversationTone(state: ConversationState): 'success' | 'warning' | 'outline' | 'destructive' {
+  if (state === 'available') return 'success'
+  if (state === 'approval_required' || state === 'blocked') return 'warning'
+  if (state === 'unavailable') return 'destructive'
+  return 'outline'
+}
+
+function ConversationStatusPanel() {
+  const { t } = useI18n()
+  const resource = useDesktopResource(loadConversationStatus)
+  const data = resource.data
+  return (
+    <ReadModelCard
+      title={t('conversation.readmodel.title')}
+      description={t('conversation.readmodel.description')}
+      status={resource.status}
+      checkedAt={resource.checkedAt}
+      lastSuccessAt={resource.lastSuccessAt}
+      error={resource.error}
+      hasData={data !== null}
+      onRefresh={() => void resource.refresh()}
+    >
+      {data ? (
+        <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
+          {data.services.map((service) => (
+            <li key={service.key} className="rounded-lg border bg-muted/20 p-3">
+              <p className="text-sm font-medium">
+                {t(CONVERSATION_SERVICE_KEYS[service.key] ?? 'conversation.readmodel.service.grounded')}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <ReadModelBadge
+                  label={t(CONVERSATION_STATE_KEYS[service.state])}
+                  tone={conversationTone(service.state)}
+                />
+                {service.blocked_by === 'D-07' ? (
+                  <Badge variant="outline">{t('readmodel.blocked.d07')}</Badge>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </ReadModelCard>
+  )
+}
+
 function countKind(kind: CharacterKind): number {
   return ANSWERING_MODES.filter((mode) => mode.kind === kind).length
 }
@@ -69,6 +138,8 @@ export function ConversationWorkspace() {
         description={t('conversation.description')}
         actions={<Badge variant="warning">{t('conversation.notConnectedBadge')}</Badge>}
       />
+
+      <ConversationStatusPanel />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <Card>

@@ -1,10 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { App } from '@/app/App'
+import { installBackendFixture } from '@/test/backend-fixture'
 
 describe('workspace filters and deep links', () => {
+  beforeEach(() => {
+    installBackendFixture()
+  })
+
   it('filters the character cast by its memory policy', async () => {
     const user = userEvent.setup()
     render(<App />)
@@ -12,7 +17,7 @@ describe('workspace filters and deep links', () => {
     await user.click(screen.getByRole('button', { name: 'Characters' }))
     await screen.findByRole('heading', { level: 1, name: 'Independent characters with explicit boundaries' })
 
-    await user.click(screen.getByRole('button', { name: 'Private: 1' }))
+    await user.click(await screen.findByRole('button', { name: 'Private: 1' }))
 
     expect(screen.getByText('Natasha')).toBeInTheDocument()
     expect(screen.queryByText('Jarvis')).not.toBeInTheDocument()
@@ -26,7 +31,7 @@ describe('workspace filters and deep links', () => {
     await user.click(screen.getByRole('button', { name: 'Studios' }))
     await screen.findByRole('heading', { level: 1, name: 'Studios for real project work' })
 
-    await user.click(screen.getByRole('button', { name: 'Develop: 1' }))
+    await user.click(await screen.findByRole('button', { name: 'Develop: 1' }))
 
     expect(screen.getByText('Code Studio')).toBeInTheDocument()
     expect(screen.queryByText('Presentation Studio')).not.toBeInTheDocument()

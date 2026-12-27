@@ -188,18 +188,33 @@ def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) 
     status = ui_status()
     assert status["mode"] == "react-desktop-workspace"
     assert status["default_interface"] == "tkinter"
-    assert status["backend_connected"] is False
+    assert status["backend_connected"] is True
+    assert status["owner_scoped_connected"] is False
     assert status["connected_operations"] == [
         "health.check",
         "health.ready",
         "app.info",
         "app.features",
+        "home.status",
+        "conversation.status",
+        "memory.status",
+        "learning.status",
+        "characters.catalog",
+        "studios.status",
+        "settings.status",
     ]
     assert status["bridge_routes"] == {
         "health.check": "/api/health",
         "health.ready": "/api/health/ready",
         "app.info": "/api/app/info",
         "app.features": "/api/app/features",
+        "home.status": "/api/home/status",
+        "conversation.status": "/api/conversation/status",
+        "memory.status": "/api/memory/status",
+        "learning.status": "/api/learning/status",
+        "characters.catalog": "/api/characters/catalog",
+        "studios.status": "/api/studios/status",
+        "settings.status": "/api/settings/status",
     }
     assert status["health_requires_token"] is False
     assert status["health_owner_scoped"] is False
@@ -257,3 +272,30 @@ def test_the_gui_sidebar_opens_the_react_workspace(tmp_path: Path) -> None:
     finally:
         assert stop_background_workspace() is True
     assert first.server.running is False
+
+def test_no_local_api_is_forwarded_to_the_launcher(monkeypatch, tmp_path: Path) -> None:
+    from cli import desktop_ui as cli_ui
+
+    captured: dict[str, object] = {}
+
+    class _Assets:
+        dist_dir = tmp_path
+        asset_count = 1
+
+    class _Launch:
+        assets = _Assets()
+        url = "http://127.0.0.1:8765/"
+        browser_opened = False
+        server = object()
+
+    def _fake_open(**kwargs: object) -> _Launch:
+        captured.update(kwargs)
+        return _Launch()
+
+    monkeypatch.setattr(cli_ui, "open_in_background", _fake_open)
+    assert cli_ui.main(["open", "--no-wait", "--no-local-api"]) == 0
+    assert captured["start_local_api"] is False
+
+    captured.clear()
+    assert cli_ui.main(["open", "--no-wait"]) == 0
+    assert captured["start_local_api"] is True

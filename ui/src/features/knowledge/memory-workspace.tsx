@@ -16,9 +16,12 @@ import { useState } from 'react'
 import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
+import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { UnavailableState } from '@/components/ui/states'
+import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
+import { loadMemoryStatus } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
@@ -38,6 +41,75 @@ const MEMORY_STORES: readonly {
   { key: 'procedural', icon: Workflow, title: 'memory.procedural.title', description: 'memory.procedural.description', scope: 'durable' },
 ]
 
+function MemoryStatusPanel() {
+  const { t } = useI18n()
+  const resource = useDesktopResource(loadMemoryStatus)
+  const data = resource.data
+  return (
+    <ReadModelCard
+      title={t('memory.readmodel.title')}
+      description={t('memory.readmodel.description')}
+      status={resource.status}
+      checkedAt={resource.checkedAt}
+      lastSuccessAt={resource.lastSuccessAt}
+      error={resource.error}
+      hasData={data !== null}
+      onRefresh={() => void resource.refresh()}
+    >
+      {data ? (
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('memory.readmodel.storage')}</p>
+            <div className="mt-2 flex items-center gap-2">
+              <ReadModelBadge
+                label={t(data.storage.present ? 'readmodel.present' : 'readmodel.absent')}
+                tone={data.storage.present ? 'success' : 'outline'}
+              />
+              <span className="font-mono text-xs text-muted-foreground">
+                schema {data.storage.schema_version}
+              </span>
+            </div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('memory.readmodel.knowledge')}</p>
+            <ReadModelRows
+              className="mt-2"
+              rows={[
+                {
+                  label: t('memory.readmodel.knowledgeBase'),
+                  value: t(data.knowledge.base_present ? 'readmodel.present' : 'readmodel.absent'),
+                },
+                {
+                  label: t('memory.readmodel.knowledgeIndex'),
+                  value: t(data.knowledge.index_present ? 'readmodel.present' : 'readmodel.absent'),
+                },
+              ]}
+            />
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('memory.readmodel.access')}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Badge variant="warning">{t('readmodel.blocked.d07')}</Badge>
+              <span className="text-xs text-muted-foreground">
+                {t('memory.readmodel.privateExcluded')}
+              </span>
+            </div>
+          </div>
+          <div className="md:col-span-3">
+            <p className="mb-2 text-sm font-medium">{t('memory.readmodel.categories')}</p>
+            <div className="flex flex-wrap gap-2">
+              {data.categories.map((category) => (
+                <Badge key={category.key} variant={category.durable ? 'secondary' : 'outline'}>
+                  {t(`memory.category.${category.key}` as TranslationKey)}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </ReadModelCard>
+  )
+}
 function countScope(scope: MemoryScope): number {
   return MEMORY_STORES.filter((store) => store.scope === scope).length
 }
@@ -68,6 +140,8 @@ export function MemoryWorkspace() {
         description={t('memory.description')}
         actions={<Badge variant="info">{t('memory.pythonCoreBadge')}</Badge>}
       />
+
+      <MemoryStatusPanel />
 
       <UnavailableState
         title={t('memory.unavailable.title')}

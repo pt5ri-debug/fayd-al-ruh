@@ -5,6 +5,7 @@ import { BackendHealthPanel } from '@/components/backend-health'
 import { CapabilityStatusPanel } from '@/components/capability-status'
 import { PreferencesForm } from '@/components/preferences-form'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -15,8 +16,13 @@ import {
 } from '@/components/ui/card'
 import { APP_STACK, APP_VERSION } from '@/app/config'
 import { CAPABILITIES } from '@/lib/backend/capabilities'
+import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
+import {
+  loadSettingsStatus,
+  type LocalApiState,
+} from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
-import type { TranslationKey } from '@/lib/i18n/translations'
+import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
 const BOUNDARIES: readonly TranslationKey[] = [
   'settings.boundaries.navigation',
@@ -24,6 +30,95 @@ const BOUNDARIES: readonly TranslationKey[] = [
   'settings.boundaries.noToken',
   'settings.boundaries.natasha',
 ]
+
+const LOCAL_API_STATE_KEYS: Readonly<Record<LocalApiState, TranslationKey>> = {
+  disabled: 'readmodel.localApi.disabled',
+  stopped: 'readmodel.localApi.stopped',
+  running: 'readmodel.localApi.running',
+  starting: 'readmodel.localApi.starting',
+  stopping: 'readmodel.localApi.stopping',
+  unavailable: 'readmodel.localApi.unavailable',
+  failed: 'readmodel.localApi.failed',
+}
+
+function SettingsStatusPanel() {
+  const { t } = useI18n()
+  const resource = useDesktopResource(loadSettingsStatus)
+  const data = resource.data
+  return (
+    <ReadModelCard
+      title={t('settings.runtime.title')}
+      description={t('settings.runtime.description')}
+      status={resource.status}
+      checkedAt={resource.checkedAt}
+      lastSuccessAt={resource.lastSuccessAt}
+      error={resource.error}
+      hasData={data !== null}
+      onRefresh={() => void resource.refresh()}
+    >
+      {data ? (
+        <div className="space-y-4">
+          <ReadModelRows
+            rows={[
+              {
+                label: t('settings.runtime.localApi'),
+                value: t(LOCAL_API_STATE_KEYS[data.local_api.state]),
+              },
+              {
+                label: t('settings.runtime.localApiEnabled'),
+                value: data.local_api.enabled ? t('readmodel.yes') : t('readmodel.no'),
+              },
+              {
+                label: t('settings.runtime.localApiEndpoint'),
+                value:
+                  data.local_api.config_valid && data.local_api.host
+                    ? `${data.local_api.host}:${data.local_api.port}`
+                    : t('readmodel.notAvailable'),
+                mono: true,
+              },
+              {
+                label: t('settings.runtime.token'),
+                value: data.local_api.token_valid
+                  ? t('readmodel.token.valid')
+                  : data.local_api.token_provisioned
+                    ? t('readmodel.token.invalid')
+                    : t('readmodel.token.missing'),
+              },
+              {
+                label: t('settings.runtime.features'),
+                value: formatMessage(t('app.features.summary'), {
+                  available: data.features.available,
+                  total: data.features.total,
+                }),
+              },
+            ]}
+          />
+          <div>
+            <p className="mb-2 text-sm font-medium">{t('settings.runtime.data')}</p>
+            <div className="flex flex-wrap gap-2">
+              <ReadModelBadge
+                label={`${t('settings.runtime.dataRoot')}: ${t(data.data.data_root_present ? 'readmodel.present' : 'readmodel.absent')}`}
+                tone={data.data.data_root_present ? 'success' : 'warning'}
+              />
+              <ReadModelBadge
+                label={`${t('settings.runtime.memoryStore')}: ${t(data.data.memory_store_present ? 'readmodel.present' : 'readmodel.absent')}`}
+                tone={data.data.memory_store_present ? 'success' : 'outline'}
+              />
+              <ReadModelBadge
+                label={`${t('settings.runtime.learningStore')}: ${t(data.data.learning_store_present ? 'readmodel.present' : 'readmodel.absent')}`}
+                tone={data.data.learning_store_present ? 'success' : 'outline'}
+              />
+              <ReadModelBadge
+                label={`${t('settings.runtime.knowledgeBase')}: ${t(data.data.knowledge_base_present ? 'readmodel.present' : 'readmodel.absent')}`}
+                tone={data.data.knowledge_base_present ? 'success' : 'outline'}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </ReadModelCard>
+  )
+}
 
 export interface SettingsWorkspaceProps {
   onOpenAbout: () => void
@@ -62,6 +157,8 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
 
         <div className="space-y-6">
           <BackendHealthPanel />
+
+          <SettingsStatusPanel />
 
           <AppInfoPanel />
 
