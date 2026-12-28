@@ -202,6 +202,8 @@ def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) 
         "characters.catalog",
         "studios.status",
         "settings.status",
+        "knowledge.search",
+        "learning.curriculum",
     ]
     assert status["bridge_routes"] == {
         "health.check": "/api/health",
@@ -215,6 +217,8 @@ def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) 
         "characters.catalog": "/api/characters/catalog",
         "studios.status": "/api/studios/status",
         "settings.status": "/api/settings/status",
+        "knowledge.search": "/api/knowledge/search",
+        "learning.curriculum": "/api/learning/curriculum",
     }
     assert status["health_requires_token"] is False
     assert status["health_owner_scoped"] is False

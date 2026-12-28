@@ -36,6 +36,8 @@ from api.desktop_routes import (
     CONVERSATION_STATUS_ROUTE,
     HEALTH_ROUTE,
     HOME_STATUS_ROUTE,
+    KNOWLEDGE_SEARCH_ROUTE,
+    LEARNING_CURRICULUM_ROUTE,
     LEARNING_STATUS_ROUTE,
     MEMORY_STATUS_ROUTE,
     READY_ROUTE,
@@ -247,7 +249,7 @@ def test_ready_probe_reports_timeout_without_leaking_the_exception() -> None:
         httpd.server_close()
 
 
-def test_the_desktop_bridge_exposes_eleven_fixed_operations(tmp_path: Path) -> None:
+def test_the_desktop_bridge_exposes_thirteen_fixed_operations(tmp_path: Path) -> None:
     calls = {"health": 0, "ready": 0, "info": 0, "features": 0}
 
     def health(_timeout: float) -> HealthProbe:
@@ -308,6 +310,8 @@ def test_the_desktop_bridge_exposes_eleven_fixed_operations(tmp_path: Path) -> N
             CHARACTERS_CATALOG_ROUTE,
             STUDIOS_STATUS_ROUTE,
             SETTINGS_STATUS_ROUTE,
+            KNOWLEDGE_SEARCH_ROUTE,
+            LEARNING_CURRICULUM_ROUTE,
         }
     finally:
         server.stop()

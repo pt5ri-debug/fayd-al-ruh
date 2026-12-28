@@ -11,12 +11,16 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 
+import type { WorkspaceId } from '@/app/workspaces'
+
 import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
-import { ReadModelCard } from '@/components/workspace-read-model'
+import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/states'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import {
   loadCharacterCatalog,
@@ -103,14 +107,20 @@ function countScope(rows: readonly CharacterCatalogEntry[], scope: CharacterScop
   return rows.filter((character) => character.scope === scope).length
 }
 
-export function CharactersWorkspace() {
+export interface CharactersWorkspaceProps {
+  onNavigate?: (workspace: WorkspaceId) => void
+}
+
+export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspaceProps) {
   const { t } = useI18n()
   const resource = useDesktopResource(loadCharacterCatalog)
   const rows = resource.data ?? []
   const [filter, setFilter] = useState<CastFilter>('all')
+  const [selectedKey, setSelectedKey] = useState('')
   const visibleCharacters = rows.filter(
     (character) => filter === 'all' || character.scope === filter,
   )
+  const selected = rows.find((character) => character.key === selectedKey) ?? null
 
   return (
     <div className="space-y-8">
@@ -184,19 +194,73 @@ export function CharactersWorkspace() {
                     badge={t(meta.badge)}
                     badgeVariant={meta.badgeVariant}
                     footer={
-                      <div className="space-y-2">
+                      <div className="space-y-3">
                         <p className="text-xs leading-5 text-muted-foreground">
                           {t(meta.description)}
                         </p>
-                        <Badge variant={character.scope === 'private' ? 'warning' : 'outline'}>
-                          {t(SCOPE_LABEL_KEYS[character.scope])}
-                        </Badge>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Badge variant={character.scope === 'private' ? 'warning' : 'outline'}>
+                            {t(SCOPE_LABEL_KEYS[character.scope])}
+                          </Badge>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={selected?.key === character.key ? 'default' : 'outline'}
+                            aria-pressed={selected?.key === character.key}
+                            onClick={() => setSelectedKey(character.key)}
+                          >
+                            {selected?.key === character.key
+                              ? t('characters.selection.selected')
+                              : t('characters.selection.select')}
+                          </Button>
+                        </div>
                       </div>
                     }
                   />
                 )
               })}
             </div>
+
+            {selected ? (
+              <Card>
+                <CardHeader>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle>{selected.name}</CardTitle>
+                    <ReadModelBadge
+                      label={t(SCOPE_LABEL_KEYS[selected.scope])}
+                      tone={selected.scope === 'private' ? 'warning' : 'secondary'}
+                    />
+                  </div>
+                  <p className="text-sm leading-6 text-muted-foreground">{selected.role}</p>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm leading-6 text-muted-foreground">
+                    {t(CHARACTER_META[selected.key]?.description ?? 'characters.selection.description')}
+                  </p>
+                  <div className="rounded-xl border border-warning/40 bg-warning/5 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="warning">{t('readmodel.blocked.d07')}</Badge>
+                      <span className="text-sm text-muted-foreground">
+                        {t('characters.selection.blocked')}
+                      </span>
+                    </div>
+                    {selected.scope === 'private' ? (
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        {t('characters.selection.private')}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Button type="button" variant="outline" onClick={() => onNavigate('conversation')}>
+                    {t('characters.selection.openConversation')}
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <EmptyState
+                title={t('characters.selection.emptyTitle')}
+                description={t('characters.selection.emptyDescription')}
+              />
+            )}
           </div>
         ) : null}
       </ReadModelCard>

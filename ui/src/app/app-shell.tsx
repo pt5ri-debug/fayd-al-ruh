@@ -73,7 +73,7 @@ function WorkspaceContent({
     case 'learning':
       return <LearningWorkspace />
     case 'characters':
-      return <CharactersWorkspace />
+      return <CharactersWorkspace onNavigate={onNavigate} />
     case 'studios':
       return <StudiosWorkspace />
     case 'settings':

@@ -39,6 +39,8 @@ from api.desktop_routes import (
     CHARACTERS_CATALOG_ROUTE,
     CONVERSATION_STATUS_ROUTE,
     HOME_STATUS_ROUTE,
+    KNOWLEDGE_SEARCH_ROUTE,
+    LEARNING_CURRICULUM_ROUTE,
     LEARNING_STATUS_ROUTE,
     MEMORY_STATUS_ROUTE,
     SETTINGS_STATUS_ROUTE,
@@ -52,6 +54,8 @@ LEARNING_STATUS_OPERATION = "learning.status"
 CHARACTERS_CATALOG_OPERATION = "characters.catalog"
 STUDIOS_STATUS_OPERATION = "studios.status"
 SETTINGS_STATUS_OPERATION = "settings.status"
+KNOWLEDGE_SEARCH_OPERATION = "knowledge.search"
+LEARNING_CURRICULUM_OPERATION = "learning.curriculum"
 
 #: Public memory schema version for the read model. Kept in step with
 #: ``core.memory_db.SCHEMA_VERSION`` by a focused test so the HTTP layer never
@@ -65,6 +69,8 @@ LEARNING_STATUS_MAX_TIMEOUT_MS = 3_000
 CHARACTERS_CATALOG_MAX_TIMEOUT_MS = 3_000
 STUDIOS_STATUS_MAX_TIMEOUT_MS = 5_000
 SETTINGS_STATUS_MAX_TIMEOUT_MS = 5_000
+KNOWLEDGE_SEARCH_MAX_TIMEOUT_MS = 5_000
+LEARNING_CURRICULUM_MAX_TIMEOUT_MS = 5_000
 
 LOCAL_API_STATES = frozenset(
     {
@@ -143,6 +149,13 @@ _SETTINGS_DATA_KEYS = frozenset(
         "knowledge_base_present",
     }
 )
+_KNOWLEDGE_SEARCH_PAYLOAD_KEYS = frozenset({"query", "limit"})
+_KNOWLEDGE_SEARCH_KEYS = frozenset({"query", "available", "results"})
+_KNOWLEDGE_HIT_KEYS = frozenset({"title", "snippet", "source", "category", "score"})
+_CURRICULUM_KEYS = frozenset({"courses", "categories", "summary"})
+_CURRICULUM_COURSE_KEYS = frozenset({"key", "label", "category", "concepts", "relations"})
+_CURRICULUM_CATEGORY_KEYS = frozenset({"label", "courses"})
+_CURRICULUM_SUMMARY_KEYS = frozenset({"courses", "concepts", "relations"})
 
 #: The public catalog order: the seven characters, then the project model.
 _CATALOG_KEYS: tuple[str, ...] = (
@@ -530,6 +543,64 @@ def _settings_status(snapshot: Mapping[str, Any] | None = None) -> dict[str, Any
     }
 
 
+def _knowledge_search(query: str, limit: int) -> dict[str, Any]:
+    """Search the shared project corpus, never an owner-scoped memory store."""
+    from core.knowledge_base import default_knowledge_base_dir
+    from core.knowledge_index import KnowledgeTextIndex
+
+    base = default_knowledge_base_dir()
+    if not base.is_dir():
+        return {"query": query, "available": False, "results": []}
+    index = KnowledgeTextIndex(base)
+    if not index.exists():
+        return {"query": query, "available": False, "results": []}
+    rows: list[dict[str, Any]] = []
+    for score, chunk in index.search(query, limit=limit):
+        text = " ".join(str(chunk.text or "").split())
+        if not text:
+            continue
+        rows.append(
+            {
+                "title": str(chunk.title or "Untitled")[:200],
+                "snippet": text[:500],
+                "source": str(chunk.source or "unknown")[:64],
+                "category": str(chunk.category or "")[:64],
+                "score": round(max(0.0, min(1.0, float(score))), 6),
+            }
+        )
+    return {"query": query, "available": True, "results": rows}
+
+
+def _curriculum_catalog() -> dict[str, Any]:
+    """Read the shared curriculum seed, with no ontology or owner access."""
+    from core.curriculum_knowledge import courses
+
+    rows: list[dict[str, Any]] = []
+    categories: dict[str, int] = {}
+    for course in courses():
+        rows.append(
+            {
+                "key": course.key,
+                "label": course.label,
+                "category": course.category,
+                "concepts": len(course.concepts),
+                "relations": len(course.relations),
+            }
+        )
+        categories[course.category] = categories.get(course.category, 0) + 1
+    return {
+        "courses": rows,
+        "categories": [
+            {"label": label, "courses": count} for label, count in categories.items()
+        ],
+        "summary": {
+            "courses": len(rows),
+            "concepts": sum(int(row["concepts"]) for row in rows),
+            "relations": sum(int(row["relations"]) for row in rows),
+        },
+    }
+
+
 # ---------------------------------------------------------------- validators
 
 
@@ -764,6 +835,108 @@ def _valid_settings(value: object) -> dict[str, Any] | None:
     return dict(value)
 
 
+def _is_score(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0.0 <= float(value) <= 1.0
+    )
+
+
+def _valid_knowledge_search(value: object) -> dict[str, Any] | None:
+    if not _is_exact(value, _KNOWLEDGE_SEARCH_KEYS):
+        return None
+    assert isinstance(value, Mapping)
+    if not _is_text(value.get("query"), maximum=120):
+        return None
+    if not _is_bool(value.get("available")):
+        return None
+    results = value.get("results")
+    if not isinstance(results, (list, tuple)) or len(results) > 8:
+        return None
+    rows: list[dict[str, Any]] = []
+    for row in results:
+        if not _is_exact(row, _KNOWLEDGE_HIT_KEYS):
+            return None
+        assert isinstance(row, Mapping)
+        if not _is_text(row.get("title"), maximum=200):
+            return None
+        if not _is_text(row.get("snippet"), maximum=500):
+            return None
+        if not _is_text(row.get("source"), maximum=64):
+            return None
+        if not _is_optional_text(row.get("category"), maximum=64):
+            return None
+        if not _is_score(row.get("score")):
+            return None
+        rows.append(dict(row))
+    if not value.get("available") and rows:
+        return None
+    return {"query": str(value["query"]), "available": bool(value["available"]), "results": rows}
+
+
+def _valid_curriculum(value: object) -> dict[str, Any] | None:
+    if not _is_exact(value, _CURRICULUM_KEYS):
+        return None
+    assert isinstance(value, Mapping)
+    courses = value.get("courses")
+    if not isinstance(courses, (list, tuple)) or not 1 <= len(courses) <= 128:
+        return None
+    seen: set[str] = set()
+    total_concepts = 0
+    total_relations = 0
+    for row in courses:
+        if not _is_exact(row, _CURRICULUM_COURSE_KEYS):
+            return None
+        assert isinstance(row, Mapping)
+        key = row.get("key")
+        if not _is_text(key, maximum=64) or key in seen:
+            return None
+        if not _is_text(row.get("label"), maximum=128):
+            return None
+        if not _is_text(row.get("category"), maximum=64):
+            return None
+        if not _is_int(row.get("concepts"), maximum=1000):
+            return None
+        if not _is_int(row.get("relations"), maximum=1000):
+            return None
+        seen.add(str(key))
+        total_concepts += int(row["concepts"])
+        total_relations += int(row["relations"])
+    categories = value.get("categories")
+    if not isinstance(categories, (list, tuple)) or not 1 <= len(categories) <= 64:
+        return None
+    category_total = 0
+    for row in categories:
+        if not _is_exact(row, _CURRICULUM_CATEGORY_KEYS):
+            return None
+        assert isinstance(row, Mapping)
+        if not _is_text(row.get("label"), maximum=64):
+            return None
+        if not _is_int(row.get("courses"), maximum=128):
+            return None
+        category_total += int(row["courses"])
+    if category_total != len(courses):
+        return None
+    summary = value.get("summary")
+    if not _is_exact(summary, _CURRICULUM_SUMMARY_KEYS):
+        return None
+    assert isinstance(summary, Mapping)
+    if not _is_int(summary.get("courses"), maximum=128):
+        return None
+    if not _is_int(summary.get("concepts"), maximum=100_000):
+        return None
+    if not _is_int(summary.get("relations"), maximum=100_000):
+        return None
+    if summary.get("courses") != len(courses):
+        return None
+    if summary.get("concepts") != total_concepts:
+        return None
+    if summary.get("relations") != total_relations:
+        return None
+    return dict(value)
+
+
 # ---------------------------------------------------------------- responses
 
 
@@ -919,6 +1092,88 @@ def studios_status_response(
     )
 
 
+def knowledge_search_response(
+    request: object,
+    *,
+    provider: Callable[[str, int], object] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = validate_operation_request(
+        request,
+        operation=KNOWLEDGE_SEARCH_OPERATION,
+        max_timeout_ms=KNOWLEDGE_SEARCH_MAX_TIMEOUT_MS,
+        payload_keys=_KNOWLEDGE_SEARCH_PAYLOAD_KEYS,
+    )
+    if validated is None:
+        message = (
+            f"This bridge does not expose the requested operation; only {KNOWLEDGE_SEARCH_OPERATION} is served here."
+            if code == "UNSUPPORTED_OPERATION"
+            else "The desktop knowledge search request did not match DesktopOperationRequest.v1."
+        )
+        return 400, failure_response(
+            operation=KNOWLEDGE_SEARCH_OPERATION,
+            request_id=request_id,
+            category="invalid",
+            code=code,
+            message=message,
+            retryable=False,
+        )
+    payload = validated["payload"]
+    raw_query = payload.get("query")
+    query = raw_query.strip() if isinstance(raw_query, str) else ""
+    limit = payload.get("limit")
+    if not _is_text(query, maximum=120) or not _is_int(limit, minimum=1, maximum=8):
+        return 400, failure_response(
+            operation=KNOWLEDGE_SEARCH_OPERATION,
+            request_id=request_id,
+            category="invalid",
+            code="INVALID_REQUEST",
+            message="The knowledge search needs a query of 1-120 characters and a limit of 1-8.",
+            retryable=False,
+        )
+    try:
+        result = _valid_knowledge_search(
+            (provider or _knowledge_search)(str(query), int(limit))
+        )
+    except Exception:
+        return 503, failure_response(
+            operation=KNOWLEDGE_SEARCH_OPERATION,
+            request_id=request_id,
+            category="unavailable",
+            code="UNAVAILABLE",
+            message="The shared knowledge corpus could not be searched.",
+            retryable=True,
+        )
+    if result is None:
+        return 502, failure_response(
+            operation=KNOWLEDGE_SEARCH_OPERATION,
+            request_id=request_id,
+            category="invalid",
+            code="INVALID_RESPONSE",
+            message="The knowledge search result did not match its public contract.",
+            retryable=False,
+        )
+    return 200, success_response(
+        operation=KNOWLEDGE_SEARCH_OPERATION,
+        request_id=request_id,
+        result=result,
+    )
+
+
+def learning_curriculum_response(
+    request: object,
+    *,
+    provider: Callable[[], object] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    return _response(
+        request,
+        operation=LEARNING_CURRICULUM_OPERATION,
+        max_timeout_ms=LEARNING_CURRICULUM_MAX_TIMEOUT_MS,
+        label="learning curriculum",
+        provider=provider or _curriculum_catalog,
+        validator=_valid_curriculum,
+    )
+
+
 def settings_status_response(
     request: object,
     *,
@@ -945,6 +1200,12 @@ __all__ = [
     "HOME_STATUS_MAX_TIMEOUT_MS",
     "HOME_STATUS_OPERATION",
     "HOME_STATUS_ROUTE",
+    "KNOWLEDGE_SEARCH_MAX_TIMEOUT_MS",
+    "KNOWLEDGE_SEARCH_OPERATION",
+    "KNOWLEDGE_SEARCH_ROUTE",
+    "LEARNING_CURRICULUM_MAX_TIMEOUT_MS",
+    "LEARNING_CURRICULUM_OPERATION",
+    "LEARNING_CURRICULUM_ROUTE",
     "LEARNING_STATUS_MAX_TIMEOUT_MS",
     "LEARNING_STATUS_OPERATION",
     "LEARNING_STATUS_ROUTE",
@@ -961,6 +1222,8 @@ __all__ = [
     "characters_catalog_response",
     "conversation_status_response",
     "home_status_response",
+    "knowledge_search_response",
+    "learning_curriculum_response",
     "learning_status_response",
     "memory_status_response",
     "settings_status_response",

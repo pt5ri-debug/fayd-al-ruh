@@ -3,8 +3,8 @@
  *
  * This module defines the shape any authorized bridge must use. It does **not**
  * open a socket, import Tauri, read a token, or send a request itself. The
- * existing Python local API remains the authoritative implementation. Eleven
- * read-only operations have an approved same-origin route today (R7-A0.04);
+ * existing Python local API remains the authoritative implementation. Thirteen
+ * read-only operations have an approved same-origin route today (R7-A0.05);
  * every owner-scoped operation is still gated by the approval work documented in
  * `docs/architecture/R7_A0_01_BACKEND_INTEGRATION_FOUNDATION.md`.
  */
@@ -29,6 +29,8 @@ export const OPERATION_IDS = [
   'characters.catalog',
   'studios.status',
   'settings.status',
+  'knowledge.search',
+  'learning.curriculum',
   'characters.list',
   'memory.recall',
   'memory.remember',
@@ -227,6 +229,34 @@ export const OPERATION_SPECS: Readonly<Record<OperationId, OperationSpec>> = {
     cancellable: true,
     requestContract: 'DesktopOperationRequest.v1',
     responseContract: 'SettingsStatusResult.v1',
+  }),
+  'knowledge.search': operation({
+    id: 'knowledge.search',
+    transport: 'desktop-operation',
+    method: 'POST',
+    path: '/api/knowledge/search',
+    readOnly: true,
+    requiresAuthentication: false,
+    ownerPolicy: 'none',
+    timeoutMs: 3_000,
+    maxTimeoutMs: 5_000,
+    cancellable: true,
+    requestContract: 'DesktopOperationRequest.v1',
+    responseContract: 'KnowledgeSearchResult.v1',
+  }),
+  'learning.curriculum': operation({
+    id: 'learning.curriculum',
+    transport: 'desktop-operation',
+    method: 'POST',
+    path: '/api/learning/curriculum',
+    readOnly: true,
+    requiresAuthentication: false,
+    ownerPolicy: 'none',
+    timeoutMs: 3_000,
+    maxTimeoutMs: 5_000,
+    cancellable: true,
+    requestContract: 'DesktopOperationRequest.v1',
+    responseContract: 'LearningCurriculumResult.v1',
   }),
   'characters.list': operation({
     id: 'characters.list',

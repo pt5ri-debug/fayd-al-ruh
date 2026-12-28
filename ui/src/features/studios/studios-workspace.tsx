@@ -16,7 +16,9 @@ import { PageHeader } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
-import { UnavailableState } from '@/components/ui/states'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmptyState, UnavailableState } from '@/components/ui/states'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import { loadStudioStatus, type StudioState } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
@@ -76,7 +78,10 @@ export function StudiosWorkspace() {
   const resource = useDesktopResource(loadStudioStatus)
   const states = new Map(resource.data?.studios.map((studio) => [studio.key, studio.state]) ?? [])
   const [filter, setFilter] = useState<StudioFilter>('all')
+  const [selectedKey, setSelectedKey] = useState('')
   const visibleStudios = STUDIOS.filter((studio) => filter === 'all' || studio.category === filter)
+  const selectedStudio = STUDIOS.find((studio) => studio.key === selectedKey) ?? null
+  const selectedState = selectedStudio ? states.get(selectedStudio.key) : undefined
 
   return (
     <div className="space-y-8">
@@ -149,18 +154,63 @@ export function StudiosWorkspace() {
             badge={t(studio.badge)}
             badgeVariant="outline"
             footer={
-              states.get(studio.key) ? (
-                <ReadModelBadge
-                  label={t(STUDIO_STATE_KEYS[states.get(studio.key)!])}
-                  tone={STUDIO_STATE_TONES[states.get(studio.key)!]}
-                />
-              ) : (
-                <span className="text-xs text-muted-foreground">{t('readmodel.notRead')}</span>
-              )
+              <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                {states.get(studio.key) ? (
+                  <ReadModelBadge
+                    label={t(STUDIO_STATE_KEYS[states.get(studio.key)!])}
+                    tone={STUDIO_STATE_TONES[states.get(studio.key)!]}
+                  />
+                ) : (
+                  <span className="text-xs text-muted-foreground">{t('readmodel.notRead')}</span>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={selectedStudio?.key === studio.key ? 'default' : 'outline'}
+                  aria-pressed={selectedStudio?.key === studio.key}
+                  onClick={() => setSelectedKey(studio.key)}
+                >
+                  {selectedStudio?.key === studio.key
+                    ? t('studios.selection.selected')
+                    : t('studios.selection.select')}
+                </Button>
+              </div>
             }
           />
         ))}
       </div>
+
+      {selectedStudio ? (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>{t(selectedStudio.title)}</CardTitle>
+              {selectedState ? (
+                <ReadModelBadge
+                  label={t(STUDIO_STATE_KEYS[selectedState])}
+                  tone={STUDIO_STATE_TONES[selectedState]}
+                />
+              ) : null}
+            </div>
+            <CardDescription>{t(selectedStudio.description)}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm leading-6 text-muted-foreground">
+              {t(selectedState === 'available'
+                ? 'studios.selection.availableNote'
+                : 'studios.selection.unavailableNote')}
+            </p>
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-6 text-muted-foreground">
+              {t('studios.selection.launchBoundary')}
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <EmptyState
+          title={t('studios.selection.emptyTitle')}
+          description={t('studios.selection.emptyDescription')}
+        />
+      )}
     </div>
   )
 }

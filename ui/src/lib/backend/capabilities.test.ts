@@ -42,7 +42,7 @@ describe('workspace capability map', () => {
       approvalGate: 'none',
       live: true,
     })
-    expect(CAPABILITIES.filter((item) => item.live === true)).toHaveLength(11)
+    expect(CAPABILITIES.filter((item) => item.live === true)).toHaveLength(13)
     expect(capabilityById('home.readiness')).toMatchObject({
       operation: 'health.ready',
       classification: 'SAFE_TO_INTEGRATE',
@@ -102,7 +102,7 @@ describe('workspace capability map', () => {
   it('counts and ranks classifications deterministically', () => {
     const counts = classificationCounts()
     expect(Object.keys(counts)).toEqual([...CAPABILITY_CLASSIFICATIONS])
-    expect(counts.SAFE_TO_INTEGRATE).toBe(11)
+    expect(counts.SAFE_TO_INTEGRATE).toBe(13)
     expect(counts.CONTRACT_READY_APPROVAL_REQUIRED).toBeGreaterThan(0)
     expect(counts.BLOCKED_BY_D07).toBeGreaterThan(0)
     expect(counts.NOT_IMPLEMENTED).toBeGreaterThan(0)
