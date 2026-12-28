@@ -505,10 +505,10 @@ def _sample_block(
 ) -> tuple[np.ndarray, np.ndarray]:
     """A batch of ``batch_size`` random windows of length ``block`` from the stream."""
     limit = len(stream) - block - 1
-    starts = rng.integers(0, max(1, limit), size=batch_size)
-    x = np.stack([np.asarray(stream[s : s + block], dtype=np.int64) for s in starts])
-    y = np.stack([np.asarray(stream[s + 1 : s + block + 1], dtype=np.int64) for s in starts])
-    return x, y
+    starts = [int(s) for s in rng.integers(0, max(1, limit), size=batch_size)]
+    windows = [np.asarray(list(stream[s : s + block])) for s in starts]
+    targets = [np.asarray(list(stream[s + 1 : s + block + 1])) for s in starts]
+    return np.stack(windows).astype(np.int64), np.stack(targets).astype(np.int64)
 
 
 # --------------------------------------------------------------- the peft backend
