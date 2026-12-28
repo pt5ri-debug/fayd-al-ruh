@@ -8486,3 +8486,25 @@ regression monitor each can refuse a change.
   `--no-local-api` leaves it to the caller; and the runtime never silently
   enables or provisions it. Docs:
   `docs/architecture/R7_A0_04_WORKSPACE_READ_MODELS.md`.
+
+- Phase 78 — **the workspace can be viewed in a hosted web preview, and no paid
+  provider is required**. Two related additions. (1) `core.desktop_ui`'s
+  `preview_ui` / `DesktopUiServer(static_only=True)` serve the *built* `ui/dist`
+  on an interface the caller names (`python -m cli ui preview --host 0.0.0.0
+  --port 12000`), which is how a remote/containerised environment (a forwarded
+  port) opens the React workspace at all: the normal launcher binds loopback and
+  refuses a non-loopback `Host`, so it is unreachable through a proxy. The preview
+  is a **viewing surface only** -- it never starts the Local API and answers every
+  bridge route with `404` -- so the read-model boundary is unchanged; the screens
+  report their honest "not connected" state. `DesktopUiServer` still refuses a
+  non-loopback bind unless `static_only=True`, and `server.url` reports
+  `127.0.0.1` when bound to a wildcard address. (2) `docs/PROVIDER_DEPENDENCY_AUDIT.md`
+  records the paid-provider audit: **no mandatory paid dependency exists** (no
+  LiteLLM anywhere, no provider SDK in `requirements.txt`, no key in CI, the
+  frontend and Tauri shell reach only same-origin/`ipc:`), the Cloud mouth stays
+  optional and double-gated, and two honesty fixes landed -- `core.cloud_model`'s
+  `FREE_TIER_NOTE` plus a no-key status that says no cloud provider is required
+  (printed by `python -m cli cloud providers`), and a README caveat that a free
+  tier is the provider's own offer to confirm. The agent runtime's own model
+  selection lives outside this repository (`/var/openhands/profiles/`) and is
+  reported as a separate, unperformed action.

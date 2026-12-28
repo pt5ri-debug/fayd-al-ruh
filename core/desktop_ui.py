@@ -16,6 +16,10 @@ This module is that launch path:
 * :class:`DesktopUiServer` serves the generated files over a loopback-only HTTP
   server, so the browser UI is a real delivered surface rather than a manual
   ``npm run dev`` step.
+* :func:`preview_ui` serves the *same built bundle* on an explicitly named
+  interface for a hosted web preview. It is a viewing surface only: every
+  same-origin bridge route is refused, so no Local API, token, owner, memory, or
+  character data is reachable from the interface a preview binds.
 
 The server is static, plus a **closed set** of approved same-origin read-only
 operations. Each operation has its own fixed route; there is no generic
@@ -70,6 +74,9 @@ from core.desktop_runtime import DesktopRuntime
 
 DEFAULT_HOST = "127.0.0.1"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+WILDCARD_HOSTS = frozenset({"0.0.0.0", "::", ""})
+PREVIEW_HOST = "0.0.0.0"
+PREVIEW_COMMAND = "python -m cli ui preview"
 DEFAULT_PORT = 0
 BUILD_TIMEOUT_SECONDS = 600
 LAUNCH_COMMAND = "python -m cli ui"
@@ -195,6 +202,7 @@ class UiLaunch:
     browser_opened: bool
     runtime: DesktopRuntime | None = None
     owns_runtime: bool = False
+    static_only: bool = False
 
     def stop(self) -> None:
         """Stop the workspace, then any Local API this launch owns."""
@@ -206,6 +214,7 @@ class UiLaunch:
         return {
             "url": self.url,
             "browser_opened": self.browser_opened,
+            "static_only": self.static_only,
             "assets": self.assets.as_dict(),
             "local_api": (
                 self.runtime.snapshot().to_primitive()
@@ -400,6 +409,7 @@ def _handler_for(
     app_info_provider: Callable[[], Any] | None = None,
     app_features_provider: Callable[[], Any] | None = None,
     runtime_snapshot_provider: Callable[[], Any] | None = None,
+    static_only: bool = False,
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
 
@@ -412,24 +422,30 @@ def _handler_for(
 
         def do_GET(self) -> None:
             if self._bridge_path():
+                if static_only:
+                    self.send_error(404, "The Local API bridge is not served in preview mode.")
+                    return
                 self._send_method_not_allowed()
                 return
             self._serve(head=False)
 
         def do_HEAD(self) -> None:
             if self._bridge_path():
+                if static_only:
+                    self.send_error(404, "The Local API bridge is not served in preview mode.")
+                    return
                 self._send_method_not_allowed()
                 return
             self._serve(head=True)
 
         def do_POST(self) -> None:
-            if not self._bridge_path():
+            if static_only or not self._bridge_path():
                 self.send_error(404, "Not found.")
                 return
             self._serve_operation()
 
         def _serve(self, *, head: bool) -> None:
-            if not self._request_is_allowed():
+            if not static_only and not self._request_is_allowed():
                 self.send_error(403, "This workspace is available on loopback only.")
                 return
             target = self._target()
@@ -625,7 +641,13 @@ def _cache_control(target: Path) -> str:
 
 
 class DesktopUiServer:
-    """A loopback-only static server for the generated React workspace."""
+    """A loopback-only static server for the generated React workspace.
+
+    ``static_only=True`` is the one documented exception to the loopback bind
+    rule: it serves the built bundle on an explicitly named interface for a
+    hosted preview and refuses every bridge route, so no Local API, token,
+    owner, memory, or character data is reachable through it.
+    """
 
     def __init__(
         self,
@@ -638,8 +660,9 @@ class DesktopUiServer:
         app_info_provider: Callable[[], Any] | None = None,
         app_features_provider: Callable[[], Any] | None = None,
         runtime_snapshot_provider: Callable[[], Any] | None = None,
+        static_only: bool = False,
     ) -> None:
-        if host not in {"127.0.0.1", "::1"}:
+        if host not in {"127.0.0.1", "::1"} and not static_only:
             raise ValueError("The desktop workspace server may bind only to loopback.")
         if not 0 <= port <= 65535:
             raise ValueError("port must be between 0 and 65535")
@@ -647,6 +670,7 @@ class DesktopUiServer:
         if not bundle.ready:
             raise DesktopUiUnavailable(bundle.describe())
         self.assets = bundle
+        self.static_only = static_only
         self._httpd = ThreadingHTTPServer(
             (host, port),
             _handler_for(
@@ -656,6 +680,7 @@ class DesktopUiServer:
                 app_info_provider=app_info_provider,
                 app_features_provider=app_features_provider,
                 runtime_snapshot_provider=runtime_snapshot_provider,
+                static_only=static_only,
             ),
         )
         self._httpd.daemon_threads = True
@@ -681,7 +706,10 @@ class DesktopUiServer:
 
     @property
     def url(self) -> str:
-        return f"http://{self.host}:{self.port}/#/home"
+        host = self.host
+        if host in WILDCARD_HOSTS:
+            host = "127.0.0.1"
+        return f"http://{host}:{self.port}/#/home"
 
     def start(self) -> None:
         """Start serving in a background daemon thread."""
@@ -768,6 +796,43 @@ def launch_ui(
 _ACTIVE_LAUNCH: UiLaunch | None = None
 
 
+def preview_ui(
+    *,
+    build: bool = False,
+    auto_build: bool = True,
+    open_browser: bool = True,
+    host: str = PREVIEW_HOST,
+    port: int = DEFAULT_PORT,
+    ui_dir: Path | None = None,
+    runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+    browser: Callable[[str], bool] | None = None,
+) -> UiLaunch:
+    """Serve the built bundle on an explicit interface for a hosted preview.
+
+    This is a *viewing* surface: the built assets are served, the Local API is
+    never started, and every bridge route is refused. Live workspace data still
+    requires the loopback launcher (:func:`launch_ui`), so a preview cannot widen
+    the read-only capability boundary.
+    """
+    assets = ensure_assets(build=build, auto_build=auto_build, ui_dir=ui_dir, runner=runner)
+    server = DesktopUiServer(assets, host=host, port=port, static_only=True)
+    server.start()
+    opened = False
+    if open_browser:
+        opener = browser or (lambda url: webbrowser.open(url, new=2))
+        with best_effort("open the React desktop workspace preview in a browser"):
+            opened = bool(opener(server.url))
+    return UiLaunch(
+        assets=assets,
+        server=server,
+        url=server.url,
+        browser_opened=opened,
+        runtime=None,
+        owns_runtime=False,
+        static_only=True,
+    )
+
+
 def open_in_background(
     *,
     build: bool = False,
@@ -837,6 +902,12 @@ def ui_status() -> dict[str, object]:
     status["default_interface"] = "tkinter"
     status["backend_connected"] = True
     status["owner_scoped_connected"] = False
+    status["preview"] = {
+        "command": PREVIEW_COMMAND,
+        "default_host": PREVIEW_HOST,
+        "bridge_available": False,
+        "note": "A hosted preview serves the built bundle only; every bridge route is refused.",
+    }
     status["connected_operations"] = [
         "health.check",
         "health.ready",
@@ -885,6 +956,7 @@ def status_text() -> str:
             f"  build  : {ui_dist_dir()}",
             f"  state  : {ui_assets().describe()}",
             f"  launch : {LAUNCH_COMMAND}",
+            f"  preview: {PREVIEW_COMMAND} --host {PREVIEW_HOST} --port <port> (bundle only; the bridge is refused)",
             f"  legacy : {TKINTER_COMMAND} (Tkinter remains the default interface)",
             f"  build  : cd ui && {BUILD_COMMAND}",
             f"  install: cd ui && {INSTALL_COMMAND}",
