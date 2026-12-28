@@ -4,7 +4,7 @@ import type { WorkspaceId } from '@/app/workspaces'
 import { BackendHealthIndicator } from '@/components/backend-health'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { MobileNav } from '@/components/main-nav'
-import { ProfileMenu } from '@/components/profile-menu'
+import { AppMenu } from '@/components/app-menu'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 
@@ -52,7 +52,7 @@ export function AppHeader({
           </div>
           <ThemeToggle />
           <div className="hidden sm:block">
-            <ProfileMenu onOpenPreferences={onOpenPreferences} onOpenAbout={onOpenAbout} />
+            <AppMenu onOpenPreferences={onOpenPreferences} onOpenAbout={onOpenAbout} />
           </div>
           <MobileNav
             activeWorkspace={activeWorkspace}

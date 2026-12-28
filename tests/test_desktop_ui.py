@@ -196,6 +196,34 @@ def test_a_static_preview_serves_the_bundle_and_refuses_the_bridge(tmp_path: Pat
         server.stop()
 
 
+def test_the_preview_defaults_to_loopback_and_never_widens_it(tmp_path: Path) -> None:
+    """The preview is a local service: only an explicit host widens the bind."""
+    from core import desktop_ui as core_ui
+
+    assert core_ui.PREVIEW_HOST == "127.0.0.1"
+    assert core_ui.DEFAULT_HOST == "127.0.0.1"
+
+    opened: list[str] = []
+
+    def opener(url: str) -> bool:
+        opened.append(url)
+        return True
+
+    launch = preview_ui(
+        ui_dir=_source(tmp_path),
+        auto_build=False,
+        browser=opener,
+        port=0,
+    )
+    try:
+        assert launch.server.host == "127.0.0.1"
+        assert launch.url.startswith("http://127.0.0.1:")
+        with urllib.request.urlopen(launch.url.split("#")[0], timeout=5) as response:
+            assert response.status == 200
+    finally:
+        launch.stop()
+
+
 def test_the_preview_launcher_never_starts_the_local_api(tmp_path: Path) -> None:
     opened: list[str] = []
 
@@ -228,9 +256,10 @@ def test_the_preview_launcher_never_starts_the_local_api(tmp_path: Path) -> None
 
         assert ui_status()["preview"] == {
             "command": "python -m cli ui preview",
-            "default_host": "0.0.0.0",
+            "default_host": "127.0.0.1",
             "bridge_available": False,
-            "note": "A hosted preview serves the built bundle only; every bridge route is refused.",
+            "note": "A preview serves the built bundle only; every bridge route is refused.",
+            "opt_in_host": "0.0.0.0",
         }
     finally:
         launch.stop()
@@ -249,7 +278,7 @@ def test_the_preview_subcommand_binds_an_explicit_interface() -> None:
     assert args.build is False
 
     defaults = cli_ui._parser().parse_args(["preview"])
-    assert defaults.host == "0.0.0.0"
+    assert defaults.host == "127.0.0.1"  # local-first: a wildcard bind is opt-in
     assert defaults.port == 0
 
     assert cli_ui.main(["preview", "--port", "70000"]) == 2

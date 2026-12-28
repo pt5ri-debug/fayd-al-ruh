@@ -63,7 +63,10 @@ def _add_preview_flags(
     parser.add_argument(
         "--host",
         default=PREVIEW_HOST,
-        help=f"interface to bind (default {PREVIEW_HOST}; loopback is not required here)",
+        help=(
+            f"interface to bind (default {PREVIEW_HOST}); pass 0.0.0.0 only when a "
+            "forwarded port must reach the preview"
+        ),
     )
     parser.add_argument(
         "--port",

@@ -75,7 +75,9 @@ from core.desktop_runtime import DesktopRuntime
 DEFAULT_HOST = "127.0.0.1"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 WILDCARD_HOSTS = frozenset({"0.0.0.0", "::", ""})
-PREVIEW_HOST = "0.0.0.0"
+#: The preview binds loopback like every other local service. A container or a
+#: forwarded port passes ``--host 0.0.0.0`` explicitly; nothing widens by default.
+PREVIEW_HOST = DEFAULT_HOST
 PREVIEW_COMMAND = "python -m cli ui preview"
 DEFAULT_PORT = 0
 BUILD_TIMEOUT_SECONDS = 600
@@ -807,12 +809,16 @@ def preview_ui(
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     browser: Callable[[str], bool] | None = None,
 ) -> UiLaunch:
-    """Serve the built bundle on an explicit interface for a hosted preview.
+    """Serve the built bundle for a preview, loopback by default.
 
     This is a *viewing* surface: the built assets are served, the Local API is
     never started, and every bridge route is refused. Live workspace data still
     requires the loopback launcher (:func:`launch_ui`), so a preview cannot widen
     the read-only capability boundary.
+
+    The default interface is loopback, like every other local service. A hosted
+    preview passes ``host="0.0.0.0"`` explicitly because a forwarded port cannot
+    reach a loopback bind; that opt-in is the caller's decision, never a default.
     """
     assets = ensure_assets(build=build, auto_build=auto_build, ui_dir=ui_dir, runner=runner)
     server = DesktopUiServer(assets, host=host, port=port, static_only=True)
@@ -906,7 +912,8 @@ def ui_status() -> dict[str, object]:
         "command": PREVIEW_COMMAND,
         "default_host": PREVIEW_HOST,
         "bridge_available": False,
-        "note": "A hosted preview serves the built bundle only; every bridge route is refused.",
+        "note": "A preview serves the built bundle only; every bridge route is refused.",
+        "opt_in_host": "0.0.0.0",
     }
     status["connected_operations"] = [
         "health.check",
@@ -956,7 +963,7 @@ def status_text() -> str:
             f"  build  : {ui_dist_dir()}",
             f"  state  : {ui_assets().describe()}",
             f"  launch : {LAUNCH_COMMAND}",
-            f"  preview: {PREVIEW_COMMAND} --host {PREVIEW_HOST} --port <port> (bundle only; the bridge is refused)",
+            f"  preview: {PREVIEW_COMMAND} [--host 0.0.0.0] --port <port> (bundle only; loopback by default; the bridge is refused)",
             f"  legacy : {TKINTER_COMMAND} (Tkinter remains the default interface)",
             f"  build  : cd ui && {BUILD_COMMAND}",
             f"  install: cd ui && {INSTALL_COMMAND}",
