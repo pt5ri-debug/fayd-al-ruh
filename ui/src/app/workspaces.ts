@@ -71,8 +71,8 @@ export const WORKSPACE_GROUPS: readonly WorkspaceGroup[] = [
     ],
   },
   {
-    key: 'people',
-    labelKey: 'nav.group.people',
+    key: 'characters',
+    labelKey: 'nav.group.characters',
     items: [
       {
         id: 'characters',

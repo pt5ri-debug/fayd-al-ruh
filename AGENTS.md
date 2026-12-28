@@ -8508,3 +8508,44 @@ regression monitor each can refuse a change.
   tier is the provider's own offer to confirm. The agent runtime's own model
   selection lives outside this repository (`/var/openhands/profiles/`) and is
   reported as a separate, unperformed action.
+
+- Phase 78 — **a single-owner, local-first web interface, with the user-oriented
+  affordances removed**. The React 19 + TypeScript + Tauri 2 workspace was audited
+  for multi-user software (`login|sign in|sign up|register|logout|invite|username|
+  access code|profile switch|switch user|account` across `ui/src`): **no match**.
+  There was never a login screen, a registration form, a user list, an invitation
+  flow, or a credential field -- the window already opened on the owner's workspace.
+  What remained was presentational and is now fixed: `profile-menu.tsx` (a **user
+  avatar** labelled *"Local owner"* / *"Open profile menu"*, holding no identity and
+  switching nothing) is replaced by `app-menu.tsx` -- a sliders glyph, the title
+  *Application*, the caption *Single owner · this machine*, and the two local
+  entries (Preferences, About); the sidebar group heading **"People"** becomes
+  **"Characters"** (`app/workspaces.ts`, `nav.group.characters`), matching the
+  Arabic label it already carried (*الشخصيات*); `header.profile` becomes
+  `header.menu`; and `settings.runtime.token` (*"Token"*) is relabelled *"Local API
+  token status"* in both languages, because it renders a `valid`/`invalid`/`missing`
+  boolean and never a value. **Local-first is now the default everywhere**: the
+  preview's `PREVIEW_HOST` was `0.0.0.0` and is now `DEFAULT_HOST` (`127.0.0.1`),
+  with a container's forwarded port naming `--host 0.0.0.0` **explicitly** (an
+  opt-in, reported as `ui_status()["preview"]["opt_in_host"]`), so no local service
+  binds a wildcard interface by default; the Local API (`api/config.py`) and the
+  launcher already enforced loopback and still do. **No security control was
+  weakened and none was added**: the token stays in Python (React parses only
+  `token_provisioned`/`token_valid` booleans and rejects extra fields), the built
+  bundle was scanned for credential-shaped strings (none), `grep Authorization
+  ui/src` matches one prose sentence, the thirteen fixed same-origin operations are
+  unchanged, the preview still refuses every `/api/*` route with `404`, no read
+  model accepts an owner, Natasha's private isolation and the Broker boundaries are
+  untouched, and **D-07 remains the gate** for every owner-scoped capability.
+  `ui/src/app/App.owner.test.tsx` (new) pins the product model: no textbox, no
+  password input, no sign-in/register/username/access-code affordance, an
+  application menu rather than a profile, and *Characters* rather than *People*.
+  "Projects and tasks" was **not** added as a workspace: the Workplace owns that
+  data, it is owner-scoped, and a screen that fabricated projects would break the
+  no-fabrication rule -- reported as a blocker instead. Verified: `npm run
+  typecheck`/`lint` (0 errors)/`test` (**112** tests, 28 files)/`build`; `pytest`
+  over the desktop and Local API suites (**136** passed); `ruff`/`mypy` clean; the
+  preview checked in a real browser in **English** and **Arabic RTL** (full mirror,
+  sidebar right, group *الشخصيات*, app menu *Application · Single owner · this
+  machine*). Report: `docs/ui/OWNER_LOCAL_FIRST_UI.md`; `ui/README.md` gained a
+  *One owner, one machine* section and the loopback preview default.

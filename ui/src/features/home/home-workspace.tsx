@@ -191,7 +191,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
           <>
             <Button type="button" variant="outline" onClick={onOpenPreferences}>
               <Settings2 aria-hidden="true" />
-              {t('profile.preferences')}
+              {t('menu.preferences')}
             </Button>
             <Button type="button" variant="outline" onClick={() => setIntegrationOpen(true)}>
               <PlugZap aria-hidden="true" />

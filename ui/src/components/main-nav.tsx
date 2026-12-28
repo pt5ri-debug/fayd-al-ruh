@@ -147,13 +147,13 @@ export function MobileNav({
             {onOpenPreferences ? (
               <DropdownMenuItem onSelect={onOpenPreferences}>
                 <Settings2 className="size-4" aria-hidden="true" />
-                {t('profile.preferences')}
+                {t('menu.preferences')}
               </DropdownMenuItem>
             ) : null}
             {onOpenAbout ? (
               <DropdownMenuItem onSelect={onOpenAbout}>
                 <Info className="size-4" aria-hidden="true" />
-                {t('profile.about')}
+                {t('menu.about')}
               </DropdownMenuItem>
             ) : null}
           </div>
