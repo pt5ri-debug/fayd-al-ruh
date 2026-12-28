@@ -15,9 +15,14 @@ import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
-import { UnavailableState } from '@/components/ui/states'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmptyState, UnavailableState } from '@/components/ui/states'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
-import { loadLearningStatus, type FeatureState } from '@/lib/backend/workspace-read-models'
+import {
+  loadLearningCurriculum,
+  loadLearningStatus,
+  type FeatureState,
+} from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
@@ -189,6 +194,133 @@ function LearningStatusPanel() {
     </ReadModelCard>
   )
 }
+function CurriculumBrowser() {
+  const { t } = useI18n()
+  const resource = useDesktopResource(loadLearningCurriculum)
+  const [category, setCategory] = useState('all')
+  const [selectedKey, setSelectedKey] = useState('')
+  const data = resource.data
+  const categoryLabels = data?.categories.map((item) => item.label) ?? []
+  const activeCategory = category === 'all' || categoryLabels.includes(category) ? category : 'all'
+  const courses = data?.courses.filter(
+    (course) => activeCategory === 'all' || course.category === activeCategory,
+  ) ?? []
+  const selected = courses.find((course) => course.key === selectedKey) ?? courses[0] ?? null
+
+  return (
+    <ReadModelCard
+      title={t('learning.curriculum.browserTitle')}
+      description={t('learning.curriculum.browserDescription')}
+      status={resource.status}
+      checkedAt={resource.checkedAt}
+      lastSuccessAt={resource.lastSuccessAt}
+      error={resource.error}
+      hasData={data !== null}
+      empty={data !== null && data.courses.length === 0}
+      emptyTitle={t('learning.curriculum.empty')}
+      emptyDescription={t('learning.curriculum.emptyDescription')}
+      onRefresh={() => void resource.refresh()}
+    >
+      {data ? (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <ReadModelBadge
+              label={formatMessage(t('learning.curriculum.courseCount'), {
+                count: data.summary.courses,
+              })}
+              tone="secondary"
+            />
+            <ReadModelBadge
+              label={formatMessage(t('learning.curriculum.conceptCount'), {
+                count: data.summary.concepts,
+              })}
+              tone="outline"
+            />
+            <ReadModelBadge
+              label={formatMessage(t('learning.curriculum.relationCount'), {
+                count: data.summary.relations,
+              })}
+              tone="outline"
+            />
+          </div>
+
+          <FilterBar
+            label={t('learning.curriculum.filter')}
+            value={activeCategory}
+            onValueChange={setCategory}
+            summary={formatMessage(t('learning.curriculum.showing'), {
+              count: courses.length,
+              total: data.courses.length,
+            })}
+            options={[
+              { value: 'all', label: t('filter.all'), count: data.courses.length },
+              ...data.categories.map((item) => ({
+                value: item.label,
+                label: item.label,
+                count: item.courses,
+              })),
+            ]}
+          />
+
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {courses.map((course) => {
+              const active = selected?.key === course.key
+              return (
+                <button
+                  key={course.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedKey(course.key)}
+                  className={`rounded-xl border p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active ? 'border-primary/50 bg-primary/10' : 'bg-card hover:bg-accent/50'
+                  }`}
+                >
+                  <span className="block text-sm font-medium">{course.label}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{course.category}</span>
+                  <span className="mt-2 block font-mono text-xs text-muted-foreground">
+                    {formatMessage(t('learning.curriculum.courseMetrics'), {
+                      concepts: course.concepts,
+                      relations: course.relations,
+                    })}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          {selected ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{selected.label}</CardTitle>
+                <CardDescription>
+                  {formatMessage(t('learning.curriculum.selectedDescription'), {
+                    category: selected.category,
+                  })}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <p className="text-sm text-muted-foreground">{t('learning.curriculum.concepts')}</p>
+                  <p className="mt-1 font-mono text-lg">{selected.concepts}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <p className="text-sm text-muted-foreground">{t('learning.curriculum.relations')}</p>
+                  <p className="mt-1 font-mono text-lg">{selected.relations}</p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <EmptyState
+              title={t('learning.curriculum.noCourses')}
+              description={t('learning.curriculum.noCoursesDescription')}
+            />
+          )}
+        </div>
+      ) : null}
+    </ReadModelCard>
+  )
+}
+
 function countCategory(category: LearningCategory): number {
   return LEARNING_CAPABILITIES.filter((capability) => capability.category === category).length
 }
@@ -216,6 +348,7 @@ export function LearningWorkspace() {
       />
 
       <LearningStatusPanel />
+      <CurriculumBrowser />
       <UnavailableState
         title={t('learning.unavailable.title')}
         description={t('learning.unavailable.description')}

@@ -43,7 +43,7 @@ export const CAPABILITY_CLASSIFICATIONS: readonly CapabilityClassification[] = [
  *
  * An operation id is present only when a real Python/HTTP operation exists.
  * `null` means no versioned operation exists yet, so the UI must not imply one.
- * R7-A0.04 connects eleven read-only operations. D-07 is the trusted
+ * R7-A0.05 connects thirteen read-only operations. D-07 is the trusted
  * profile-to-owner mapping and remains DESIGN PROPOSED — ACCEPTANCE PENDING.
  */
 export const CAPABILITIES: readonly CapabilityDefinition[] = [
@@ -165,17 +165,29 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
   {
     id: 'memory.knowledge-search',
     workspace: 'memory',
-    operation: null,
-    classification: 'NOT_IMPLEMENTED',
+    operation: 'knowledge.search',
+    classification: 'SAFE_TO_INTEGRATE',
     readOnly: true,
     requiresActor: false,
     ownerScoped: false,
     approvalGate: 'none',
+    live: true,
   },
   {
     id: 'learning.operational-status',
     workspace: 'learning',
     operation: 'learning.status',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
+  },
+  {
+    id: 'learning.curriculum-browser',
+    workspace: 'learning',
+    operation: 'learning.curriculum',
     classification: 'SAFE_TO_INTEGRATE',
     readOnly: true,
     requiresActor: false,

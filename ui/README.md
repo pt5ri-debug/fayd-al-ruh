@@ -54,7 +54,7 @@ opened from the application a user already runs. `--no-wait` is the internal
 variant that action uses: the server keeps running while the window stays open.
 
 This is an opt-in surface. `python -m cli gui` still opens Tkinter, which remains
-the default interface. The launcher serves `ui/dist` plus eleven fixed same-origin
+the default interface. The launcher serves `ui/dist` plus thirteen fixed same-origin
 read-only status and workspace-read-model routes; it has no generic Python proxy
 and fabricates no backend data. A wheel and the portable bundle carry `ui/dist` as a read-only data asset;
 a source checkout builds it when it is missing or stale.
@@ -111,10 +111,12 @@ list of placeholder links:
 | System | **Studios** | Code, presentations, documents, knowledge, training, 3D scenes, companions, and workplace. |
 | System | **Settings** | Language, direction, appearance, build information, and integration boundaries. |
 
-Every screen states what is **not** connected. Eleven read-only operations are
-live: `health.check`, `health.ready`, `app.info`, `app.features`, and the seven
+Every screen states what is **not** connected. Thirteen read-only operations are
+live: `health.check`, `health.ready`, `app.info`, `app.features`, the seven
 workspace read models (`home.status`, `conversation.status`, `memory.status`,
-`learning.status`, `characters.catalog`, `studios.status`, `settings.status`).
+`learning.status`, `characters.catalog`, `studios.status`, `settings.status`),
+and the two safe workspace workflows (`knowledge.search`,
+`learning.curriculum`).
 The screens do not fabricate a transcript, a memory record, a character
 configuration, a training result, or a studio operation. This is deliberate: the
 Python core is authoritative, and the UI must not imply a bridge that does not
@@ -127,7 +129,7 @@ narrow the already-authored static descriptions the screen owns.
 ## Python integration boundary
 
 The Python application is authoritative for AI, domain, memory, learning, and
-business behavior. This foundation calls it through eleven fixed same-origin
+business behavior. This foundation calls it through thirteen fixed same-origin
 read-only routes only. It has no generic Python proxy and no owner-scoped route.
 
 Current boundaries are documented in the UI and in

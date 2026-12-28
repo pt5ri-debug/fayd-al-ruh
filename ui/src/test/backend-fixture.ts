@@ -119,6 +119,39 @@ const CONVERSATION = {
   boundaries: { token_in_react: false, history_exposed: false, owner_selected: false },
 }
 
+const KNOWLEDGE_SEARCH = {
+  query: 'porosity',
+  available: true,
+  results: [
+    {
+      title: 'Porosity',
+      snippet: 'Porosity is the fraction of a rock volume occupied by pores.',
+      source: 'project-corpus',
+      category: 'petrophysics',
+      score: 0.91,
+    },
+  ],
+}
+
+const CURRICULUM = {
+  courses: [
+    { key: 'math', label: 'Mathematics', category: 'Foundations', concepts: 7, relations: 5 },
+    { key: 'physics', label: 'Physics', category: 'Foundations', concepts: 5, relations: 4 },
+    {
+      key: 'reservoir',
+      label: 'Reservoir Engineering',
+      category: 'Petroleum disciplines',
+      concepts: 5,
+      relations: 4,
+    },
+  ],
+  categories: [
+    { label: 'Foundations', courses: 2 },
+    { label: 'Petroleum disciplines', courses: 1 },
+  ],
+  summary: { courses: 3, concepts: 17, relations: 13 },
+}
+
 const SETTINGS = {
   app: APP_INFO,
   local_api: LOCAL_API,
@@ -143,6 +176,8 @@ const RESULTS: Partial<Record<OperationId, unknown>> = {
   'characters.catalog': CHARACTERS,
   'studios.status': STUDIOS,
   'settings.status': SETTINGS,
+  'knowledge.search': KNOWLEDGE_SEARCH,
+  'learning.curriculum': CURRICULUM,
 }
 
 export function backendFixtureResult(operation: OperationId): unknown {
@@ -161,6 +196,8 @@ const ROUTES: Readonly<Record<string, OperationId>> = {
   '/api/characters/catalog': 'characters.catalog',
   '/api/studios/status': 'studios.status',
   '/api/settings/status': 'settings.status',
+  '/api/knowledge/search': 'knowledge.search',
+  '/api/learning/curriculum': 'learning.curriculum',
 }
 
 function responseFor(url: string, init?: RequestInit): Response {

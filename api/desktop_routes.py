@@ -13,6 +13,8 @@ LEARNING_STATUS_ROUTE = "/api/learning/status"
 CHARACTERS_CATALOG_ROUTE = "/api/characters/catalog"
 STUDIOS_STATUS_ROUTE = "/api/studios/status"
 SETTINGS_STATUS_ROUTE = "/api/settings/status"
+KNOWLEDGE_SEARCH_ROUTE = "/api/knowledge/search"
+LEARNING_CURRICULUM_ROUTE = "/api/learning/curriculum"
 
 BRIDGE_ROUTES: tuple[str, ...] = (
     HEALTH_ROUTE,
@@ -26,6 +28,8 @@ BRIDGE_ROUTES: tuple[str, ...] = (
     CHARACTERS_CATALOG_ROUTE,
     STUDIOS_STATUS_ROUTE,
     SETTINGS_STATUS_ROUTE,
+    KNOWLEDGE_SEARCH_ROUTE,
+    LEARNING_CURRICULUM_ROUTE,
 )
 
 __all__ = [
@@ -36,6 +40,8 @@ __all__ = [
     "CONVERSATION_STATUS_ROUTE",
     "HEALTH_ROUTE",
     "HOME_STATUS_ROUTE",
+    "KNOWLEDGE_SEARCH_ROUTE",
+    "LEARNING_CURRICULUM_ROUTE",
     "LEARNING_STATUS_ROUTE",
     "MEMORY_STATUS_ROUTE",
     "READY_ROUTE",

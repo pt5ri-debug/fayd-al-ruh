@@ -32,12 +32,15 @@ def validate_operation_request(
     *,
     operation: str,
     max_timeout_ms: int,
+    payload_keys: frozenset[str] | None = None,
 ) -> tuple[dict[str, Any] | None, str, str]:
     """Validate one exact ``DesktopOperationRequest.v1`` envelope.
 
-    The returned code is ``""`` on success. An empty payload is required for
-    every currently integrated operation; no owner, actor, or credential can be
-    smuggled into an ignored field because the request keys are exact.
+    The returned code is ``""`` on success. With no ``payload_keys`` the payload
+    must be empty. An operation that needs bounded input passes its exact key set
+    and validates the values itself; no owner, actor, or credential can be
+    smuggled into an ignored field because the request and payload keys are
+    exact.
     """
 
     request_id = safe_request_id(value.get("request_id") if isinstance(value, dict) else None)
@@ -60,7 +63,12 @@ def validate_operation_request(
     ):
         return None, request_id, "INVALID_REQUEST"
     payload = value.get("payload")
-    if not isinstance(payload, dict) or payload:
+    if not isinstance(payload, dict):
+        return None, request_id, "INVALID_REQUEST"
+    if payload_keys is None:
+        if payload:
+            return None, request_id, "INVALID_REQUEST"
+    elif set(payload) != payload_keys:
         return None, request_id, "INVALID_REQUEST"
     return value, request_id, ""
 

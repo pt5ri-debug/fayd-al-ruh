@@ -7,21 +7,35 @@ import {
   LockKeyhole,
   Network,
   ScrollText,
+  Search,
   ShieldCheck,
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { UnavailableState } from '@/components/ui/states'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { EmptyState, ErrorState, LoadingState, UnavailableState } from '@/components/ui/states'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
-import { loadMemoryStatus } from '@/lib/backend/workspace-read-models'
+import {
+  loadKnowledgeSearch,
+  loadMemoryStatus,
+  type KnowledgeSearchResult,
+} from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import type { TranslationKey } from '@/lib/i18n/translations'
 
@@ -110,6 +124,151 @@ function MemoryStatusPanel() {
     </ReadModelCard>
   )
 }
+type SearchStatus = 'idle' | 'loading' | 'success' | 'unavailable' | 'unauthorized' | 'invalid' | 'failed'
+
+function KnowledgeSearchPanel() {
+  const { t } = useI18n()
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState('5')
+  const [status, setStatus] = useState<SearchStatus>('idle')
+  const [data, setData] = useState<KnowledgeSearchResult | null>(null)
+  const [error, setError] = useState('')
+  const [searched, setSearched] = useState('')
+  const inFlight = useRef<AbortController | null>(null)
+
+  useEffect(() => () => inFlight.current?.abort(), [])
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const cleaned = query.trim()
+    if (!cleaned || status === 'loading') return
+    inFlight.current?.abort()
+    const controller = new AbortController()
+    inFlight.current = controller
+    setStatus('loading')
+    setError('')
+    setData(null)
+    const next = await loadKnowledgeSearch(cleaned, Number(limit), {
+      signal: controller.signal,
+    })
+    if (controller.signal.aborted || inFlight.current !== controller) return
+    if (next.state === 'success' && next.result) {
+      setData(next.result)
+      setStatus(next.result.available ? 'success' : 'unavailable')
+      setSearched(next.result.query)
+      return
+    }
+    setStatus(next.state === 'success' ? 'invalid' : next.state)
+    setError(next.error?.message ?? '')
+  }
+
+  const loading = status === 'loading'
+  const results = data?.results ?? []
+
+  return (
+    <Card className="border-primary/20">
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <Search className="size-4 text-primary" aria-hidden="true" />
+          <CardTitle>{t('memory.search.title')}</CardTitle>
+        </div>
+        <CardDescription>{t('memory.search.description')}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form
+          className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto]"
+          onSubmit={submit}
+        >
+          <Input
+            id="knowledge-search-query"
+            aria-label={t('memory.search.title')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            maxLength={120}
+            disabled={loading}
+            placeholder={t('memory.search.placeholder')}
+            hint={t('memory.search.hint')}
+          />
+          <Select value={limit} onValueChange={setLimit} disabled={loading}>
+            <SelectTrigger aria-label={t('memory.search.limit')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {['3', '5', '8'].map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t('memory.search.limitValue', { count: value })}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button type="submit" disabled={loading || !query.trim()}>
+            <Search className="size-4" aria-hidden="true" />
+            {loading ? t('memory.search.searching') : t('memory.search.action')}
+          </Button>
+        </form>
+
+        <div aria-live="polite" className="min-h-6 text-sm text-muted-foreground">
+          {loading ? t('memory.search.searching') : null}
+          {!loading && status === 'success' && searched
+            ? t('memory.search.resultCount', { count: results.length, query: searched })
+            : null}
+          {!loading && status === 'unavailable' ? t('memory.search.unavailable') : null}
+          {!loading && (status === 'failed' || status === 'invalid') ? t('memory.search.failed') : null}
+        </div>
+
+        {loading ? (
+          <LoadingState
+            title={t('memory.search.loadingTitle')}
+            description={t('memory.search.loadingDescription')}
+          />
+        ) : null}
+        {!loading && status === 'unavailable' && data === null ? (
+          <UnavailableState
+            title={t('memory.search.unavailableTitle')}
+            description={t('memory.search.unavailableDescription')}
+            details={[t('memory.search.unavailableDetail')]}
+          />
+        ) : null}
+        {!loading && (status === 'failed' || status === 'invalid' || status === 'unauthorized') ? (
+          <ErrorState
+            title={t('memory.search.failedTitle')}
+            description={error || t('memory.search.failedDescription')}
+          />
+        ) : null}
+        {!loading && data && data.available && results.length === 0 ? (
+          <EmptyState
+            title={t('memory.search.emptyTitle')}
+            description={t('memory.search.emptyDescription')}
+          />
+        ) : null}
+        {!loading && data && data.available && results.length > 0 ? (
+          <ul className="space-y-3">
+            {results.map((hit, index) => (
+              <li key={`${hit.title}-${index}`} className="rounded-xl border bg-muted/20 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-medium">{hit.title}</p>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {Math.round(hit.score * 100)}%
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">{hit.snippet}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <ReadModelBadge label={hit.source} tone="outline" />
+                  {hit.category ? <ReadModelBadge label={hit.category} tone="secondary" /> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <p className="rounded-lg border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
+          {t('memory.search.boundary')}
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
+
 function countScope(scope: MemoryScope): number {
   return MEMORY_STORES.filter((store) => store.scope === scope).length
 }
@@ -142,6 +301,8 @@ export function MemoryWorkspace() {
       />
 
       <MemoryStatusPanel />
+
+      <KnowledgeSearchPanel />
 
       <UnavailableState
         title={t('memory.unavailable.title')}

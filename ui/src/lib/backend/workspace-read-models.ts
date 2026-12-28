@@ -18,6 +18,8 @@ export const LEARNING_STATUS_OPERATION = 'learning.status' as const
 export const CHARACTERS_CATALOG_OPERATION = 'characters.catalog' as const
 export const STUDIOS_STATUS_OPERATION = 'studios.status' as const
 export const SETTINGS_STATUS_OPERATION = 'settings.status' as const
+export const KNOWLEDGE_SEARCH_OPERATION = 'knowledge.search' as const
+export const LEARNING_CURRICULUM_OPERATION = 'learning.curriculum' as const
 
 export type LocalApiState =
   | 'disabled'
@@ -135,6 +137,38 @@ export interface StudioStatusResult {
   }[]
 }
 
+export interface KnowledgeHit {
+  readonly title: string
+  readonly snippet: string
+  readonly source: string
+  readonly category: string
+  readonly score: number
+}
+
+export interface KnowledgeSearchResult {
+  readonly query: string
+  readonly available: boolean
+  readonly results: readonly KnowledgeHit[]
+}
+
+export interface CurriculumCourse {
+  readonly key: string
+  readonly label: string
+  readonly category: string
+  readonly concepts: number
+  readonly relations: number
+}
+
+export interface LearningCurriculumResult {
+  readonly courses: readonly CurriculumCourse[]
+  readonly categories: readonly { readonly label: string; readonly courses: number }[]
+  readonly summary: {
+    readonly courses: number
+    readonly concepts: number
+    readonly relations: number
+  }
+}
+
 export interface SettingsStatusResult {
   readonly app: AppInfoResult
   readonly local_api: LocalApiStatus
@@ -151,6 +185,7 @@ export interface ReadModelOptions {
   readonly signal?: AbortSignal
   readonly timeoutMs?: number
   readonly fetcher?: typeof fetch
+  readonly payload?: Readonly<Record<string, unknown>>
 }
 
 type LoaderOptions = ReadModelOptions
@@ -252,6 +287,12 @@ const SETTINGS_DATA_KEYS = new Set([
   'learning_store_present',
   'knowledge_base_present',
 ])
+const KNOWLEDGE_SEARCH_KEYS = new Set(['query', 'available', 'results'])
+const KNOWLEDGE_HIT_KEYS = new Set(['title', 'snippet', 'source', 'category', 'score'])
+const CURRICULUM_KEYS = new Set(['courses', 'categories', 'summary'])
+const CURRICULUM_COURSE_KEYS = new Set(['key', 'label', 'category', 'concepts', 'relations'])
+const CURRICULUM_CATEGORY_KEYS = new Set(['label', 'courses'])
+const CURRICULUM_SUMMARY_KEYS = new Set(['courses', 'concepts', 'relations'])
 
 const CATALOG_KEYS = ['sources', 'ultron', 'vision', 'banner', 'natasha', 'hakeem', 'cloud', 'model']
 const MEMORY_CATEGORIES: readonly { key: string; durable: boolean }[] = [
@@ -539,6 +580,86 @@ function parseSettingsStatus(value: unknown): SettingsStatusResult | null {
   }
 }
 
+function parseKnowledgeSearch(value: unknown): KnowledgeSearchResult | null {
+  if (!exactKeys(value, KNOWLEDGE_SEARCH_KEYS)) return null
+  if (!isText(value.query, 120) || !isBool(value.available)) return null
+  if (!Array.isArray(value.results) || value.results.length > 8) return null
+  const results: KnowledgeHit[] = []
+  for (const row of value.results) {
+    if (!exactKeys(row, KNOWLEDGE_HIT_KEYS)) return null
+    if (!isText(row.title, 200) || !isText(row.snippet, 500)) return null
+    if (!isText(row.source, 64) || typeof row.category !== 'string' || row.category.length > 64) {
+      return null
+    }
+    if (typeof row.score !== 'number' || !Number.isFinite(row.score) || row.score < 0 || row.score > 1) {
+      return null
+    }
+    results.push({
+      title: row.title,
+      snippet: row.snippet,
+      source: row.source,
+      category: row.category,
+      score: row.score,
+    })
+  }
+  if (!value.available && results.length > 0) return null
+  return { query: value.query, available: value.available, results }
+}
+
+function parseLearningCurriculum(value: unknown): LearningCurriculumResult | null {
+  if (!exactKeys(value, CURRICULUM_KEYS)) return null
+  if (!Array.isArray(value.courses) || value.courses.length < 1 || value.courses.length > 128) {
+    return null
+  }
+  const seen = new Set<string>()
+  const courses: CurriculumCourse[] = []
+  let totalConcepts = 0
+  let totalRelations = 0
+  for (const row of value.courses) {
+    if (!exactKeys(row, CURRICULUM_COURSE_KEYS)) return null
+    if (!isText(row.key, 64) || seen.has(row.key)) return null
+    if (!isText(row.label, 128) || !isText(row.category, 64)) return null
+    if (!isInt(row.concepts, 0, 1000) || !isInt(row.relations, 0, 1000)) return null
+    seen.add(row.key)
+    totalConcepts += row.concepts
+    totalRelations += row.relations
+    courses.push({
+      key: row.key,
+      label: row.label,
+      category: row.category,
+      concepts: row.concepts,
+      relations: row.relations,
+    })
+  }
+  if (!Array.isArray(value.categories) || value.categories.length < 1 || value.categories.length > 64) {
+    return null
+  }
+  const categories: { label: string; courses: number }[] = []
+  let categoryTotal = 0
+  for (const row of value.categories) {
+    if (!exactKeys(row, CURRICULUM_CATEGORY_KEYS)) return null
+    if (!isText(row.label, 64) || !isInt(row.courses, 0, 128)) return null
+    categoryTotal += row.courses
+    categories.push({ label: row.label, courses: row.courses })
+  }
+  if (categoryTotal !== courses.length) return null
+  if (!exactKeys(value.summary, CURRICULUM_SUMMARY_KEYS)) return null
+  if (!isInt(value.summary.courses, 0, 128)) return null
+  if (!isInt(value.summary.concepts, 0, 100_000)) return null
+  if (!isInt(value.summary.relations, 0, 100_000)) return null
+  if (value.summary.courses !== courses.length) return null
+  if (value.summary.concepts !== totalConcepts || value.summary.relations !== totalRelations) return null
+  return {
+    courses,
+    categories,
+    summary: {
+      courses: value.summary.courses,
+      concepts: value.summary.concepts,
+      relations: value.summary.relations,
+    },
+  }
+}
+
 async function load<T>(
   operation: OperationId,
   parser: (value: unknown) => T | null,
@@ -573,4 +694,19 @@ export function loadStudioStatus(options: LoaderOptions = {}) {
 
 export function loadSettingsStatus(options: LoaderOptions = {}) {
   return load(SETTINGS_STATUS_OPERATION, parseSettingsStatus, options)
+}
+
+export function loadKnowledgeSearch(
+  query: string,
+  limit: number,
+  options: LoaderOptions = {},
+) {
+  return load(KNOWLEDGE_SEARCH_OPERATION, parseKnowledgeSearch, {
+    ...options,
+    payload: { query, limit },
+  })
+}
+
+export function loadLearningCurriculum(options: LoaderOptions = {}) {
+  return load(LEARNING_CURRICULUM_OPERATION, parseLearningCurriculum, options)
 }

@@ -29,6 +29,7 @@ export interface DesktopCallOptions {
   readonly signal?: AbortSignal
   readonly timeoutMs?: number
   readonly fetcher?: typeof fetch
+  readonly payload?: Readonly<Record<string, unknown>>
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -122,7 +123,11 @@ export async function callDesktopOperation<T>(
   const timeoutMs = options.timeoutMs ?? spec.timeoutMs
   let request
   try {
-    request = createOperationRequest(operation, {}, { timeoutMs })
+    request = createOperationRequest(
+      operation,
+      options.payload ? { ...options.payload } : {},
+      { timeoutMs },
+    )
   } catch {
     return failure(
       null,
