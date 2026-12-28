@@ -133,9 +133,9 @@ def perplexity(
     model.eval()
     losses: list[float] = []
     for _ in range(batches):
-        starts = rng.integers(0, max_start, size=batch_size)
-        x = np.stack([stream[s : s + block] for s in starts])
-        y = np.stack([stream[s + 1 : s + block + 1] for s in starts])
+        starts = [int(s) for s in rng.integers(0, max_start, size=batch_size)]
+        x = np.stack([np.asarray(list(stream[s : s + block])) for s in starts])
+        y = np.stack([np.asarray(list(stream[s + 1 : s + block + 1])) for s in starts])
         losses.append(model.loss(model.forward(x), y))
     if was_training:
         model.train(True)

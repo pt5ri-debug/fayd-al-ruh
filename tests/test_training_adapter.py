@@ -401,3 +401,17 @@ def test_peft_backend_for_returns_the_peft_backend():
 def test_unknown_method_has_no_backend():
     with pytest.raises(AdapterError):
         backend_for("no-such-method")
+
+
+def test_the_window_sampler_builds_int64_windows_from_any_sequence():
+    from ml.training.adapters import _sample_block
+
+    x, y = _sample_block(list(range(50)), 8, 4, np.random.default_rng(0))
+    assert x.dtype == np.int64 and y.dtype == np.int64
+    assert x.shape == (4, 8) and y.shape == (4, 8)
+    assert np.array_equal(y[:, :-1], x[:, 1:])
+    assert int(x.min()) >= 0 and int(x.max()) < 50
+
+    x32, y32 = _sample_block(np.arange(50, dtype=np.int32), 8, 4, np.random.default_rng(0))
+    assert x32.dtype == np.int64 and y32.dtype == np.int64
+    assert np.array_equal(x32, x) and np.array_equal(y32, y)
