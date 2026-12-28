@@ -266,6 +266,18 @@ def test_status_reports_a_missing_key_without_a_network_call() -> None:
     assert transport.calls == []  # no probe, no request
 
 
+def test_a_missing_key_says_no_cloud_provider_is_required() -> None:
+    """A paid provider must never read as the only way to use the project."""
+    from core.cloud_model import FREE_TIER_NOTE
+
+    client = OpenAICompatibleClient(provider="openai", api_key="", transport=FakeTransport())
+    status = cloud_status(client)
+    assert "No cloud provider is required" in status.detail
+    assert "python -m cli cloud free" in status.hint
+    assert "No cloud provider is required" in FREE_TIER_NOTE
+    assert "confirm its current pricing" in FREE_TIER_NOTE
+
+
 def test_status_probe_reports_reachable_and_lists_models() -> None:
     client = OpenAICompatibleClient(
         provider="openai", api_key="k", transport=FakeTransport(body=_MODELS)

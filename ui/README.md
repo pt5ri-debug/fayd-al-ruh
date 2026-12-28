@@ -59,6 +59,36 @@ read-only status and workspace-read-model routes; it has no generic Python proxy
 and fabricates no backend data. A wheel and the portable bundle carry `ui/dist` as a read-only data asset;
 a source checkout builds it when it is missing or stale.
 
+## View the workspace in a hosted web preview
+
+A remote or containerised environment usually exposes a port instead of a local
+browser. Use the **static preview**, which serves the built bundle on an interface
+you name:
+
+```bash
+cd ui && npm ci && npm run build     # once, when ui/dist is missing
+cd ..
+python -m cli ui preview --host 0.0.0.0 --port 12000 --no-browser
+```
+
+Then open the environment's forwarded URL for that port.
+
+The preview is a **viewing surface only**. It never starts the Local API and it
+refuses every bridge route (`POST /api/...` and `GET /api/...` answer `404`), so no
+token, owner, memory, learning, or character data is reachable from the interface
+the preview binds. The screens therefore report their honest "not connected"
+state; the Python health card says the check failed, because it did.
+
+To see the workspaces with live read models, run the loopback launcher on the
+machine itself and open `http://127.0.0.1:<port>/#/home`:
+
+```bash
+python -m cli ui
+```
+
+That loopback server is the only transport for the bridge: it requires a loopback
+`Host` header, has no CORS headers, and never forwards the bearer token.
+
 ## Development
 
 ```bash

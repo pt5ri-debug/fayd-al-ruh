@@ -20,6 +20,7 @@ from core.desktop_ui import (
     ensure_assets,
     launch_ui,
     open_in_background,
+    preview_ui,
     stop_background_workspace,
     ui_assets,
     ui_status,
@@ -155,6 +156,104 @@ def test_only_loopback_bind_hosts_are_accepted(tmp_path: Path) -> None:
     assets = ui_assets(ui_dir=_source(tmp_path))
     with pytest.raises(ValueError):
         DesktopUiServer(assets, host="0.0.0.0")
+
+
+def test_a_static_preview_serves_the_bundle_and_refuses_the_bridge(tmp_path: Path) -> None:
+    assets = ui_assets(ui_dir=_source(tmp_path))
+    server = DesktopUiServer(assets, host="0.0.0.0", port=0, static_only=True)
+    server.start()
+    try:
+        assert server.static_only is True
+        assert server.url.startswith("http://127.0.0.1:")
+        base = f"http://127.0.0.1:{server.port}"
+
+        with urllib.request.urlopen(f"{base}/", timeout=5) as response:
+            assert response.status == 200
+            assert "id=root" in response.read().decode("utf-8")
+            assert response.headers["X-Frame-Options"] == "DENY"
+
+        connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+        connection.request("GET", "/", headers={"Host": "preview.example"})
+        assert connection.getresponse().status == 200
+        connection.close()
+
+        for headers in ({}, {"Host": "preview.example"}):
+            connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+            connection.request(
+                "POST",
+                "/api/health",
+                body=b"{}",
+                headers={"Content-Type": "application/json", **headers},
+            )
+            assert connection.getresponse().status == 404
+            connection.close()
+
+        connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+        connection.request("GET", "/api/health")
+        assert connection.getresponse().status == 404
+        connection.close()
+    finally:
+        server.stop()
+
+
+def test_the_preview_launcher_never_starts_the_local_api(tmp_path: Path) -> None:
+    opened: list[str] = []
+
+    def opener(url: str) -> bool:
+        opened.append(url)
+        return True
+
+    launch = preview_ui(
+        ui_dir=_source(tmp_path),
+        auto_build=False,
+        browser=opener,
+        host="127.0.0.1",
+        port=0,
+    )
+    try:
+        assert launch.static_only is True
+        assert launch.runtime is None
+        assert launch.assets.ready is True
+        assert opened == [launch.url]
+        payload = launch.as_dict()
+        assert payload["static_only"] is True
+        assert payload["local_api"] is None
+
+        connection = http.client.HTTPConnection("127.0.0.1", launch.server.port, timeout=5)
+        connection.request(
+            "POST", "/api/health", body=b"{}", headers={"Content-Type": "application/json"}
+        )
+        assert connection.getresponse().status == 404
+        connection.close()
+
+        assert ui_status()["preview"] == {
+            "command": "python -m cli ui preview",
+            "default_host": "0.0.0.0",
+            "bridge_available": False,
+            "note": "A hosted preview serves the built bundle only; every bridge route is refused.",
+        }
+    finally:
+        launch.stop()
+
+
+def test_the_preview_subcommand_binds_an_explicit_interface() -> None:
+    from cli import desktop_ui as cli_ui
+
+    args = cli_ui._parser().parse_args(
+        ["preview", "--host", "0.0.0.0", "--port", "12000", "--no-browser"]
+    )
+    assert args.command == "preview"
+    assert args.host == "0.0.0.0"
+    assert args.port == 12000
+    assert args.no_browser is True
+    assert args.build is False
+
+    defaults = cli_ui._parser().parse_args(["preview"])
+    assert defaults.host == "0.0.0.0"
+    assert defaults.port == 0
+
+    assert cli_ui.main(["preview", "--port", "70000"]) == 2
+    assert cli_ui.main(["preview", "--host", "   "]) == 2
 
 
 def test_launch_ui_reports_the_url_and_can_open_a_browser(tmp_path: Path) -> None:

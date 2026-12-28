@@ -86,6 +86,15 @@ BLURB = "Remote cloud model (ChatGPT, Claude, Gemini, and others), opt-in and of
 #: The environment variable a *custom* endpoint's key is read from.
 DEFAULT_API_KEY_ENV = "FAYD_CLOUD_API_KEY"
 
+#: A provider's "free tier" is a third-party offer, not a promise this project
+#: makes. The catalog records what it was told; pricing and quotas change, so a
+#: surface that names a free provider states that the user must confirm it.
+FREE_TIER_NOTE = (
+    "A free tier is the provider's own offer: confirm its current pricing and "
+    "usage limits before relying on it. No cloud provider is required -- every "
+    "other mouth runs on this machine."
+)
+
 #: A safe ceiling on one reply, so a mistyped request cannot run away.
 MAX_TOKENS_CEILING = 8192
 
@@ -291,6 +300,10 @@ def free_provider_summaries() -> tuple[tuple[str, str, str, str, str], ...]:
     create the key, and what the provider is for. This is the single source the
     CLI's ``providers`` list and the window's "free providers" hint both read, so
     the two can never disagree about which services are free or where to sign up.
+
+    "Free" here records the catalog's understanding of the provider's own offer,
+    not a promise this project makes; :data:`FREE_TIER_NOTE` says so wherever the
+    list is shown.
     """
     return tuple(
         (spec.key, spec.title, spec.api_key_env, spec.signup_url, spec.summary)
@@ -774,9 +787,14 @@ def cloud_status(
         local=bool(getattr(spec, "local", False)),
     )
     if not key_present:
-        status.detail = f"no API key is set ({spec.api_key_env} is empty)."
+        status.detail = (
+            f"no API key is set ({spec.api_key_env} is empty). "
+            "No cloud provider is required: every other mouth runs on this machine."
+        )
         status.hint = (
-            f"Set {spec.api_key_env} to your {spec.title} API key, then try again."
+            f"Set {spec.api_key_env} to your {spec.title} API key, then try again. "
+            "For a provider that needs no card, run `python -m cli cloud free`; "
+            "to stay entirely local, keep using the local mouths."
         )
         return status
     if not probe:
@@ -991,6 +1009,7 @@ __all__ = [
     "DEFAULT_API_KEY_ENV",
     "DEFAULT_PROVIDER_KEY",
     "DEFAULT_TIMEOUT",
+    "FREE_TIER_NOTE",
     "HEADER",
     "MAX_TEMPERATURE",
     "MAX_TOKENS_CEILING",

@@ -44,6 +44,7 @@ from pathlib import Path
 from core.cloud_model import (
     BLURB,
     DEFAULT_PROVIDER_KEY,
+    FREE_TIER_NOTE,
     HEADER,
     NAME,
     CloudEngine,
@@ -256,6 +257,8 @@ def _free_provider_block() -> None:
     print("  Then ask: python -m cli cloud \"اشرح المسامية في المكامن\"")
     print("Nothing is sent anywhere until you choose the Cloud mouth, and the key is")
     print("never written to the repository.")
+    print()
+    print(FREE_TIER_NOTE)
 
 
 def run_free(args: argparse.Namespace) -> int:

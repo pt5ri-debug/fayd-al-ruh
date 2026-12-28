@@ -1056,6 +1056,12 @@ Two of the catalog entries need **no card** — both have a free tier:
 OpenRouter and Mistral also have free tiers, and `ollama`/`lmstudio` run on your
 own machine with no key at all.
 
+**No cloud provider is required.** Every mouth except Cloud runs on this machine,
+and a missing key never stops the project from starting. The catalog records each
+provider's offer as it was understood when the entry was written — a *free tier* is
+the provider's own offer, so confirm its current pricing and usage limits before
+you rely on it (`python -m cli cloud free` prints the same note).
+
 **Gemini, step by step**
 
 1. Sign in at <https://aistudio.google.com/apikey> with a Google account.
