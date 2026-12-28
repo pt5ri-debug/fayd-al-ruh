@@ -43,7 +43,7 @@ export const CAPABILITY_CLASSIFICATIONS: readonly CapabilityClassification[] = [
  *
  * An operation id is present only when a real Python/HTTP operation exists.
  * `null` means no versioned operation exists yet, so the UI must not imply one.
- * R7-A0.03 connects four read-only operations. D-07 is the trusted
+ * R7-A0.04 connects eleven read-only operations. D-07 is the trusted
  * profile-to-owner mapping and remains DESIGN PROPOSED — ACCEPTANCE PENDING.
  */
 export const CAPABILITIES: readonly CapabilityDefinition[] = [
@@ -72,12 +72,24 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
   {
     id: 'home.dashboard',
     workspace: 'home',
-    operation: null,
-    classification: 'NOT_IMPLEMENTED',
+    operation: 'home.status',
+    classification: 'SAFE_TO_INTEGRATE',
     readOnly: true,
     requiresActor: false,
     ownerScoped: false,
     approvalGate: 'none',
+    live: true,
+  },
+  {
+    id: 'conversation.service-status',
+    workspace: 'conversation',
+    operation: 'conversation.status',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
   },
   {
     id: 'conversation.ask',
@@ -98,6 +110,17 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     requiresActor: true,
     ownerScoped: true,
     approvalGate: 'none',
+  },
+  {
+    id: 'memory.architecture',
+    workspace: 'memory',
+    operation: 'memory.status',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
   },
   {
     id: 'memory.identities',
@@ -150,6 +173,17 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     approvalGate: 'none',
   },
   {
+    id: 'learning.operational-status',
+    workspace: 'learning',
+    operation: 'learning.status',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
+  },
+  {
     id: 'learning.review',
     workspace: 'learning',
     operation: null,
@@ -180,6 +214,17 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     approvalGate: 'none',
   },
   {
+    id: 'characters.catalog',
+    workspace: 'characters',
+    operation: 'characters.catalog',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
+  },
+  {
     id: 'characters.identities',
     workspace: 'characters',
     operation: 'characters.list',
@@ -208,6 +253,17 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     requiresActor: true,
     ownerScoped: true,
     approvalGate: 'D-07',
+  },
+  {
+    id: 'studios.runtime-status',
+    workspace: 'studios',
+    operation: 'studios.status',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
   },
   {
     id: 'studios.code',
@@ -288,6 +344,17 @@ export const CAPABILITIES: readonly CapabilityDefinition[] = [
     requiresActor: true,
     ownerScoped: true,
     approvalGate: 'D-07',
+  },
+  {
+    id: 'settings.runtime-status',
+    workspace: 'settings',
+    operation: 'settings.status',
+    classification: 'SAFE_TO_INTEGRATE',
+    readOnly: true,
+    requiresActor: false,
+    ownerScoped: false,
+    approvalGate: 'none',
+    live: true,
   },
   {
     id: 'settings.app-info',

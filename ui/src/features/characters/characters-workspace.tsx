@@ -14,106 +14,77 @@ import { useState } from 'react'
 import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
+import { ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { UnavailableState } from '@/components/ui/states'
+import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
+import {
+  loadCharacterCatalog,
+  type CharacterCatalogEntry,
+  type CharacterScope,
+} from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
-import type { TranslationKey } from '@/lib/i18n/translations'
+import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
-type CastScope = 'shareable' | 'private' | 'project'
-type CastFilter = 'all' | CastScope
+type CastFilter = 'all' | CharacterScope
 
-const CHARACTERS: readonly {
-  key: string
-  icon: LucideIcon
-  name: TranslationKey
-  role: TranslationKey
-  description: TranslationKey
-  badge: TranslationKey
-  badgeVariant: 'default' | 'secondary' | 'outline' | 'warning'
-  scope: CastScope
-}[] = [
-  {
-    key: 'jarvis',
+interface CharacterMeta {
+  readonly icon: LucideIcon
+  readonly description: TranslationKey
+  readonly badge: TranslationKey
+  readonly badgeVariant: 'default' | 'secondary' | 'outline' | 'warning'
+}
+
+const CHARACTER_META: Readonly<Record<string, CharacterMeta>> = {
+  sources: {
     icon: ShieldCheck,
-    name: 'character.jarvis.name',
-    role: 'character.jarvis.role',
     description: 'character.jarvis.description',
     badge: 'character.jarvis.badge',
     badgeVariant: 'secondary',
-    scope: 'shareable',
   },
-  {
-    key: 'ultron',
+  ultron: {
     icon: Bot,
-    name: 'character.ultron.name',
-    role: 'character.ultron.role',
     description: 'character.ultron.description',
     badge: 'character.ultron.badge',
     badgeVariant: 'outline',
-    scope: 'shareable',
   },
-  {
-    key: 'vision',
+  vision: {
     icon: BrainCircuit,
-    name: 'character.vision.name',
-    role: 'character.vision.role',
     description: 'character.vision.description',
     badge: 'character.vision.badge',
     badgeVariant: 'outline',
-    scope: 'shareable',
   },
-  {
-    key: 'banner',
+  banner: {
     icon: Presentation,
-    name: 'character.banner.name',
-    role: 'character.banner.role',
     description: 'character.banner.description',
     badge: 'character.banner.badge',
     badgeVariant: 'outline',
-    scope: 'shareable',
   },
-  {
-    key: 'natasha',
+  natasha: {
     icon: Sparkles,
-    name: 'character.natasha.name',
-    role: 'character.natasha.role',
     description: 'character.natasha.description',
     badge: 'character.natasha.badge',
     badgeVariant: 'warning',
-    scope: 'private',
   },
-  {
-    key: 'hakeem',
+  hakeem: {
     icon: GraduationCap,
-    name: 'character.hakeem.name',
-    role: 'character.hakeem.role',
     description: 'character.hakeem.description',
     badge: 'character.hakeem.badge',
     badgeVariant: 'outline',
-    scope: 'shareable',
   },
-  {
-    key: 'cloud',
+  cloud: {
     icon: Cloud,
-    name: 'character.cloud.name',
-    role: 'character.cloud.role',
     description: 'character.cloud.description',
     badge: 'character.cloud.badge',
     badgeVariant: 'outline',
-    scope: 'shareable',
   },
-  {
-    key: 'project',
+  model: {
     icon: Sparkles,
-    name: 'character.project.name',
-    role: 'character.project.role',
     description: 'character.project.description',
     badge: 'character.project.badge',
     badgeVariant: 'secondary',
-    scope: 'project',
   },
-]
+}
 
 const ISOLATION_RULES: readonly TranslationKey[] = [
   'characters.isolation.own',
@@ -122,20 +93,22 @@ const ISOLATION_RULES: readonly TranslationKey[] = [
   'characters.isolation.natasha',
 ]
 
-function countScope(scope: CastScope): number {
-  return CHARACTERS.filter((character) => character.scope === scope).length
+const SCOPE_LABEL_KEYS: Readonly<Record<CharacterScope, TranslationKey>> = {
+  shareable: 'characters.filter.shareable',
+  private: 'characters.filter.private',
+  project: 'characters.filter.project',
 }
 
-const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
-  'characters.unavailable.noConfigApi',
-  'characters.unavailable.noLiveMemory',
-  'characters.unavailable.noModel',
-]
+function countScope(rows: readonly CharacterCatalogEntry[], scope: CharacterScope): number {
+  return rows.filter((character) => character.scope === scope).length
+}
 
 export function CharactersWorkspace() {
   const { t } = useI18n()
+  const resource = useDesktopResource(loadCharacterCatalog)
+  const rows = resource.data ?? []
   const [filter, setFilter] = useState<CastFilter>('all')
-  const visibleCharacters = CHARACTERS.filter(
+  const visibleCharacters = rows.filter(
     (character) => filter === 'all' || character.scope === filter,
   )
 
@@ -145,45 +118,88 @@ export function CharactersWorkspace() {
         eyebrow={t('characters.eyebrow')}
         title={t('characters.title')}
         description={t('characters.description')}
-        actions={<Badge variant="info">{t('characters.sevenBadge')}</Badge>}
+        actions={
+          <Badge variant="info">
+            {resource.data
+              ? formatMessage(t('characters.catalog.count'), { count: rows.length })
+              : t('characters.catalog.loadingBadge')}
+          </Badge>
+        }
       />
 
-      <UnavailableState
-        title={t('characters.unavailable.title')}
-        description={t('characters.unavailable.description')}
-        details={UNAVAILABLE_DETAILS.map((key) => t(key))}
-      />
+      <ReadModelCard
+        title={t('characters.catalog.title')}
+        description={t('characters.catalog.description')}
+        status={resource.status}
+        checkedAt={resource.checkedAt}
+        lastSuccessAt={resource.lastSuccessAt}
+        error={resource.error}
+        hasData={resource.data !== null}
+        empty={resource.data !== null && rows.length === 0}
+        emptyTitle={t('characters.catalog.empty')}
+        emptyDescription={t('characters.catalog.emptyDescription')}
+        onRefresh={() => void resource.refresh()}
+      >
+        {resource.data ? (
+          <div className="space-y-5">
+            <FilterBar
+              label={t('characters.filter.label')}
+              value={filter}
+              onValueChange={setFilter}
+              summary={formatMessage(t('filter.showing'), {
+                count: visibleCharacters.length,
+                total: rows.length,
+              })}
+              options={[
+                { value: 'all', label: t('filter.all'), count: rows.length },
+                {
+                  value: 'shareable',
+                  label: t('characters.filter.shareable'),
+                  count: countScope(rows, 'shareable'),
+                },
+                {
+                  value: 'private',
+                  label: t('characters.filter.private'),
+                  count: countScope(rows, 'private'),
+                },
+                {
+                  value: 'project',
+                  label: t('characters.filter.project'),
+                  count: countScope(rows, 'project'),
+                },
+              ]}
+            />
 
-      <FilterBar
-        label={t('characters.filter.label')}
-        value={filter}
-        onValueChange={setFilter}
-        summary={t('filter.showing', { count: visibleCharacters.length, total: CHARACTERS.length })}
-        options={[
-          { value: 'all', label: t('filter.all'), count: CHARACTERS.length },
-          { value: 'shareable', label: t('characters.filter.shareable'), count: countScope('shareable') },
-          { value: 'private', label: t('characters.filter.private'), count: countScope('private') },
-          { value: 'project', label: t('characters.filter.project'), count: countScope('project') },
-        ]}
-      />
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {visibleCharacters.map((character) => (
-          <WorkspaceCard
-            key={character.key}
-            icon={character.icon}
-            title={t(character.name)}
-            description={t(character.role)}
-            badge={t(character.badge)}
-            badgeVariant={character.badgeVariant}
-            footer={
-              <p className="text-xs leading-5 text-muted-foreground">
-                {t(character.description)}
-              </p>
-            }
-          />
-        ))}
-      </div>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {visibleCharacters.map((character) => {
+                const meta = CHARACTER_META[character.key]
+                if (!meta) return null
+                const Icon = meta.icon
+                return (
+                  <WorkspaceCard
+                    key={character.key}
+                    icon={Icon}
+                    title={character.name}
+                    description={character.role}
+                    badge={t(meta.badge)}
+                    badgeVariant={meta.badgeVariant}
+                    footer={
+                      <div className="space-y-2">
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          {t(meta.description)}
+                        </p>
+                        <Badge variant={character.scope === 'private' ? 'warning' : 'outline'}>
+                          {t(SCOPE_LABEL_KEYS[character.scope])}
+                        </Badge>
+                      </div>
+                    }
+                  />
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+      </ReadModelCard>
 
       <Card>
         <CardHeader>

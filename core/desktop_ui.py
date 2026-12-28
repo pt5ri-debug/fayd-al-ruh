@@ -51,8 +51,15 @@ from api.desktop_routes import (
     APP_FEATURES_ROUTE,
     APP_INFO_ROUTE,
     BRIDGE_ROUTES,
+    CHARACTERS_CATALOG_ROUTE,
+    CONVERSATION_STATUS_ROUTE,
     HEALTH_ROUTE,
+    HOME_STATUS_ROUTE,
+    LEARNING_STATUS_ROUTE,
+    MEMORY_STATUS_ROUTE,
     READY_ROUTE,
+    SETTINGS_STATUS_ROUTE,
+    STUDIOS_STATUS_ROUTE,
 )
 
 from core import paths
@@ -390,6 +397,7 @@ def _handler_for(
     ready_probe: Callable[[float], Any] | None = None,
     app_info_provider: Callable[[], Any] | None = None,
     app_features_provider: Callable[[], Any] | None = None,
+    runtime_snapshot_provider: Callable[[], Any] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
 
@@ -443,6 +451,15 @@ def _handler_for(
         def _serve_operation(self) -> None:
             from api.desktop_app import app_features_response, app_info_response
             from api.desktop_health import health_check_response, ready_check_response
+            from api.desktop_workspaces import (
+                characters_catalog_response,
+                conversation_status_response,
+                home_status_response,
+                learning_status_response,
+                memory_status_response,
+                settings_status_response,
+                studios_status_response,
+            )
 
             if not self._request_is_allowed() or not self._same_origin():
                 self._send_operation(status=403, payload=None)
@@ -470,6 +487,24 @@ def _handler_for(
             elif path == APP_FEATURES_ROUTE:
                 status, response = app_features_response(
                     request, features_provider=app_features_provider
+                )
+            elif path == HOME_STATUS_ROUTE:
+                status, response = home_status_response(
+                    request, snapshot_provider=runtime_snapshot_provider
+                )
+            elif path == CONVERSATION_STATUS_ROUTE:
+                status, response = conversation_status_response(request)
+            elif path == MEMORY_STATUS_ROUTE:
+                status, response = memory_status_response(request)
+            elif path == LEARNING_STATUS_ROUTE:
+                status, response = learning_status_response(request)
+            elif path == CHARACTERS_CATALOG_ROUTE:
+                status, response = characters_catalog_response(request)
+            elif path == STUDIOS_STATUS_ROUTE:
+                status, response = studios_status_response(request)
+            elif path == SETTINGS_STATUS_ROUTE:
+                status, response = settings_status_response(
+                    request, snapshot_provider=runtime_snapshot_provider
                 )
             else:  # The route table is closed; this is defensive only.
                 self.send_error(404, "Not found.")
@@ -594,6 +629,7 @@ class DesktopUiServer:
         ready_probe: Callable[[float], Any] | None = None,
         app_info_provider: Callable[[], Any] | None = None,
         app_features_provider: Callable[[], Any] | None = None,
+        runtime_snapshot_provider: Callable[[], Any] | None = None,
     ) -> None:
         if host not in {"127.0.0.1", "::1"}:
             raise ValueError("The desktop workspace server may bind only to loopback.")
@@ -611,6 +647,7 @@ class DesktopUiServer:
                 ready_probe=ready_probe,
                 app_info_provider=app_info_provider,
                 app_features_provider=app_features_provider,
+                runtime_snapshot_provider=runtime_snapshot_provider,
             ),
         )
         self._httpd.daemon_threads = True
@@ -671,6 +708,7 @@ def launch_ui(
     ready_probe: Callable[[float], Any] | None = None,
     app_info_provider: Callable[[], Any] | None = None,
     app_features_provider: Callable[[], Any] | None = None,
+    runtime_snapshot_provider: Callable[[], Any] | None = None,
     runtime: DesktopRuntime | None = None,
     start_local_api: bool = True,
 ) -> UiLaunch:
@@ -683,6 +721,12 @@ def launch_ui(
         owns_runtime = True
     if active_runtime is not None:
         active_runtime.start()
+    snapshot_provider = runtime_snapshot_provider
+    if snapshot_provider is None and active_runtime is not None:
+
+        def snapshot_provider() -> Any:
+            return active_runtime.snapshot().to_primitive()
+
     try:
         server = DesktopUiServer(
             assets,
@@ -691,6 +735,7 @@ def launch_ui(
             ready_probe=ready_probe or (active_runtime.ready_probe if active_runtime else None),
             app_info_provider=app_info_provider,
             app_features_provider=app_features_provider,
+            runtime_snapshot_provider=snapshot_provider,
         )
         server.start()
         opened = False
@@ -728,6 +773,7 @@ def open_in_background(
     ready_probe: Callable[[float], Any] | None = None,
     app_info_provider: Callable[[], Any] | None = None,
     app_features_provider: Callable[[], Any] | None = None,
+    runtime_snapshot_provider: Callable[[], Any] | None = None,
     runtime: DesktopRuntime | None = None,
     start_local_api: bool = True,
 ) -> UiLaunch:
@@ -758,6 +804,7 @@ def open_in_background(
         ready_probe=ready_probe,
         app_info_provider=app_info_provider,
         app_features_provider=app_features_provider,
+        runtime_snapshot_provider=runtime_snapshot_provider,
         runtime=runtime,
         start_local_api=start_local_api,
     )
@@ -780,18 +827,33 @@ def ui_status() -> dict[str, object]:
     status = assets.as_dict()
     status["mode"] = "react-desktop-workspace"
     status["default_interface"] = "tkinter"
-    status["backend_connected"] = False
+    status["backend_connected"] = True
+    status["owner_scoped_connected"] = False
     status["connected_operations"] = [
         "health.check",
         "health.ready",
         "app.info",
         "app.features",
+        "home.status",
+        "conversation.status",
+        "memory.status",
+        "learning.status",
+        "characters.catalog",
+        "studios.status",
+        "settings.status",
     ]
     status["bridge_routes"] = {
         "health.check": HEALTH_ROUTE,
         "health.ready": READY_ROUTE,
         "app.info": APP_INFO_ROUTE,
         "app.features": APP_FEATURES_ROUTE,
+        "home.status": HOME_STATUS_ROUTE,
+        "conversation.status": CONVERSATION_STATUS_ROUTE,
+        "memory.status": MEMORY_STATUS_ROUTE,
+        "learning.status": LEARNING_STATUS_ROUTE,
+        "characters.catalog": CHARACTERS_CATALOG_ROUTE,
+        "studios.status": STUDIOS_STATUS_ROUTE,
+        "settings.status": SETTINGS_STATUS_ROUTE,
     }
     status["health_operation"] = "health.check"
     status["health_route"] = HEALTH_ROUTE
@@ -818,7 +880,14 @@ def status_text() -> str:
             "  ready  : POST /api/health/ready -> local API GET /ready (no token, no owner, no memory)",
             "  info   : POST /api/app/info -> version, packaging, Python, offline state",
             "  features: POST /api/app/features -> fixed optional-runtime availability",
-            "  note   : four read-only operations are connected; every owner-scoped capability remains gated by D-07.",
+            "  home   : POST /api/home/status -> app, Local API, and workspace summaries",
+            "  chat   : POST /api/conversation/status -> service availability (no history)",
+            "  memory : POST /api/memory/status -> storage and architecture metadata only",
+            "  learn  : POST /api/learning/status -> safe learning operations only",
+            "  cast   : POST /api/characters/catalog -> public character catalog only",
+            "  studio : POST /api/studios/status -> real studio runtime availability",
+            "  setting: POST /api/settings/status -> runtime and data availability (no secrets)",
+            "  note   : eleven read-only operations are connected; every owner-scoped capability remains gated by D-07.",
             f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )

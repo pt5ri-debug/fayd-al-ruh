@@ -13,10 +13,13 @@ import { useState } from 'react'
 import { FilterBar } from '@/components/layout/filter-bar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
+import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { UnavailableState } from '@/components/ui/states'
+import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
+import { loadLearningStatus, type FeatureState } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
-import type { TranslationKey } from '@/lib/i18n/translations'
+import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
 type LearningCategory = 'foundations' | 'training' | 'autonomy'
 type LearningFilter = 'all' | LearningCategory
@@ -86,6 +89,106 @@ const LOOP_STEPS: readonly { key: string; title: TranslationKey; description: Tr
   { key: 'consolidate', title: 'learning.loop.consolidate.title', description: 'learning.loop.consolidate.description' },
 ]
 
+const FEATURE_STATE_KEYS: Readonly<Record<FeatureState, TranslationKey>> = {
+  available: 'app.features.state.available',
+  missing_packages: 'app.features.state.missing_packages',
+  needs_system: 'app.features.state.needs_system',
+  unavailable: 'readmodel.state.unavailable',
+}
+
+const FEATURE_STATE_TONES: Readonly<Record<FeatureState, 'success' | 'warning' | 'outline'>> = {
+  available: 'success',
+  missing_packages: 'warning',
+  needs_system: 'outline',
+  unavailable: 'outline',
+}
+
+function LearningStatusPanel() {
+  const { t } = useI18n()
+  const resource = useDesktopResource(loadLearningStatus)
+  const data = resource.data
+  return (
+    <ReadModelCard
+      title={t('learning.readmodel.title')}
+      description={t('learning.readmodel.description')}
+      status={resource.status}
+      checkedAt={resource.checkedAt}
+      lastSuccessAt={resource.lastSuccessAt}
+      error={resource.error}
+      hasData={data !== null}
+      onRefresh={() => void resource.refresh()}
+    >
+      {data ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('learning.readmodel.storage')}</p>
+            <div className="mt-2 flex items-center gap-2">
+              <ReadModelBadge
+                label={t(data.storage.present ? 'readmodel.present' : 'readmodel.absent')}
+                tone={data.storage.present ? 'success' : 'outline'}
+              />
+              <span className="font-mono text-xs text-muted-foreground">
+                schema {data.storage.schema_version}
+              </span>
+            </div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('learning.readmodel.training')}</p>
+            <div className="mt-2">
+              <ReadModelBadge
+                label={t(FEATURE_STATE_KEYS[data.training.state])}
+                tone={FEATURE_STATE_TONES[data.training.state]}
+              />
+            </div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('learning.readmodel.privacy')}</p>
+            <ReadModelRows
+              className="mt-2"
+              rows={[
+                {
+                  label: t('learning.readmodel.shareable'),
+                  value: String(data.privacy.shareable_owners),
+                  mono: true,
+                },
+                {
+                  label: t('learning.readmodel.private'),
+                  value: String(data.privacy.private_owners),
+                  mono: true,
+                },
+                {
+                  label: t('learning.readmodel.aggregate'),
+                  value: data.aggregate.available ? t('readmodel.available') : t('readmodel.absent'),
+                },
+              ]}
+            />
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-4">
+            <p className="text-sm font-medium">{t('learning.readmodel.access')}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Badge variant="warning">{t('readmodel.blocked.d07')}</Badge>
+              <span className="text-xs text-muted-foreground">
+                {formatMessage(t('learning.readmodel.privateExcluded'), {
+                  count: data.privacy.private_owners,
+                })}
+              </span>
+            </div>
+          </div>
+          <div className="md:col-span-2 xl:col-span-4">
+            <p className="mb-2 text-sm font-medium">{t('learning.readmodel.kinds')}</p>
+            <div className="flex flex-wrap gap-2">
+              {data.kinds.map((kind) => (
+                <Badge key={kind.key} variant="secondary">
+                  {t(`learning.kind.${kind.key}` as TranslationKey)}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </ReadModelCard>
+  )
+}
 function countCategory(category: LearningCategory): number {
   return LEARNING_CAPABILITIES.filter((capability) => capability.category === category).length
 }
@@ -112,6 +215,7 @@ export function LearningWorkspace() {
         actions={<Badge variant="warning">{t('learning.notConnectedBadge')}</Badge>}
       />
 
+      <LearningStatusPanel />
       <UnavailableState
         title={t('learning.unavailable.title')}
         description={t('learning.unavailable.description')}

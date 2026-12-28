@@ -32,8 +32,15 @@ from api.desktop_routes import (
     APP_FEATURES_ROUTE,
     APP_INFO_ROUTE,
     BRIDGE_ROUTES,
+    CHARACTERS_CATALOG_ROUTE,
+    CONVERSATION_STATUS_ROUTE,
     HEALTH_ROUTE,
+    HOME_STATUS_ROUTE,
+    LEARNING_STATUS_ROUTE,
+    MEMORY_STATUS_ROUTE,
     READY_ROUTE,
+    SETTINGS_STATUS_ROUTE,
+    STUDIOS_STATUS_ROUTE,
 )
 from api.server import LocalApiServer
 from core.desktop_ui import DesktopUiServer, ui_assets
@@ -240,7 +247,7 @@ def test_ready_probe_reports_timeout_without_leaking_the_exception() -> None:
         httpd.server_close()
 
 
-def test_the_desktop_bridge_exposes_four_fixed_operations(tmp_path: Path) -> None:
+def test_the_desktop_bridge_exposes_eleven_fixed_operations(tmp_path: Path) -> None:
     calls = {"health": 0, "ready": 0, "info": 0, "features": 0}
 
     def health(_timeout: float) -> HealthProbe:
@@ -289,7 +296,19 @@ def test_the_desktop_bridge_exposes_four_fixed_operations(tmp_path: Path) -> Non
         assert _result(payload) == {"features": app_features()}
 
         assert calls == {"health": 1, "ready": 1, "info": 1, "features": 1}
-        assert set(BRIDGE_ROUTES) == {HEALTH_ROUTE, READY_ROUTE, APP_INFO_ROUTE, APP_FEATURES_ROUTE}
+        assert set(BRIDGE_ROUTES) == {
+            HEALTH_ROUTE,
+            READY_ROUTE,
+            APP_INFO_ROUTE,
+            APP_FEATURES_ROUTE,
+            HOME_STATUS_ROUTE,
+            CONVERSATION_STATUS_ROUTE,
+            MEMORY_STATUS_ROUTE,
+            LEARNING_STATUS_ROUTE,
+            CHARACTERS_CATALOG_ROUTE,
+            STUDIOS_STATUS_ROUTE,
+            SETTINGS_STATUS_ROUTE,
+        }
     finally:
         server.stop()
 

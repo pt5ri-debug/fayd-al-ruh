@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { backendStatus, isTauriRuntime } from '@/lib/backend/status'
 
 describe('backend boundary', () => {
-  it('reports the honest disconnected state and its blockers', () => {
+  it('reports the connected read-only routes and the owner-scoped blockers', () => {
     const status = backendStatus()
-    expect(status.state).toBe('not-connected')
+    expect(status.state).toBe('connected')
     expect(status.blockerKeys).toHaveLength(4)
     expect(status.blockerKeys).toContain('backend.reason.tokenBoundary')
     expect(status.nextStepKey).toBe('backend.dialog.nextStep')
