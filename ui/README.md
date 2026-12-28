@@ -59,15 +59,37 @@ read-only status and workspace-read-model routes; it has no generic Python proxy
 and fabricates no backend data. A wheel and the portable bundle carry `ui/dist` as a read-only data asset;
 a source checkout builds it when it is missing or stale.
 
+## One owner, one machine
+
+This is a **single-owner** desktop application, not a multi-user platform. There is
+no registration, no login, no username, no access code, and no user switching: the
+window opens directly on the owner's workspace. The header carries an
+**application** menu (Preferences, About), not a user profile.
+
+Removing user-facing sign-in removes no internal control. The Local API keeps its
+bearer token in Python only, requires a loopback `Host` header, refuses non-loopback
+binds, and the React side never receives a token, a token path, or an owner key
+(it sees `token_provisioned` / `token_valid` booleans and nothing else). Memory
+ownership, Natasha's private isolation, and the Broker boundaries are unchanged,
+and D-07 (profile-to-owner mapping) remains the gate for every owner-scoped
+capability.
+
 ## View the workspace in a hosted web preview
 
 A remote or containerised environment usually exposes a port instead of a local
-browser. Use the **static preview**, which serves the built bundle on an interface
-you name:
+browser. Use the **static preview**, which serves the built bundle:
 
 ```bash
 cd ui && npm ci && npm run build     # once, when ui/dist is missing
 cd ..
+python -m cli ui preview --port 12000 --no-browser   # binds 127.0.0.1 by default
+```
+
+The preview binds **loopback by default**, like every other local service. A
+container whose port is forwarded cannot reach a loopback bind, so that case names
+the wildcard interface explicitly — an opt-in, never a default:
+
+```bash
 python -m cli ui preview --host 0.0.0.0 --port 12000 --no-browser
 ```
 
@@ -137,7 +159,7 @@ list of placeholder links:
 | Workspace | **Conversation** | Answering characters, transcript canvas, and the governed message composer. |
 | Knowledge | **Memory and knowledge** | Working, episodic, semantic, and procedural memory; concept graph; local corpus. |
 | Knowledge | **Learning** | Curriculum, evaluation gate, Training Center, continuous learning, study, and consolidation. |
-| People | **Characters** | Seven independent personas, the project model, and the isolation policy. |
+| Characters | **Characters** | Seven independent personas, the project model, and the isolation policy. |
 | System | **Studios** | Code, presentations, documents, knowledge, training, 3D scenes, companions, and workplace. |
 | System | **Settings** | Language, direction, appearance, build information, and integration boundaries. |
 
