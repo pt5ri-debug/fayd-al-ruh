@@ -16,6 +16,12 @@ Approval is **design-only** and is not D-07 acceptance.
 
 ## 0. Independence requirements (read first)
 
+The reviewer appointment criteria, eligibility rules, 21 required answers, evidence
+acceptance levels, and the six deliverables are recorded in
+[`docs/architecture/D07_INDEPENDENT_SECURITY_REVIEW_APPOINTMENT_PACKAGE.md`](docs/architecture/D07_INDEPENDENT_SECURITY_REVIEW_APPOINTMENT_PACKAGE.md)
+(`PREPARED — REVIEWER NOT YET APPOINTED`). This package and that one are handed to the
+same reviewer; neither substitutes for the other.
+
 The reviewer **must not** be:
 
 - the author of D-07.01;
