@@ -1,12 +1,15 @@
-import { Info, Settings2, ShieldCheck } from 'lucide-react'
+import { Gauge, Info, Settings2, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
 
 import { AppInfoPanel, RuntimeFeaturesPanel } from '@/components/app-runtime'
 import { BackendHealthPanel } from '@/components/backend-health'
 import { CapabilityStatusPanel } from '@/components/capability-status'
 import { PreferencesForm } from '@/components/preferences-form'
+import { RuntimeDiagnosticsCard } from '@/components/runtime-diagnostics'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import {
   Card,
   CardContent,
@@ -124,8 +127,11 @@ export interface SettingsWorkspaceProps {
   onOpenAbout: () => void
 }
 
+type SettingsTab = 'preferences' | 'runtime' | 'capabilities' | 'about'
+
 export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
   const { t } = useI18n()
+  const [tab, setTab] = useState<SettingsTab>('preferences')
 
   return (
     <div className="space-y-8">
@@ -141,47 +147,90 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         }
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Settings2 className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle>{t('settings.interface.title')}</CardTitle>
+      <Tabs
+        label={t('settings.tabs.label')}
+        value={tab}
+        onValueChange={(value) => setTab(value as SettingsTab)}
+        list={
+          <>
+            <TabsTrigger value="preferences" icon={<Settings2 className="size-4" aria-hidden="true" />}>
+              {t('settings.tab.preferences')}
+            </TabsTrigger>
+            <TabsTrigger value="runtime" icon={<Gauge className="size-4" aria-hidden="true" />}>
+              {t('settings.tab.runtime')}
+            </TabsTrigger>
+            <TabsTrigger value="capabilities" icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
+              {t('settings.tab.capabilities')}
+            </TabsTrigger>
+            <TabsTrigger value="about" icon={<Info className="size-4" aria-hidden="true" />}>
+              {t('settings.tab.about')}
+            </TabsTrigger>
+          </>
+        }
+      >
+        <TabsContent value="preferences">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Settings2 className="size-4 text-primary" aria-hidden="true" />
+                  <CardTitle>{t('settings.interface.title')}</CardTitle>
+                </div>
+                <CardDescription>{t('settings.interface.description')}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <PreferencesForm />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+                  <CardTitle>{t('settings.boundaries.title')}</CardTitle>
+                </div>
+                <CardDescription>{t('settings.boundaries.description')}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2.5 text-sm leading-6 text-muted-foreground">
+                  {BOUNDARIES.map((key) => (
+                    <li key={key} className="flex gap-2">
+                      <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                      <span>{t(key)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="runtime">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
+            <div className="space-y-6">
+              <BackendHealthPanel />
+              <SettingsStatusPanel />
+              <RuntimeDiagnosticsCard />
             </div>
-            <CardDescription>{t('settings.interface.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <PreferencesForm />
-          </CardContent>
-        </Card>
+            <div className="space-y-6">
+              <AppInfoPanel />
+              <RuntimeFeaturesPanel />
+            </div>
+          </div>
+        </TabsContent>
 
-        <div className="space-y-6">
-          <BackendHealthPanel />
+        <TabsContent value="capabilities">
+          <section aria-label={t('capability.map.title')} className="space-y-4">
+            <SectionHeading
+              title={t('capability.map.title')}
+              description={t('capability.map.description')}
+            />
+            <CapabilityStatusPanel capabilities={CAPABILITIES} />
+            <p className="text-xs leading-5 text-muted-foreground">{t('capability.map.note')}</p>
+          </section>
+        </TabsContent>
 
-          <SettingsStatusPanel />
-
-          <AppInfoPanel />
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-                <CardTitle>{t('settings.boundaries.title')}</CardTitle>
-              </div>
-              <CardDescription>{t('settings.boundaries.description')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-2.5 text-sm leading-6 text-muted-foreground">
-                {BOUNDARIES.map((key) => (
-                  <li key={key} className="flex gap-2">
-                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-                    <span>{t(key)}</span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-
+        <TabsContent value="about">
           <Card>
             <CardHeader>
               <CardTitle>{t('settings.frontend.title')}</CardTitle>
@@ -198,19 +247,17 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
               </div>
             </CardContent>
           </Card>
-        </div>
-      </div>
+        </TabsContent>
+      </Tabs>
 
-      <RuntimeFeaturesPanel />
-
-      <section aria-label={t('capability.map.title')} className="space-y-4">
-        <SectionHeading
-          title={t('capability.map.title')}
-          description={t('capability.map.description')}
-        />
-        <CapabilityStatusPanel capabilities={CAPABILITIES} />
-        <p className="text-xs leading-5 text-muted-foreground">{t('capability.map.note')}</p>
-      </section>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <ReadModelBadge label={t('settings.boundaries.title')} tone="outline" />
+          </div>
+          <CardDescription>{t('footer.note')}</CardDescription>
+        </CardHeader>
+      </Card>
     </div>
   )
 }

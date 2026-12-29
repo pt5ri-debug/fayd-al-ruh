@@ -8,15 +8,17 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
+import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState, UnavailableState } from '@/components/ui/states'
+import { filterByQuery, sortItems, type SortDirection } from '@/lib/collection'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import {
   loadLearningCurriculum,
@@ -195,16 +197,32 @@ function LearningStatusPanel() {
   )
 }
 function CurriculumBrowser() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const resource = useDesktopResource(loadLearningCurriculum)
   const [category, setCategory] = useState('all')
+  const [query, setQuery] = useState('')
+  const [sortKey, setSortKey] = useState<CourseSort>('name')
+  const [direction, setDirection] = useState<SortDirection>('asc')
   const [selectedKey, setSelectedKey] = useState('')
   const data = resource.data
   const categoryLabels = data?.categories.map((item) => item.label) ?? []
   const activeCategory = category === 'all' || categoryLabels.includes(category) ? category : 'all'
-  const courses = data?.courses.filter(
-    (course) => activeCategory === 'all' || course.category === activeCategory,
-  ) ?? []
+  const courses = useMemo(() => {
+    const scoped = data?.courses.filter(
+      (course) => activeCategory === 'all' || course.category === activeCategory,
+    ) ?? []
+    const matched = filterByQuery(scoped, query, (course) => [
+      course.label,
+      course.category,
+      course.key,
+    ])
+    return sortItems(
+      matched,
+      (course) => (sortKey === 'category' ? course.category : course.label),
+      direction,
+      locale,
+    )
+  }, [activeCategory, data, direction, locale, query, sortKey])
   const selected = courses.find((course) => course.key === selectedKey) ?? courses[0] ?? null
 
   return (
@@ -260,6 +278,24 @@ function CurriculumBrowser() {
                 count: item.courses,
               })),
             ]}
+          />
+
+          <WorkspaceToolbar
+            searchLabel={t('learning.curriculum.search')}
+            searchPlaceholder={t('learning.curriculum.searchPlaceholder')}
+            query={query}
+            onQueryChange={setQuery}
+            sortLabel={t('learning.curriculum.sort')}
+            sortValue={sortKey}
+            sortOptions={[
+              { value: 'name', label: t('sort.name') },
+              { value: 'category', label: t('sort.category') },
+            ]}
+            onSortChange={setSortKey}
+            direction={direction}
+            onDirectionChange={setDirection}
+            count={courses.length}
+            total={data.courses.length}
           />
 
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -320,6 +356,8 @@ function CurriculumBrowser() {
     </ReadModelCard>
   )
 }
+
+type CourseSort = 'name' | 'category'
 
 function countCategory(category: LearningCategory): number {
   return LEARNING_CAPABILITIES.filter((capability) => capability.category === category).length

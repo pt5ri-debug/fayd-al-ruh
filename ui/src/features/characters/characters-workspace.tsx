@@ -9,11 +9,12 @@ import {
   UserRoundCog,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import type { WorkspaceId } from '@/app/workspaces'
 
 import { FilterBar } from '@/components/layout/filter-bar'
+import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
 import { PageHeader } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
@@ -21,6 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/states'
+import { filterByQuery, sortItems, type SortDirection } from '@/lib/collection'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import {
   loadCharacterCatalog,
@@ -103,6 +105,8 @@ const SCOPE_LABEL_KEYS: Readonly<Record<CharacterScope, TranslationKey>> = {
   project: 'characters.filter.project',
 }
 
+type CastSort = 'name' | 'scope'
+
 function countScope(rows: readonly CharacterCatalogEntry[], scope: CharacterScope): number {
   return rows.filter((character) => character.scope === scope).length
 }
@@ -112,14 +116,29 @@ export interface CharactersWorkspaceProps {
 }
 
 export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspaceProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const resource = useDesktopResource(loadCharacterCatalog)
   const rows = resource.data ?? []
   const [filter, setFilter] = useState<CastFilter>('all')
+  const [query, setQuery] = useState('')
+  const [sortKey, setSortKey] = useState<CastSort>('name')
+  const [direction, setDirection] = useState<SortDirection>('asc')
   const [selectedKey, setSelectedKey] = useState('')
-  const visibleCharacters = rows.filter(
-    (character) => filter === 'all' || character.scope === filter,
-  )
+  const scoped = rows.filter((character) => filter === 'all' || character.scope === filter)
+  const visibleCharacters = useMemo(() => {
+    const matched = filterByQuery(scoped, query, (character) => [
+      character.name,
+      character.role,
+      character.key,
+      t(SCOPE_LABEL_KEYS[character.scope]),
+    ])
+    return sortItems(
+      matched,
+      (character) => (sortKey === 'scope' ? t(SCOPE_LABEL_KEYS[character.scope]) : character.name),
+      direction,
+      locale,
+    )
+  }, [direction, locale, query, scoped, sortKey, t])
   const selected = rows.find((character) => character.key === selectedKey) ?? null
 
   return (
@@ -156,10 +175,6 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
               label={t('characters.filter.label')}
               value={filter}
               onValueChange={setFilter}
-              summary={formatMessage(t('filter.showing'), {
-                count: visibleCharacters.length,
-                total: rows.length,
-              })}
               options={[
                 { value: 'all', label: t('filter.all'), count: rows.length },
                 {
@@ -179,6 +194,31 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
                 },
               ]}
             />
+
+            <WorkspaceToolbar
+              searchLabel={t('characters.search.label')}
+              searchPlaceholder={t('characters.search.placeholder')}
+              query={query}
+              onQueryChange={setQuery}
+              sortLabel={t('characters.sort.label')}
+              sortValue={sortKey}
+              sortOptions={[
+                { value: 'name', label: t('sort.name') },
+                { value: 'scope', label: t('sort.scope') },
+              ]}
+              onSortChange={setSortKey}
+              direction={direction}
+              onDirectionChange={setDirection}
+              count={visibleCharacters.length}
+              total={rows.length}
+            />
+
+            {visibleCharacters.length === 0 ? (
+              <EmptyState
+                title={formatMessage(t('toolbar.noResults'), { query: query.trim() })}
+                description={t('toolbar.noResultsDescription')}
+              />
+            ) : null}
 
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {visibleCharacters.map((character) => {

@@ -9,9 +9,10 @@ import {
   Presentation,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
+import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
 import { PageHeader } from '@/components/layout/page-header'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
@@ -19,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState, UnavailableState } from '@/components/ui/states'
+import { filterByQuery, sortItems, type SortDirection } from '@/lib/collection'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import { loadStudioStatus, type StudioState } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
@@ -63,6 +65,8 @@ const STUDIO_STATE_TONES: Readonly<Record<StudioState, 'success' | 'warning' | '
   empty: 'outline',
 }
 
+type StudioSort = 'name' | 'category'
+
 function countCategory(category: StudioCategory): number {
   return STUDIOS.filter((studio) => studio.category === category).length
 }
@@ -74,12 +78,29 @@ const UNAVAILABLE_DETAILS: readonly TranslationKey[] = [
 ]
 
 export function StudiosWorkspace() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const resource = useDesktopResource(loadStudioStatus)
   const states = new Map(resource.data?.studios.map((studio) => [studio.key, studio.state]) ?? [])
   const [filter, setFilter] = useState<StudioFilter>('all')
+  const [query, setQuery] = useState('')
+  const [sortKey, setSortKey] = useState<StudioSort>('name')
+  const [direction, setDirection] = useState<SortDirection>('asc')
   const [selectedKey, setSelectedKey] = useState('')
-  const visibleStudios = STUDIOS.filter((studio) => filter === 'all' || studio.category === filter)
+  const scopedStudios = STUDIOS.filter((studio) => filter === 'all' || studio.category === filter)
+  const visibleStudios = useMemo(() => {
+    const matched = filterByQuery(scopedStudios, query, (studio) => [
+      t(studio.title),
+      t(studio.description),
+      studio.key,
+      studio.category,
+    ])
+    return sortItems(
+      matched,
+      (studio) => (sortKey === 'category' ? studio.category : t(studio.title)),
+      direction,
+      locale,
+    )
+  }, [direction, locale, query, scopedStudios, sortKey, t])
   const selectedStudio = STUDIOS.find((studio) => studio.key === selectedKey) ?? null
   const selectedState = selectedStudio ? states.get(selectedStudio.key) : undefined
 
@@ -134,7 +155,6 @@ export function StudiosWorkspace() {
         label={t('studios.filter.label')}
         value={filter}
         onValueChange={setFilter}
-        summary={t('filter.showing', { count: visibleStudios.length, total: STUDIOS.length })}
         options={[
           { value: 'all', label: t('filter.all'), count: STUDIOS.length },
           { value: 'develop', label: t('studios.filter.develop'), count: countCategory('develop') },
@@ -143,6 +163,31 @@ export function StudiosWorkspace() {
           { value: 'operate', label: t('studios.filter.operate'), count: countCategory('operate') },
         ]}
       />
+
+      <WorkspaceToolbar
+        searchLabel={t('studios.search.label')}
+        searchPlaceholder={t('studios.search.placeholder')}
+        query={query}
+        onQueryChange={setQuery}
+        sortLabel={t('studios.sort.label')}
+        sortValue={sortKey}
+        sortOptions={[
+          { value: 'name', label: t('sort.name') },
+          { value: 'category', label: t('sort.category') },
+        ]}
+        onSortChange={setSortKey}
+        direction={direction}
+        onDirectionChange={setDirection}
+        count={visibleStudios.length}
+        total={STUDIOS.length}
+      />
+
+      {visibleStudios.length === 0 ? (
+        <EmptyState
+          title={formatMessage(t('toolbar.noResults'), { query: query.trim() })}
+          description={t('toolbar.noResultsDescription')}
+        />
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {visibleStudios.map((studio) => (
