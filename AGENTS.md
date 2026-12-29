@@ -8611,3 +8611,35 @@ regression monitor each can refuse a change.
   naming the operation when no versioned envelope came back at all, while
   `401`/`403` stays `AUTH_REQUIRED` even with a non-JSON body. Report:
   `docs/architecture/R7_A0_05_BROWSER_RUNTIME_INTEGRATION.md`.
+
+- **R7-A0.06 — the 13 exposed operations, reconciled against the approved
+  decisions (documentation only, no code touched).** The browser bridge now
+  exposes 13 operations, but none had an authorization basis recorded, so this
+  batch read all thirteen from their registration, dispatch, route table,
+  validator, and handler and reconciled them against the decision register.
+  Result: **A1 (approved decision) = 0, A2 (approved technical contract) = 0,
+  A3 (`IMPLEMENTED — AUTHORIZATION NOT ESTABLISHED`) = 13**, and
+  `knowledge.search` additionally **conflicts** with the restriction DA-03
+  attaches to its own name (DA-03 requires source-level authorization
+  server-side; the route is unauthenticated and searches the whole shared
+  corpus). DA-03 cannot cover the surface for three independent reasons: it is
+  `APPROVED — L1 DESIGN ONLY` ("No L2 is granted by R6-A0.17"), its allowlist is
+  a **closed list of 22 named operations** with "No expansion beyond this list is
+  approved" and "not permission to implement equivalent operations under
+  different names" (against the bridge: 1 exact match, 8 semantic equivalents,
+  1 weak, 3 with no counterpart), and its mandatory caller-authentication
+  constraint is not met — the bridge substitutes loopback binding, `Host`/
+  `Origin` checks, a 4 KB cap, and exact envelopes, which is transport
+  confinement, not authentication. The **4 → 13 expansion** is traced: 4
+  (R7-A0.03) → 7 (R7-A0.04) → 9 (PR #402) → 13 (PR #412's allowlist), crossing
+  the gate R7-A0.03 itself named ("the next operation requires D-07 … and a
+  specific security review") without recording either condition; the four-op
+  baseline was therefore **widened, not superseded**. `knowledge.search` is the
+  only **content-bearing** operation (8 × 500-char snippets from
+  `data/knowledge_base`, which the Import Center also writes user imports into),
+  and the Natasha boundary holds — no memory/learning/configuration/corpus read,
+  only metadata (`scope: "private"`, `private_owners: 1`). Nothing was accepted,
+  removed, or changed; D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING` and the
+  Local API stays unauthorized. The architecture index gained the missing
+  R7-A0.03/04/05 entries (F-07). Report:
+  `docs/architecture/R7_A0_06_BROWSER_BRIDGE_OPERATION_CONTRACT_RECONCILIATION.md`.

@@ -201,6 +201,26 @@ Each delivered phase has its own implementation report beside these documents:
   `POST /api/health` facade forwards only `health.check` to the loopback Local
   API `GET /health`. No token reaches React, no owner is accepted, no memory is
   read, and every owner-scoped operation remains gated by D-07.
+- [`R7_A0_03_READ_ONLY_CAPABILITIES.md`](R7_A0_03_READ_ONLY_CAPABILITIES.md)
+  — the **R7-A0.03 four-operation read-only set** (`health.check`,
+  `health.ready`, `app.info`, `app.features`) and the gate it named for any
+  further operation (D-07 plus a specific security review).
+- [`R7_A0_04_WORKSPACE_READ_MODELS.md`](R7_A0_04_WORKSPACE_READ_MODELS.md) — the
+  **R7-A0.04 seven workspace read models** (`home.status`, `conversation.status`,
+  `memory.status`, `learning.status`, `characters.catalog`, `studios.status`,
+  `settings.status`): owner-free configuration and architecture state, never a
+  token, path, owner record, or memory content.
+- [`R7_A0_05_BROWSER_RUNTIME_INTEGRATION.md`](R7_A0_05_BROWSER_RUNTIME_INTEGRATION.md)
+  — the **R7-A0.05 browser runtime**: a named runtime layer, the closed
+  thirteen-operation allowlist with its withheld set, and the two serving modes
+  (`open` = data-capable loopback, `preview` = viewing surface whose bridge
+  routes are refused by design).
+- [`R7_A0_06_BROWSER_BRIDGE_OPERATION_CONTRACT_RECONCILIATION.md`](R7_A0_06_BROWSER_BRIDGE_OPERATION_CONTRACT_RECONCILIATION.md)
+  — the **R7-A0.06 reconciliation** of the thirteen exposed operations against
+  the approved decisions: every operation is `IMPLEMENTED — AUTHORIZATION NOT
+  ESTABLISHED`, `knowledge.search` additionally conflicts with the DA-03
+  source-authorization restriction, and the 4 → 13 expansion is traced
+  explicitly. Documentation only; it accepts no operation and changes no code.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
