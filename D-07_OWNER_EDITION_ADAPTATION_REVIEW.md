@@ -10,11 +10,13 @@
 | D-07 status today | **`DESIGN PROPOSED — ACCEPTANCE PENDING`** (unchanged by this document) |
 | Implementation | **none** — no resolver, mapping, schema, migration, permission, service, or Natasha change |
 | Independent review package | [`D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md`](D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md) |
-| Final status of this review | **`OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING`** (was `OWNER EDITION ADAPTATION PROPOSED — ACCEPTANCE PENDING`; §12 records the progression) |
+| Owner approval record | [`docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md) — the six proposals and both clarifications are **approved Owner Edition governance** (design only) |
+| Final status of this review | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`** (progression: `ADAPTATION PROPOSED` → `PROPOSALS RECORDED` → `DECISIONS APPROVED`; §12 records it) |
 
-> This document **does not** accept, approve, implement, or validate D-07. It proposes a
-> scoped adaptation of the *already selected* architecture to a single-owner product, marks
-> the parts that must be re-decided, and records the evidence that is still missing.
+> This document **does not** accept, implement, or validate D-07. It proposes a scoped
+> adaptation of the *already selected* architecture to a single-owner product, and records
+> the evidence that is still missing. The proposals in Appendix A are **approved Owner
+> Edition governance** (design only) as of 2026-12-29; D-07 itself is unchanged.
 
 ---
 
@@ -551,27 +553,31 @@ Per contract §16.1 item 4, an independent reviewer must assess (and this review
 
 | Blocker | Type | Blocks |
 | --- | --- | --- |
-| U-02 scope amendment | governance (DA) | any resolver work |
-| U-04 bootstrap without a second approver | governance (DA) | profile/scope creation |
-| U-07 interim principal = OS user, token as transport | governance (DA) | principal source |
-| U-12 Named Pipe descope; U-13 admin descope | governance (DA) | scope reduction |
-| U-08 timer scope (API-only) | governance confirmation | session model |
+| U-02 scope amendment | **decided** — approved 2026-12-29 (approval record §3.1) | — |
+| U-04 bootstrap without a second approver | **decided** — approved, residual risk retained (§3.2) | — |
+| U-07 interim principal = OS user, token as transport | **decided** — approved as architecture (§3.3); W-01–W-03 still owed | Windows claim |
+| U-12 Named Pipe descope; U-13 admin descope | **decided** — approved (§3.5, §3.6) | — |
+| U-08 timer scope (API-only) | **decided** — approved 2026-12-29 (approval record §3.4) | — |
 | Windows SID/ACL evidence (W-01–W-03) | evidence | Windows acceptance |
 | Independent identity/authorization review | evidence | D-07 acceptance |
 | B-09 (app-profile mapping) | blocker register | release gate |
+| U-10/U-15 retention periods | governance | audit implementation |
 | RI-04 graph write boundary | separate design | unaffected, still open |
 
 ---
 
 ## 10. Recommended next steps
 
-1. **Decide the six governance items** (U-02, U-04, U-07, U-08 scope, U-12 descope, U-13
-   descope) — each is an explicit DA, not an interpretation.
-2. **Correct the stale baseline statement** (UI "not-connected") as a documented amendment.
-3. **Commission an independent identity/authorization review** of the amended contract.
-4. **Only then** authorize the implementation slice in this order: profile+scope record →
-   boundary → fail-closed wiring → API per-request resolution → audit events → tests
-   (T-01–T-40 subset relevant to one profile).
+1. **Done — the six governance items are approved** (U-02, U-04, U-07, U-08 scope, U-12
+   descope, U-13 descope) by the owner on 2026-12-29; see
+   [`docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md).
+   Approval is design-only and authorizes no implementation.
+2. **Done — the stale baseline statement** (UI "not-connected") is corrected by A.7.
+3. **Commission an independent identity/authorization review** of the approved package
+   (`D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md`).
+4. **Only after review and Windows evidence**, authorize the implementation slice in this
+   order: profile+scope record → boundary → fail-closed wiring → API per-request resolution →
+   audit events → tests (T-01–T-40 subset relevant to one profile).
 5. **Produce Windows evidence** (W-01–W-03 first) on a real Windows 11 host before any
    Windows claim.
 6. **Leave RI-04, D-05 quarantine, D-09 staged compatibility, and Natasha untouched** —
@@ -597,17 +603,21 @@ migration, permission, service, token, or Natasha change was made.
 | Paid AI calls / provider changes | **none** |
 | Unrelated security work | **none** |
 
-The only artifact is this file, `D-07_OWNER_EDITION_ADAPTATION_REVIEW.md`, at the
-repository root, deliberately **not** committed.
+The only artifact of the *review* phase was this file, `D-07_OWNER_EDITION_ADAPTATION_REVIEW.md`,
+at the repository root; it and the review package are committed together on the
+`d07-owner-edition-governance` branch, and no code was touched.
 
 ---
 
-## Appendix A — PROPOSED GOVERNANCE AMENDMENTS (NOT APPLIED)
+## Appendix A — APPROVED GOVERNANCE AMENDMENTS (OWNER-DECIDED 2026-12-29)
 
-> **Status: PROPOSED — NOT APPLIED.** No historical record was edited. Every proposal is
-> traceable to its original U-decision ID, and no proposal is marked accepted: acceptance
-> requires an owner decision and, where noted, a separate DA record authored under the
-> repository's governance process.
+> **Status: `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)`.** The project owner
+> explicitly approved A.1–A.7 on 2026-12-29 (recorded in
+> [`docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md)).
+> No historical record was edited; every proposal remains traceable to its original
+> U-decision ID. Approval is **design-only**: it does not accept D-07, does not replace the
+> independent review, does not supply Windows evidence, and does not authorize
+> implementation.
 >
 > **Classification vocabulary** (each proposal carries exactly one):
 >
@@ -623,7 +633,7 @@ repository root, deliberately **not** committed.
 | --- | --- |
 | Original decision | U-02: strict 1:1 — one active owner per profile, one active profile per owner, no sharing, no reassignment initially (`PHASE_3M_16F_D07_DECISION_RECORD.md` §2) |
 | Classification | **`MODIFIES`** |
-| Status | `PROPOSED — PENDING OWNER DECISION (DA)` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 | Traceability | U-02 → Appendix A.1 → contract §6.1 |
 
 **Proposal.** One `ApplicationProfile` maps **1:1 to one active `ProfileOwnerScope`** — a
@@ -659,7 +669,7 @@ prevented by S-2 (derivation) and S-6 (configuration cannot widen), and must be 
 | --- | --- |
 | Original decision | U-04: `fayd-admin` proposes; a **distinct** Owner/Group approves; no self-approval; immutable `ApprovalRecord` bound to the exact profile/owner/binding/revision/principal/authority/time/correlation |
 | Classification | **`EDITION-SPECIFIC EXCEPTION`** |
-| Status | `PROPOSED — PENDING OWNER DECISION (DA)` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 | Traceability | U-04 → Appendix A.2 → §6.2 (residual risk) |
 
 **Proposal.** Because a single-owner installation has no second human, the profile and its
@@ -694,7 +704,7 @@ that a post-bootstrap hand-edit cannot widen the scope; T-32 (self-approval) re-
 | --- | --- |
 | Original decision | U-07: OS/Broker-backed trusted identity target; a bearer secret is insufficient long-term for multiple profiles; a transitional token must be explicitly scoped, limited, revocable, protected |
 | Classification | **`MODIFIES`** (interim identity source) with the Broker element **`NARROWS`/deferred** |
-| Status | `PROPOSED — PENDING OWNER DECISION (DA)` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 | Traceability | U-07 → Appendix A.3 → §4.1/§4.2 |
 
 **Proposal.** The trusted local identity basis is the **authenticated OS identity** of the
@@ -728,7 +738,7 @@ from two OS users).
 | --- | --- |
 | Original decision | U-08: session max 8 h, idle 30 min, token max 30 d; rotation/revocation; revalidation at boundaries; no write after revocation |
 | Classification | **`NARROWS`** |
-| Status | `PROPOSED — PENDING GOVERNANCE CONFIRMATION` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 | Traceability | U-08 → Appendix A.4 → contract §8.3 |
 
 **Proposal.** The 8-hour absolute limit and the 30-minute idle limit apply to **Local API
@@ -761,7 +771,7 @@ commit on the desktop path; T-07/T-12 (revocation, no write after revocation).
 | --- | --- |
 | Original decision | U-12: Windows verified SID, explicit ACL, dedicated service identities where approved, **Named Pipe DACL**, explicit local/remote behavior, impersonation boundaries, negative tests |
 | Classification | **`NARROWS`** |
-| Status | `PROPOSED — PENDING OWNER DECISION (DA)` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 | Traceability | U-12 → Appendix A.5 → contract §14.2 |
 
 **Proposal.** **Keep** the Windows SID and explicit-ACL requirements for the token file and
@@ -792,7 +802,7 @@ deferral and its re-activation condition.
 | --- | --- |
 | Original decision | U-13: separate administrative authentication; re-authentication for sensitive actions; explicit scope; audit; no implicit elevation from UI visibility or ordinary identity |
 | Classification | **`EDITION-SPECIFIC EXCEPTION`** |
-| Status | `PROPOSED — PENDING OWNER DECISION (DA)` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 | Traceability | U-13 → Appendix A.6 → §7.1 |
 
 **Proposal.** This edition **ships no administrative principal**: no `fayd-admin`
@@ -824,7 +834,7 @@ in the acceptance record that no admin principal exists.
 | --- | --- |
 | Original record | contract §2.1 flow map and E-21: *"React/Tauri UI → `UI_BACKEND_STATUS = "not-connected"`"* |
 | Classification | **`EDITION-SPECIFIC CLARIFICATION`** (a correction of a stale observation, not a decision change) |
-| Status | `PROPOSED — PENDING GOVERNANCE CONFIRMATION` |
+| Status | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 
 **Proposed wording.**
 
@@ -850,17 +860,19 @@ Every proposal, its original record, and its status — the table a reviewer sig
 
 | Proposal | Original ID | Original record (preserved, unedited) | Classification | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| A.1 | U-02 | decision record §2 (U-02 row) | `MODIFIES` | `PROPOSED — PENDING OWNER DECISION (DA)` | any resolver work |
-| A.2 | U-04 | decision record §2 (U-04 row), §3 | `EDITION-SPECIFIC EXCEPTION` | `PROPOSED — PENDING OWNER DECISION (DA)` | profile/scope creation |
-| A.3 | U-07 | decision record §2 (U-07 row) | `MODIFIES` (+ Broker `NARROWS`) | `PROPOSED — PENDING OWNER DECISION (DA)` | principal source |
-| A.4 | U-08 | decision record §2 (U-08 row) | `NARROWS` | `PROPOSED — PENDING GOVERNANCE CONFIRMATION` | session model |
-| A.5 | U-12 | decision record §2 (U-12 row); contract §14.2 | `NARROWS` | `PROPOSED — PENDING OWNER DECISION (DA)` | Windows scope |
-| A.6 | U-13 | decision record §2 (U-13 row) | `EDITION-SPECIFIC EXCEPTION` | `PROPOSED — PENDING OWNER DECISION (DA)` | admin scope |
-| A.7 | §2.1 / E-21 | contract §2.1, §3 E-21 | `EDITION-SPECIFIC CLARIFICATION` | `PROPOSED — PENDING GOVERNANCE CONFIRMATION` | — |
+| A.1 | U-02 | decision record §2 (U-02 row) | `MODIFIES` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | any resolver work |
+| A.2 | U-04 | decision record §2 (U-04 row), §3 | `EDITION-SPECIFIC EXCEPTION` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | profile/scope creation |
+| A.3 | U-07 | decision record §2 (U-07 row) | `MODIFIES` (+ Broker `NARROWS`) | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | principal source |
+| A.4 | U-08 | decision record §2 (U-08 row) | `NARROWS` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | session model |
+| A.5 | U-12 | decision record §2 (U-12 row); contract §14.2 | `NARROWS` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | Windows scope |
+| A.6 | U-13 | decision record §2 (U-13 row) | `EDITION-SPECIFIC EXCEPTION` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | admin scope |
+| A.7 | §2.1 / E-21 | contract §2.1, §3 E-21 | `EDITION-SPECIFIC CLARIFICATION` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` | — |
 
-**Status discipline.** `PROPOSED` here means exactly one thing: *recorded for review, not
-in force*. An implementation that relied on any row before a DA exists would be unauthorized
-even if the code worked.
+**Status discipline.** `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` means exactly
+one thing: *the owner decided the adapted design for this edition*. It does **not** mean
+D-07 is accepted, that the independent review happened, that Windows controls were verified,
+or that implementation may start — and an implementation that relied on this status alone
+would still be unauthorized.
 
 ### A.9 What these proposals explicitly do **not** change
 
@@ -871,26 +883,28 @@ even if the code worked.
 - **D-07 status** — remains `DESIGN PROPOSED — ACCEPTANCE PENDING`.
 - **RI-04** — still open, still a graph write-boundary problem, not solved by a profile
   boundary.
-- **Any implementation** — none is authorized by recording a proposal.
+- **Any implementation** — none is authorized by approving a design.
 
 ---
 
 ## 12. Final status
 
 ```
-OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING
+OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING
 ```
 
 **Progression recorded, not overwritten:**
 
 | Phase | Status |
 | --- | --- |
-| D-07 adaptation review (previous) | `OWNER EDITION ADAPTATION PROPOSED — ACCEPTANCE PENDING` |
-| **This phase** | **`OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING`** |
+| D-07 adaptation review | `OWNER EDITION ADAPTATION PROPOSED — ACCEPTANCE PENDING` |
+| Governance proposals recorded | `OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING` |
+| **This phase (owner approval, 2026-12-29)** | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`** |
 | D-07 itself (unchanged) | **`DESIGN PROPOSED — ACCEPTANCE PENDING`** |
 
-Six proposals are recorded (A.1–A.6) plus one clarification (A.7), each traceable to its
-original decision and each marked `PROPOSED`. The independent review package is
+Six proposals (A.1–A.6) and one clarification (A.7) are **approved Owner Edition
+governance (design only)**, each traceable to its original decision. The independent review
+package is
 [`D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md`](D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md);
 no reviewer has been engaged, and no signature, approval, or evidence is fabricated.
 

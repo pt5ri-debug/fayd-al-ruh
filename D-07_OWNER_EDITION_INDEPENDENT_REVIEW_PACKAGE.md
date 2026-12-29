@@ -1,7 +1,11 @@
 # D-07 Owner Edition — Independent Review Package
 
 **Prepared for a genuinely independent identity/authorization reviewer**
-**Status:** `OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING`
+**Status:** `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`
+**Owner approval:** the six proposals (A.1–A.6) and both clarifications (A.4, A.7) were
+approved by the project owner on 2026-12-29 — see
+[`docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md).
+Approval is **design-only** and is not D-07 acceptance.
 **D-07 status:** `DESIGN PROPOSED — ACCEPTANCE PENDING` (unchanged)
 **Date:** 2026-12-29
 
@@ -59,13 +63,13 @@ Full text in the companion report, Appendix A. Summary for the reviewer:
 
 | # | Decision | Proposal (one line) | Classification | Status |
 | --- | --- | --- | --- | --- |
-| A.1 | **U-02** | `ProfileOwnerScope` (closed, versioned, derived) replaces profile→single-owner | `MODIFIES` | `PROPOSED — PENDING OWNER DECISION (DA)` |
-| A.2 | **U-04** | single-owner bootstrap consent + audit instead of four-eyes | `EDITION-SPECIFIC EXCEPTION` | `PROPOSED — PENDING OWNER DECISION (DA)` |
-| A.3 | **U-07** | OS identity is the trust basis; token is renewable/revocable transport | `MODIFIES` (+ Broker deferred) | `PROPOSED — PENDING OWNER DECISION (DA)` |
-| A.4 | **U-08** | 8 h absolute / 30 min idle apply to Local API sessions only | `NARROWS` | `PROPOSED — PENDING GOVERNANCE CONFIRMATION` |
-| A.5 | **U-12** | retain SID/ACL; defer Named Pipe to the Broker phase | `NARROWS` | `PROPOSED — PENDING OWNER DECISION (DA)` |
-| A.6 | **U-13** | drop the administrative-principal concept from this edition | `EDITION-SPECIFIC EXCEPTION` | `PROPOSED — PENDING OWNER DECISION (DA)` |
-| A.7 | §2.1 / E-21 | UI is connected to read-only, owner-free routes; owner-scoped work stays blocked | `EDITION-SPECIFIC CLARIFICATION` | `PROPOSED — PENDING GOVERNANCE CONFIRMATION` |
+| A.1 | **U-02** | `ProfileOwnerScope` (closed, versioned, derived) replaces profile→single-owner | `MODIFIES` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
+| A.2 | **U-04** | single-owner bootstrap consent + audit instead of four-eyes | `EDITION-SPECIFIC EXCEPTION` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
+| A.3 | **U-07** | OS identity is the trust basis; token is renewable/revocable transport | `MODIFIES` (+ Broker deferred) | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
+| A.4 | **U-08** | 8 h absolute / 30 min idle apply to Local API sessions only | `NARROWS` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
+| A.5 | **U-12** | retain SID/ACL; defer Named Pipe to the Broker phase | `NARROWS` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
+| A.6 | **U-13** | drop the administrative-principal concept from this edition | `EDITION-SPECIFIC EXCEPTION` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
+| A.7 | §2.1 / E-21 | UI is connected to read-only, owner-free routes; owner-scoped work stays blocked | `EDITION-SPECIFIC CLARIFICATION` | `APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)` |
 
 **Traceability chain (every proposal):**
 
@@ -74,12 +78,15 @@ U-xx (original record, preserved verbatim)
   → Appendix A.x (proposal, classification, residual risk, required evidence)
   → contract section it touches
   → T-/W- evidence required
-  → DA (owner decision) — NOT YET MADE
+  → DA (owner decision) — MADE 2026-12-29 (Owner Edition governance approval)
+  → independent technical review — PENDING
+  → Windows evidence pilot (W-01..W-03) — PENDING
+  → D-07 acceptance — NOT REACHED
   → implementation authorization — NOT GRANTED
 ```
 
-**No proposal changes the original U-record.** The decision record, the contract, and the
-package are unedited; a proposal is a *separate* artefact that must be adopted by a DA.
+**No approved item changes the original U-record.** The decision record, the contract, and
+the historical package are unedited; the approval is a *separate, additive* record.
 
 ---
 
@@ -344,25 +351,28 @@ model before it can be executed.
 
 ## 11. Unresolved questions and acceptance blockers
 
-### 11.1 Questions only the owner can answer
+### 11.1 Questions the owner has now answered (2026-12-29)
 
-1. Is a scope (A.1) an acceptable reading of U-02's intent, or must U-02 stay strict 1:1 and
-   the character partitions be redesigned?
-2. Is the U-04 bootstrap (A.2) acceptable, with the residual risk recorded as §4 states?
-3. Is the OS identity acceptable as the interim trust basis (A.3) *before* W-01/W-02 exist,
-   or must the Local API stay disabled until they do?
-4. Are the API-only timers (A.4) acceptable for the desktop, or is a desktop idle timer
-   wanted anyway?
-5. Is the Named Pipe deferral (A.5) time-boxed to "no local IPC service exists"?
-6. Is dropping the admin principal (A.6) acceptable, with privileged actions audited and
-   confirmed?
+1. The scope (A.1) **is** the approved reading of U-02 for this edition — **APPROVED**.
+2. The U-04 bootstrap (A.2) is approved **with** the residual risk recorded in §4 — **APPROVED**.
+3. The OS identity is approved as the architectural trust basis (A.3) **while** W-01–W-03
+   remain required evidence; the approval does not certify the control — **APPROVED**.
+4. The API-only timers (A.4) are approved; no desktop idle timer is imposed — **APPROVED**.
+5. The Named Pipe deferral (A.5) is approved, time-boxed to "no local IPC service exists" —
+   **APPROVED**.
+6. Dropping the admin principal (A.6) is approved, with privileged actions audited and
+   confirmed — **APPROVED**.
+
+**Remaining question for the reviewer (not for the owner):** whether the approved design,
+as specified, can be implemented without weakening S-1…S-9 or N-1…N-11 — that is the
+substance of the independent review.
 
 ### 11.2 Acceptance blockers
 
 | Blocker | Type | Owner |
 | --- | --- | --- |
-| A.1–A.6 owner decisions (DA) | governance | project owner |
-| A.4 / A.7 governance confirmation | governance | project owner |
+| ~~A.1–A.6 owner decisions~~ | **closed** 2026-12-29 (approval record) | — |
+| ~~A.4 / A.7 governance confirmation~~ | **closed** 2026-12-29 (approval record) | — |
 | Windows W-01–W-03 evidence | evidence | operator on a Windows host |
 | Independent identity/authorization review | evidence | an independent reviewer |
 | B-09 (app-profile mapping) OPEN | blocker register | governance |
@@ -426,7 +436,7 @@ together on a feature branch.
 ## 14. Package status
 
 ```
-OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING
+OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING
 ```
 
 **D-07 remains: `DESIGN PROPOSED — ACCEPTANCE PENDING`.**

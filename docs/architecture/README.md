@@ -131,6 +131,16 @@ Each delivered phase has its own implementation report beside these documents:
   boundary, Natasha privacy, audit, Linux/Windows evidence, all 14 findings, all 22
   test vectors, and all 15 §15 decisions. **Not an independent review; verdict
   `REVIEW INSUFFICIENT — INDEPENDENT EVIDENCE REQUIRED`; D-07 remains unaccepted.**
+- [`PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md)
+  — **Phase 3-M.16F D-07 Owner Edition governance approval**: the owner's explicit
+  approval (2026-12-29) of U-02 `ProfileOwnerScope`, U-04 single-owner bootstrap with
+  its retained residual risk, U-07 OS identity as the architectural trust basis, U-08
+  API-scoped session timers, U-12 SID/ACL retained with the Named Pipe deferred to the
+  Broker phase, U-13 administrative principal removed from this edition, and the
+  read-only UI baseline clarification. Four gates kept distinct (governance approval /
+  independent review / Windows evidence / D-07 acceptance). **Approval is design-only:
+  `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`; D-07
+  remains `DESIGN PROPOSED — ACCEPTANCE PENDING`; implementation not authorized.**
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
