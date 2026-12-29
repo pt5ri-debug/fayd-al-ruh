@@ -1,0 +1,703 @@
+# R7-A0.08 — Browser Bridge Owner Authorization Decisions
+
+**Document type:** Governance decision record (documentation only).
+**Baseline:** `main` @ `d054c85` — *R7-A0.07: propose an authorization boundary for
+the 13 bridge operations* (PR #414 merged).
+**Date of preparation:** 2026-12-28.
+**D-07:** `DESIGN PROPOSED — ACCEPTANCE PENDING` (unchanged).
+**Local API:** activation and token provisioning **not authorized** (unchanged).
+**Owner decisions recorded:** **0 of 6.** All six are `PENDING OWNER DECISION`
+because no owner wording was supplied for D-A … D-F.
+
+> **This document records no approval.** It prepares the six decisions, verifies
+> the decision register, and documents how a decision is recorded once the owner
+> supplies it. No decision here is `APPROVED`, no signature is invented, no date
+> is invented, and no identity is attributed. It is **not** runtime authorization,
+> **not** D-07 acceptance, and **not** security verification.
+
+---
+
+## 1. Executive summary
+
+1. **The register check is conclusive: `DA-11` is unused and unallocated.** The
+   identifier appears in **nine** places in the repository, and **all nine are the
+   R7-A0.07 proposal or its `AGENTS.md` entry** — that is, its own working-
+   identifier references. It appears in **no** decision record, **no** register
+   section, and **no** code. No `DA-11`…`DA-20` reservation exists anywhere.
+2. **An identifier is allocated by owner approval, not by proposal.** DA-10's own
+   provenance reads *"the owner explicitly approved … Option B, allocating the new
+   identifier DA-10."* This phase therefore does **not** allocate `DA-11`; the
+   allocation happens if and when D-A is approved, and the register must be
+   re-checked at that moment.
+3. **All six decisions remain `PENDING OWNER DECISION`.** The brief asked for the
+   owner's decisions to be recorded; no decision wording for D-A … D-F was
+   supplied in this phase, so recording an approval would mean inventing one. The
+   record therefore holds the *prepared* decision (question, proposal, evidence,
+   consequences, what approval would and would not permit, dependencies) and an
+   empty decision field, exactly as the project's own template requires
+   (*"Blank means no decision. This template is not pre-approved."*).
+4. **The proposal is not the permission.** R7-A0.07 proposed that **eleven**
+   metadata operations be authorized and that `characters.catalog` and
+   `knowledge.search` be decided separately. Nothing in that proposal authorizes
+   runtime behaviour, and nothing in this document changes it: **thirteen
+   operations remain exposed, and all thirteen remain
+   `IMPLEMENTED — AUTHORIZATION NOT ESTABLISHED`.**
+5. **`characters.catalog` keeps its own privacy decision (D-D), separate from
+   D-B.** D-B is recorded as *eleven* candidates plus `characters.catalog`
+   **conditional on D-D** — not as a flat twelve.
+6. **`knowledge.search` stays out of the authorized set (D-C).** Source filtering
+   is recorded as a **possible future design**, explicitly *not* a substitute for
+   caller authentication and explicitly *not* approved for implementation here.
+7. **D-E records history as it is.** The 4 → 13 expansion remains *documented
+   without a recorded authorization decision* — not an approved exception, not an
+   accepted waiver.
+8. **D-F keeps the transport/authentication distinction explicit.** Loopback,
+   `Host`/`Origin`, payload limits, same-origin checks, and `credentials: 'omit'`
+   are confinement; they authenticate nobody. Reusing a Local API token in a
+   browser request is rejected on DA-03 constraint 12 and DA-04.
+
+---
+
+## 2. Baseline and decision-register verification
+
+### 2.1 Baseline
+
+| Item | Value |
+| --- | --- |
+| Branch | `main` |
+| Commit | `d054c85` (`R7-A0.07 … (#414)`) |
+| Preceding | `7891e98` (R7-A0.06 / PR #413), `aeff088` (R7-A0.05 / PR #412) |
+| Working tree | one unrelated untracked file preserved, untouched |
+| Clone | shallow (depth 10) — no commit archaeology claimed |
+
+### 2.2 The authoritative register
+
+| Element | Location |
+| --- | --- |
+| Decision register (authoritative) | `docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md` |
+| §2A–§2H | DA-01, DA-02, DA-03, DA-04, DA-05, DA-10, DA-07, P-15 |
+| §3 | L2 — implementation authorization (identifies scope, files, tests, rollback, Git permission; **"No L2 is granted by R6-A0.17"**) |
+| §4 | L3 — security acceptance |
+| §7 | Status line naming exactly which decisions are approved |
+| Response/recording precedent | `docs/architecture/R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md` |
+| Identifier precedent | DA-10's provenance: the owner *allocates* the identifier by approving it |
+
+### 2.3 The `DA-11` check (Workstream 1)
+
+| Check | Result |
+| --- | --- |
+| `grep -rn "DA-11"` across the repository (excluding `.git`) | **9 hits** |
+| Hits inside `R7_A0_07_BROWSER_BRIDGE_AUTHORIZATION_BOUNDARY_PROPOSAL.md` | 7 — the proposal's own "working identifier" references |
+| Hits inside `AGENTS.md` | 2 — the phase entry's summary of the same proposal |
+| Hits inside `R6_A0_17_AUTHORIZATION_BOUNDARIES.md` | **0** |
+| Hits inside any other decision record or proposal | **0** |
+| Hits inside application source, tests, or configuration | **0** |
+| Any `DA-11`…`DA-20` reservation text | **none** |
+| Highest assigned identifier | **DA-10** (plus P-15 as a separate namespace) |
+
+**Verdict:** `DA-11` is **`UNUSED — NOT ALLOCATED`**. It is *referenced* as a
+working identifier and *assigned* to nothing. That distinction matters: a working
+identifier in a proposal is not an allocation, and DA-10's precedent shows the
+owner allocates by approving. This phase therefore leaves the register untouched
+and treats `DA-11` as **the proposed identifier, still free at the time of
+preparation**.
+
+**If it becomes unavailable before approval** (for example, an intervening
+decision allocates it), the next valid identifier is the next unused `DA-` number
+after a fresh check, and the conflict must be reported in the record rather than
+silently renumbered. The re-check is step 4 of §7.
+
+### 2.4 Location and format for a new decision record
+
+The register's own shape defines it. A new decision is recorded as a new
+**`## 2I. DA-NN — <title> (approved, L1 design only)`** section, mirroring the
+DA-10 section field-for-field:
+
+*Format illustration only — this is not a recorded decision.*
+
+```text
+## 2I. DA-NN — <title> (<status>, L1 design only)
+**Owner decision:** <APPROVED | REJECTED | DEFERRED | PENDING OWNER DECISION>
+**Approval provenance:** <owner wording, verbatim>; <date or "not specified">
+**Approved scope:** <exactly what is approved, at design level>
+**Explicit limitations:** <what this does not authorize>
+**Blocker relationship:** <open blockers, unchanged>
+```
+
+plus a matching update to §7's status line and an entry in
+`docs/architecture/README.md`. Where a decision is large enough to need its own
+document, the register section summarises it and links to it — the pattern
+`R6_A0_17` already uses for its own decision documents.
+
+**Not done in this phase**, deliberately: no `2I` section was created and §7 was
+not edited, because doing so would record a decision that does not exist.
+
+---
+
+## 3. D-A through D-F — decision matrix
+
+Status vocabulary is exactly the four states the brief allows. **Every row is
+`PENDING OWNER DECISION`.**
+
+| ID | Decision | R7-A0.07 proposal | Status |
+| --- | --- | --- | --- |
+| **D-A** | Interpretation of DA-03 and the creation of a new decision | DA-03 governs the *named operation set*, transport-neutrally; create a **new** decision (`DA-11`) rather than expanding DA-03's closed list | **PENDING OWNER DECISION** |
+| **D-B** | Explicit authorization of the metadata operation set | Authorize **11** metadata operations; `characters.catalog` only through D-D | **PENDING OWNER DECISION** |
+| **D-C** | `knowledge.search` | Remain unavailable under the current contract; public/shared-only source filtering recorded as a *possible future design*, not a substitute for caller authentication | **PENDING OWNER DECISION** |
+| **D-D** | Private-owner metadata | Keep `scope: "private"`, keep `private_owner_excluded: true`, remove the `private_owners` count | **PENDING OWNER DECISION** |
+| **D-E** | Future authorization gate | Record the prospective rule (named-operation decision + security review + owner authorization where protected data is involved + D-07 before owner mapping); preserve 4 → 13 as undocumented authorization | **PENDING OWNER DECISION** |
+| **D-F** | Browser transport boundary | Keep loopback confinement for public operations, labelled "not authentication"; do not reuse Local API tokens in the browser | **PENDING OWNER DECISION** |
+
+### 3.1 D-A — Interpretation of DA-03 and new decision
+
+**Decision identifier:** D-A.
+
+**Original question (Q-1).** Is the same-origin `POST /api/*` surface "the regular
+UI" that DA-03's closed allowlist governs, or a transport DA-03 never
+contemplated — and should a new decision be created rather than DA-03 expanded?
+
+**Proposed resolution (R7-A0.07).** Treat DA-03 as the authorization boundary for
+**named operations**, separately from transport restrictions; create **`DA-11`**
+as an independent decision instead of expanding DA-03's closed list.
+
+**Evidence.** DA-03 is `APPROVED — L1 DESIGN ONLY`, lists 22 names, and states
+both *"No expansion beyond this list is approved"* and *"This list is not
+permission to implement equivalent operations under different names."* DA-04
+approves Tauri as the exclusive **Streaming** transport and treats transport as
+its own subject. P-15's scope names "any future browser-based UI formally added to
+project scope". D-07 `U-01` keeps the UI transport/service actor distinct from the
+principal, OS user, owner, and profile. Against the thirteen operations the bridge
+exposes: **1 exact name match**, 8 semantic equivalents, 1 weak, 3 with no
+counterpart (`R7_A0_06` §4).
+
+**Architectural consequences.** Approval would establish that operation names, not
+transports, are the governed unit — which is the only reading consistent with the
+record — and would create the container (`DA-11`) in which a named set can be
+authorized. Rejection would leave the surface unclassified and force each future
+screen to be argued from scratch. Either way DA-03 itself stays unamended and
+un-reinterpreted.
+
+**Privacy and security implications.** None directly: this decision is about which
+document governs, not about what data moves. It does not authenticate anyone and
+does not change any operation.
+
+**What approval would permit.** Recording `DA-11` as an **L1 design** decision
+(documentation only), allocating the identifier, and using it as the basis for
+D-B/D-E/D-F.
+
+**What approval would explicitly NOT permit.** Any runtime change; any change to
+DA-03's allowlist or its history; any owner-scoped operation; any authentication
+mechanism; any Local API activation; any claim that the thirteen operations are
+now authorized (that is D-B, and even then at design level only).
+
+**Dependencies / unresolved conditions.** Identifier availability at approval time
+(§2.3); the owner's own wording; no new technical evidence is required.
+
+**Owner decision status:** **PENDING OWNER DECISION.**
+
+---
+
+### 3.2 D-B — Explicit authorization of the metadata operation set
+
+**Decision identifier:** D-B.
+
+**Original question (Q-2).** May the project record a closed, named authorization
+for the browser bridge's read-only metadata operations — and with which
+membership?
+
+**Proposed resolution (R7-A0.07).** Authorize the metadata set at L1 design;
+`knowledge.search` excluded; `characters.catalog` decided separately.
+
+**Proposed operation set (as prepared — *not* authorized):**
+
+| # | Operation | Class | Status under D-B |
+| --- | --- | --- | --- |
+| 1 | `health.check` | health / public metadata | proposed |
+| 2 | `health.ready` | health / public metadata | proposed |
+| 3 | `app.info` | public metadata | proposed |
+| 4 | `app.features` | public metadata | proposed |
+| 5 | `home.status` | workspace/operational status | proposed |
+| 6 | `conversation.status` | workspace/operational status | proposed |
+| 7 | `memory.status` | memory status metadata | proposed |
+| 8 | `learning.status` | learning status metadata | proposed |
+| 9 | `studios.status` | character/studio catalog status | proposed |
+| 10 | `settings.status` | Local API status metadata | proposed |
+| 11 | `learning.curriculum` | learning status metadata (static seed) | proposed |
+| 12 | `characters.catalog` | character identity metadata | **conditional on D-D — not authorized by D-B** |
+
+**Evidence.** `R7_A0_06` §3–§4: eleven of these read only application metadata,
+optional-runtime states, store **presence**, schema versions, category/kind names,
+and the static curriculum seed; none resolves an owner, a profile, a record, a
+token, or a path. `characters.catalog` is the exception: it discloses character
+identity and a privacy scope label (`R7_A0_07` §4.2).
+
+**Architectural consequences.** Approval would let the project describe eleven
+operations as *authorized at L1 design*, closing the gap R7-A0.06 opened and
+letting UI work continue on a recorded basis. It would **not** change the runtime:
+the thirteen routes stay registered and exposed exactly as they are.
+
+**Privacy and security implications.** The eleven reveal installation state
+(which engines are installed, whether stores exist, schema vintage) and
+capability intelligence. That is acceptable for a local single-owner application
+**only because it is recorded**, not because "metadata is harmless". The set
+deliberately excludes every operation that could carry a record or content.
+
+**What approval would permit.** A named, closed, L1-design authorization for
+eleven operations; UI work that *displays* their results; the drafting of a
+separate L2 implementation record for any code change.
+
+**What approval would explicitly NOT permit.** Any code, route, or allowlist
+change (that needs L2); `characters.catalog` (needs D-D); `knowledge.search`
+(needs D-C); any owner-scoped operation; any new operation not in the named set;
+any claim of security acceptance; any inference that a read model authenticates a
+caller.
+
+**Dependencies / unresolved conditions.** D-A (the interpretation and the
+identifier); D-D for the twelfth operation; a separate L2 before any code change;
+the exact UI copy for each screen (so a status is never read as an identity).
+
+**Owner decision status:** **PENDING OWNER DECISION.**
+
+---
+
+### 3.3 D-C — Knowledge search
+
+**Decision identifier:** D-C.
+
+**Original question (Q-3).** Should `knowledge.search` remain unavailable under
+the current contract, and is a public/shared-only source filter a sound future
+design?
+
+**Proposed resolution (R7-A0.07).** Remain unavailable; record source filtering as
+a possible future design; do not treat it as a substitute for caller
+authorization.
+
+**Evidence.** `_knowledge_search` (`api/desktop_workspaces.py:546-572`) searches
+`default_knowledge_base_dir()`; `KnowledgeTextIndex.search` (`core/knowledge_index.py:106`)
+accepts only `query`, `limit`, `store` and therefore **cannot** exclude a source;
+`gui/import_center.py:215` writes the user's own imports into that same store, and
+`ingest/pipeline.py:74,438` tags them `source="ingested"`. DA-03 requires
+`knowledge.search` to search "approved/authorized sources only" and to enforce
+source-level authorization server-side. D-01 forbids a shared **mutable**
+partition: `system_shared` is read-only and curated.
+
+**Architectural consequences.** Holding the operation keeps the current UI
+functional (it still renders its screen) while preventing any new workflow from
+being built on it. Designing a public-source filter is a small, additive,
+reversible change — but it changes a read path, so it needs its own L2.
+
+**Privacy and security implications.** Four distinct things must not be
+conflated, and this record keeps them apart:
+
+| Concept | What it does | Present today? |
+| --- | --- | --- |
+| **Content exclusion** | removes user-provided material from the result set | no (no source filter exists) |
+| **Caller authentication** | establishes *who* is asking | **no** |
+| **Source-level authorization** | decides whether *this caller* may see *this source* | **no** |
+| **Memory-owner authorization** | decides *whose* corpus may be read | **no** (D-07) |
+
+Content exclusion removes the material that would need authorization; it does
+**not** authorize anything and does **not** replace caller authentication. A
+filtered search would still be unauthenticated.
+
+**What approval would permit.** Keeping the operation outside the authorized set
+(the default and recommended state), and recording a public-source filter as a
+*future design* to be implemented only under a separate L2.
+
+**What approval would explicitly NOT permit.** Implementing `exclude_sources` in
+this phase; treating a filter as authentication or as source-level authorization;
+authorizing any search over an owner's, a character's, or the Romance corpus;
+enabling the operation for a new workflow.
+
+**Dependencies / unresolved conditions.** D-A is not required; the hold can be
+decided independently. An L2 record is required before any filter code. A variant
+that searches an owner corpus additionally requires D-07. The allowed public
+source tags must be named explicitly in any future decision.
+
+**Owner decision status:** **PENDING OWNER DECISION.**
+
+---
+
+### 3.4 D-D — Private-owner metadata
+
+**Decision identifier:** D-D.
+
+**Original question (Q-4).** May the read models disclose that a private owner
+exists, and in what form?
+
+**Proposed resolution (R7-A0.07).** Preserve `scope: "private"` where necessary,
+preserve the non-identifying exclusion indicator, and remove the `private_owners`
+count.
+
+**Evidence (verified in the merged implementation).**
+
+- `characters.catalog` (`api/desktop_workspaces.py:341-367`) labels each row from
+  `core.learning_isolation.is_private` — a boolean, not a record.
+- `learning.status` (`:398-420`) returns
+  `privacy: {shareable_owners: 6, private_owners: 1, private_owner_excluded: true}`
+  — so **`private_owner_excluded: true` already exists** and the count is
+  additional.
+- `memory.status` (`:368-396`) already returns
+  `access: {owner_scoped_reads: "blocked_by_d07", private_owner_excluded: true}`.
+
+**Architectural consequence worth recording honestly.** Removing the count is
+**cosmetic while `characters.catalog` keeps a per-row `scope: "private"` label**,
+because that label already discloses the same fact; and `shareable_owners: 6`
+alongside the catalog's eight owners reveals the arithmetic anyway. So D-D is
+really a *pair* of questions — what the catalog row says, and what the counts
+say — and this record presents it that way rather than implying that dropping one
+number removes the disclosure.
+
+**Privacy and security implications.** The disclosure is *existence*, not content:
+no memory, learning record, corpus, configuration, path, or count of records. It
+is consistent with DA-06/Q-07 (which governs private *data*) and `U-14` (which
+denies private *authority*). It is still information about the owner's setup and
+therefore an owner decision, not an implementation detail.
+
+**What approval would permit.** Keeping the per-row scope label (so the UI stays
+honest about a publicly documented character), keeping
+`private_owner_excluded: true`, and removing `private_owners` — as a UI/contract
+decision to be implemented under L2.
+
+**What approval would explicitly NOT permit.** Reading or exposing any private
+record; changing Natasha's isolation, sharing, or training exclusion; claiming
+that the proposed output is already enforced (it is not — the count is still
+returned today); expanding what the catalog reads (it reads shipped personas, not
+the user's applied configuration).
+
+**Dependencies / unresolved conditions.** Independent of D-A. Requires a decision
+about `shareable_owners` for consistency; requires an L2 record for the output
+change; the UI copy for the privacy label must be reviewed so it does not read as
+an identity.
+
+**Owner decision status:** **PENDING OWNER DECISION.**
+
+---
+
+### 3.5 D-E — Future authorization gate
+
+**Decision identifier:** D-E.
+
+**Original question (Q-5).** Was R7-A0.03's gate satisfied, waived, or amended for
+the nine operations added after it — and what rule governs future additions?
+
+**Proposed resolution (R7-A0.07).** Record the crossing as **unrecorded** (not
+satisfied, not waived) and adopt a prospective rule.
+
+**Proposed prospective rule (four conditions, as the brief states them).**
+
+1. An explicit **named-operation authorization decision** is required.
+2. A **documented security review** appropriate to the operation is required.
+3. **Separate owner authorization** is required where protected owner-scoped data
+   is involved.
+4. **D-07 acceptance** is required before any operation needing trusted
+   profile-to-owner mapping.
+
+**Evidence.** R7-A0.03 §9: *"The next operation requires D-07 trusted
+profile-to-owner mapping and a specific security review."* R7-A0.04 added seven
+operations without citing it; PR #402 added two more with no report entry; PR #412
+exposed all thirteen. No document records satisfaction, waiver, or amendment.
+
+**Architectural consequences.** The rule converts a well-intentioned sentence into
+an enforceable check and gives every future addition a traceable basis. It also
+fixes the record's biggest gap: a reviewer can today conclude only that the
+baseline was *widened*, not that it was *approved*.
+
+**Privacy and security implications.** None directly; indirectly it is the control
+that prevents the next silent expansion — which is exactly how nine operations
+arrived without a decision.
+
+**What approval would permit.** Recording the prospective rule, and recording the
+4 → 13 expansion as *documented without a recorded authorization decision*.
+
+**What approval would explicitly NOT permit.** Describing 4 → 13 as an approved
+exception or an accepted waiver; retroactively declaring R7-A0.03 §9 satisfied;
+rewriting R7-A0.03, R7-A0.04, or R7-A0.06; authorizing any operation.
+
+**Dependencies / unresolved conditions.** Depends on D-A for the container it
+refers to; the "appropriate security review" wording needs an owner-agreed
+definition of who performs it (the independent review already appointed for D-07
+is a candidate, but that appointment is not this decision).
+
+**Owner decision status:** **PENDING OWNER DECISION.**
+
+---
+
+### 3.6 D-F — Browser transport boundary
+
+**Decision identifier:** D-F.
+
+**Original question (Q-6).** Does the browser transport need the Local API's
+authentication, or does loopback confinement remain the model?
+
+**Proposed resolution (R7-A0.07).** Keep loopback confinement for **public**
+operations only, labelled explicitly "not authentication"; do not reuse Local API
+tokens in browser requests; require caller authentication before any owner-scoped
+operation.
+
+**Evidence and the four-layer distinction the brief requires:**
+
+| Layer | Question | Present in the bridge? |
+| --- | --- | --- |
+| **Loopback transport restriction** | where may a request come from? | yes — loopback bind, `Host` check, no forwarded headers (`core/desktop_ui.py:573-588`) |
+| **Actual caller authentication** | who is calling? | **no** |
+| **Application authorization** | may this caller perform this operation? | a static allowlist, not per-caller (`ui/src/lib/runtime/approved.ts:13-27`) |
+| **Owner authorization** | whose data may be read? | **no** — D-07 |
+
+**Confirmed:** `Host`/`Origin` validation, payload limits, same-origin checks, and
+`credentials: 'omit'` are **not** caller authentication. `Host` and `Origin` are
+client-supplied headers, and `_same_origin()` (`core/desktop_ui.py:589-600`)
+deliberately allows a **missing** `Origin` for a local command-line probe; the
+4 KB cap bounds size, not authority; `credentials: 'omit'`
+(`ui/src/lib/backend/desktop-call.ts:176`) is a promise made by the client that
+could simply not make it. Loopback identifies a machine interface, not a user —
+on Windows another local user's process can reach the port unless the platform
+restricts it (`U-12`, `B-02`/`B-03`/`B-19` remain unproduced evidence).
+
+**Rejected by evidence:** reusing the Local API bearer token in a browser request.
+DA-03 constraint 12 forbids exposing the privileged Gateway token to React or
+browser-side code; DA-04 requires Tauri to hold tokens outside React; `U-07`
+states a bearer secret is insufficient long-term.
+
+**Architectural consequences.** Approval fixes the model in words, which is what
+lets a later reviewer see that the public set rests on confinement *by decision*
+rather than by accident. It changes no code and enables no operation.
+
+**Privacy and security implications.** The honest consequence is uncomfortable and
+must be recorded: for the public set, **any local process can call the routes**,
+and the model accepts that because the data is public application metadata. The
+moment an operation carries owner data, this model is insufficient — which is why
+condition (iii) of D-F is absolute.
+
+**What approval would permit.** Stating the confinement model in `DA-11`; keeping
+the eleven public operations reachable; documenting that caller authentication is
+a prerequisite for anything owner-scoped.
+
+**What approval would explicitly NOT permit.** Enabling the Local API; provisioning,
+inspecting, printing, or transmitting a token; presenting confinement as
+authentication or as security acceptance; any owner-scoped operation; any Windows
+claim (ACL, account, service, Named Pipe, or per-user loopback isolation).
+
+**Dependencies / unresolved conditions.** Depends on D-A (the wording lives in
+`DA-11`). Windows evidence is required before any statement stronger than
+"unverified". Caller authentication depends on D-07 plus `U-07`/`U-08`/`U-09` and
+is not authorized by any decision in this record.
+
+**Owner decision status:** **PENDING OWNER DECISION.**
+
+---
+
+## 4. Evidence and rationale
+
+### 4.1 What this record does not re-derive
+
+R7-A0.06 established the inventory and the classification; R7-A0.07 established
+the proposal and the six questions. This record does not re-litigate either. It
+adds exactly three things: the **register check**, the **decision structure**, and
+the **recording procedure**.
+
+### 4.2 Proposal versus runtime, kept apart
+
+| | Operations | Status |
+| --- | --- | --- |
+| **Proposed set** (R7-A0.07, not authorized) | 11 metadata candidates + `characters.catalog` (via D-D) | proposal |
+| **Runtime today** (unchanged) | all **13** routes registered and exposed | `IMPLEMENTED — AUTHORIZATION NOT ESTABLISHED` |
+| **Withheld by contract** (unchanged) | 13 owner-scoped / identity / Local API operations | withheld |
+
+A reader must not conclude from D-B's existence that eleven operations are
+authorized. Until D-A and D-B are `APPROVED` **and** recorded in the register, the
+runtime state is exactly what R7-A0.06 measured.
+
+### 4.3 Evidence table
+
+| Claim | Evidence |
+| --- | --- |
+| `DA-11` is unallocated | repository-wide grep: 9 hits, all in R7-A0.07 / `AGENTS.md`; 0 in the register |
+| An identifier is allocated by approval | DA-10 provenance: *"explicitly approved Option B, allocating the new identifier DA-10"* |
+| The register's format | `R6_A0_17_AUTHORIZATION_BOUNDARIES.md` §2F (DA-10) and §7 (status line) |
+| Blank means no decision | `R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md`: *"Complete only the decisions you intend. Blank means no decision. This template is not pre-approved."* |
+| No date is invented | DA-10: *"Approval date not specified; no approval date invented."* |
+| The 11 read no owner/record/token/path | R7-A0.06 §3; `api/desktop_workspaces.py:283-574` |
+| `characters.catalog` discloses a private owner | `api/desktop_workspaces.py:341-367`; `core.learning_isolation.is_private` |
+| `private_owner_excluded` already exists | `api/desktop_workspaces.py:415`, `:391` |
+| `knowledge.search` cannot filter by source | `core/knowledge_index.py:106-115` |
+| User imports enter the shared corpus | `gui/import_center.py:215`; `ingest/pipeline.py:74,438` |
+| Transport controls are not authentication | `core/desktop_ui.py:573-600`; `ui/src/lib/backend/desktop-call.ts:176` |
+
+---
+
+## 5. Authorization and privacy implications
+
+### 5.1 If all six are approved as proposed
+
+- Eleven operations become **authorized at L1 design**; `characters.catalog`
+  becomes authorized once D-D is approved; `knowledge.search` remains outside the
+  set.
+- A **prospective gate** governs every future addition.
+- The confinement model is **recorded as confinement**, not as authentication.
+- **No runtime change of any kind** follows automatically. Every code change still
+  needs its own L2 record, and nothing owner-scoped moves without D-07.
+
+### 5.2 If they are deferred or rejected
+
+- The runtime state does not change (thirteen exposed, all unclassified).
+- UI development on the surface continues to rest on an unauthorized basis, which
+  is the status quo R7-A0.06 measured.
+- Nothing breaks; nothing is enabled.
+
+### 5.3 Privacy implications, stated plainly
+
+| Disclosure | Kept | Removed (if D-D approved) |
+| --- | --- | --- |
+| A private owner exists (catalog row `scope`) | yes | — |
+| A private owner exists (count) | — | yes (`private_owners`) |
+| Shareable owner count | yes (pending a separate decision) | — |
+| Store existence / schema vintage | yes | — |
+| Document text from user imports | **withheld** (D-C) | — |
+| Any private record, corpus, path, or token | **never** | — |
+
+### 5.4 What remains unchanged regardless of these decisions
+
+D-07 `DESIGN PROPOSED — ACCEPTANCE PENDING`; Local API disabled and unauthorized;
+no token provisioned, inspected, or transmitted; `U-14`'s DENY on Natasha; the
+thirteen withheld operations; `data/romance/romance.db` untouched; no Windows
+configuration change.
+
+---
+
+## 6. Dependency matrix
+
+| Decision | Independent? | Depends on | Additional evidence needed | Blocked by D-07? | Documentation-only? | Needs separate L2? |
+| --- | --- | --- | --- | --- | --- | --- |
+| **D-A** | **yes** (first) | — | none | no | yes | no |
+| **D-B** | no | **D-A**; D-D for `characters.catalog` | none | no (for the 11) | the authorization is documentation; the set is design-level | **yes** for any code change |
+| **D-C** | **yes** | — | allowed public source tags, named in a future decision | no for a public-only filter; **yes** for any owner-corpus variant | yes | **yes** before any filter code |
+| **D-D** | **yes** | a decision on `shareable_owners` for consistency | UI copy review | no | yes | **yes** for the output change |
+| **D-E** | no | **D-A** (the container it refers to) | owner-agreed definition of "appropriate security review" | no | yes | no |
+| **D-F** | no | **D-A** (the wording lives in `DA-11`) | Windows evidence for any claim beyond "unverified" | no for the public set; **yes** for caller authentication | yes | no |
+
+**No circular dependencies.** The graph is a tree: `D-A → {D-B, D-E, D-F}`,
+`D-B → D-D` (for one operation only), and `D-C` and `D-D` are independently
+decidable. `D-C`'s L2 and `D-B`'s L2 are independent of each other.
+
+### 6.1 Categorisation the brief asked for
+
+| Category | Decisions |
+| --- | --- |
+| Can be made independently | **D-A**, **D-C**, **D-D** |
+| Depends on another owner decision | **D-B** (D-A, D-D), **D-E** (D-A), **D-F** (D-A) |
+| Requires additional evidence | **D-C** (allowed source tags), **D-D** (copy review), **D-E** (review definition), **D-F** (Windows evidence) |
+| Remains blocked by D-07 | nothing in this record *in full*; the **owner-scoped** parts of D-C and D-F are blocked |
+| Authorizes documentation only | **D-A**, **D-E**, **D-F**, and the *authorization* half of D-B/D-C/D-D |
+| Would require a separate implementation authorization | every code change: the `knowledge.search` filter, the metadata output change, and any route or allowlist edit |
+
+---
+
+## 7. Owner decision recording procedure
+
+This is the procedure a later phase follows **after** the owner supplies wording.
+It is recorded here so the act of approving cannot drift from the project's own
+conventions.
+
+1. **The owner states the decision**, in their own words, per decision ID
+   (D-A … D-F). Partial decisions are allowed; an unstated decision stays
+   `PENDING OWNER DECISION`.
+2. **The wording is recorded verbatim** — the DA-03 precedent
+   («أوافق على DA-03 بصيغته الحالية، وأسمح بدمجه وثائقيًا في المشروع.») is the
+   standard. No paraphrase replaces the owner's words.
+3. **The status changes only to one of** `APPROVED`, `REJECTED`, `DEFERRED`,
+   `PENDING OWNER DECISION`. There is no other state and no implicit approval.
+4. **For D-A only:** re-run the `DA-11` check immediately before allocation
+   (§2.3). If `DA-11` is still free, allocate it; if not, use the next free
+   identifier and **report the conflict** rather than renumbering silently.
+5. **Write the register section** in the `## 2I.` format of §2.4, update §7's
+   status line, and add the `docs/architecture/README.md` entry — in the same
+   commit as the recorded decision.
+6. **Date and identity:** record a date only if the owner supplies one; otherwise
+   write *"Approval date not specified; no approval date invented"* (DA-10's
+   precedent). Never attribute a name, signature, or identity the owner did not
+   supply.
+7. **Separate the levels:** an L1 approval is never an L2. Any code change needs
+   its own L2 record naming scope, files, tests, rollback, and Git permission
+   (`R6_A0_17` §3).
+8. **Never rewrite history:** R7-A0.03, R7-A0.04, R7-A0.06, and R7-A0.07 keep
+   their findings and statuses. A later approval is *appended*, not backdated
+   into them.
+9. **Re-run the check that the runtime did not change** when the decision is
+   recorded: thirteen routes, thirteen allowlisted operations, no owner resolver,
+   Local API still disabled.
+
+---
+
+## 8. Explicit non-authorization statement
+
+- This document **records no approval**. All six decisions are
+  `PENDING OWNER DECISION`. No owner wording, signature, date, or identity was
+  invented, and none was supplied for D-A … D-F in this phase.
+- It does **not** authorize runtime implementation of anything: not the
+  `knowledge.search` filter, not a metadata output change, not a route or
+  allowlist edit, not authentication, not a resolver.
+- It does **not** reclassify the thirteen operations. They remain
+  `IMPLEMENTED — AUTHORIZATION NOT ESTABLISHED`, with `knowledge.search`
+  conflicting with DA-03's source-authorization restriction.
+- It does **not** accept, advance, or reinterpret D-07.
+- It does **not** perform or claim security verification, Windows validation, or
+  independent review.
+- It does **not** enable, disable, add, remove, or re-route any operation, and it
+  changes no authentication or authorization behaviour.
+- It does **not** activate the Local API, and it did not inspect, provision, print,
+  or transmit any token.
+- It did **not** change Windows users, groups, ACLs, services, or Named Pipes.
+- It did **not** read or modify `data/romance/romance.db`, any private record, any
+  database, schema, migration, or backup, and it executed no search against user
+  content.
+- It does **not** authorize Tauri IPC and does not bypass D-07.
+
+---
+
+## 9. Next-step recommendations
+
+| # | Step | Owner input needed | Code change | Gate |
+| --- | --- | --- | --- | --- |
+| 1 | Supply wording for **D-A** (and with it, allocate the identifier) | yes | none | D-A |
+| 2 | Supply wording for **D-B** (eleven operations) | yes | none | D-A |
+| 3 | Supply wording for **D-C** — the hold is the recommended default and needs no design work | yes | none | independent |
+| 4 | Supply wording for **D-D**, including the `shareable_owners` question | yes | later, under L2 | independent |
+| 5 | Supply wording for **D-E** (the prospective gate) | yes | none | D-A |
+| 6 | Supply wording for **D-F** (the confinement model) | yes | none | D-A |
+| 7 | Record the approved decisions in the register (`2I` + §7 + index) | — | none | steps 1–6 |
+| 8 | Only then: an L2 record for the `knowledge.search` filter, and another for the metadata output change | — | yes | the decisions above |
+| 9 | D-07 remains a separate track: independent review appointed but not performed; acceptance pending | yes | none | D-07 |
+
+**Recommended immediate action:** D-C, because it requires no design work, no
+dependency, and no code — and it removes the only content-bearing operation from
+the question of what may be built on next.
+
+---
+
+## Appendix A — Status summary
+
+| Decision | Status | Blocks | Blocked by |
+| --- | --- | --- | --- |
+| D-A | `PENDING OWNER DECISION` | D-B, D-E, D-F | — |
+| D-B | `PENDING OWNER DECISION` | UI work on the 11 | D-A (and D-D for the 12th) |
+| D-C | `PENDING OWNER DECISION` | any new search workflow | — |
+| D-D | `PENDING OWNER DECISION` | `characters.catalog` | — |
+| D-E | `PENDING OWNER DECISION` | future operation additions | D-A |
+| D-F | `PENDING OWNER DECISION` | the confinement wording | D-A |
+
+**Recorded approvals: 0 of 6. Runtime changes: 0.**
+
+## Appendix B — Files inspected
+
+`docs/architecture/R6_A0_17_AUTHORIZATION_BOUNDARIES.md`,
+`docs/architecture/R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md`,
+`docs/architecture/R7_A0_06_BROWSER_BRIDGE_OPERATION_CONTRACT_RECONCILIATION.md`,
+`docs/architecture/R7_A0_07_BROWSER_BRIDGE_AUTHORIZATION_BOUNDARY_PROPOSAL.md`,
+`docs/architecture/PHASE_3M_16D_GRAPH_OWNERSHIP_DECISIONS.md`,
+`docs/architecture/PHASE_3M_16E_GRAPH_OWNERSHIP_APPROVALS.md`,
+`docs/architecture/PHASE_3M_16F_D07_DECISION_RECORD.md`,
+`api/desktop_workspaces.py`, `api/desktop_routes.py`, `core/desktop_ui.py`,
+`core/knowledge_index.py`, `gui/import_center.py`, `ingest/pipeline.py`,
+`ui/src/lib/runtime/approved.ts`, `ui/src/lib/backend/desktop-call.ts`,
+`AGENTS.md`.

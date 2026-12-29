@@ -229,6 +229,12 @@ Each delivered phase has its own implementation report beside these documents:
   statement that loopback, `Host`/`Origin`, payload caps, and
   `credentials: 'omit'` do **not** authenticate a caller), the UI compatibility
   plan, and the six owner decisions still required. Grants nothing.
+- [`R7_A0_08_BROWSER_BRIDGE_OWNER_AUTHORIZATION_DECISIONS.md`](R7_A0_08_BROWSER_BRIDGE_OWNER_AUTHORIZATION_DECISIONS.md)
+  — the **R7-A0.08 decision record**: the `DA-11` register check (`UNUSED — NOT
+  ALLOCATED`; an identifier is allocated *by* owner approval, per DA-10's
+  precedent), the six decisions D-A … D-F prepared field-by-field and all
+  **`PENDING OWNER DECISION`**, the dependency matrix, and the procedure for
+  recording a decision once the owner supplies it. It records **no** approval.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
