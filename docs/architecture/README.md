@@ -149,6 +149,13 @@ Each delivered phase has its own implementation report beside these documents:
   open** because the token *file* was never inspected and no deny test was run; finding F-1
   records inherited sandbox read access on `data/…` (which holds `data/local_api` and the
   characters' private stores). D-07 remains `DESIGN PROPOSED — ACCEPTANCE PENDING`.
+- [`D07_INDEPENDENT_SECURITY_REVIEW_APPOINTMENT_PACKAGE.md`](D07_INDEPENDENT_SECURITY_REVIEW_APPOINTMENT_PACKAGE.md)
+  — **D-07 independent security review appointment package**: reviewer independence and
+  eligibility, the six review areas (U-01–U-15, the ProfileOwnerScope contract, T-01–T-40,
+  W-01–W-10, findings F-1–F-3, privacy/failure behaviour), 21 questions the reviewer must
+  answer, evidence acceptance criteria and quality levels, execution boundaries, and the six
+  required deliverables. **Status `PREPARED — REVIEWER NOT YET APPOINTED`; D-07 remains
+  `DESIGN PROPOSED — ACCEPTANCE PENDING`; implementation not authorized.**
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error
