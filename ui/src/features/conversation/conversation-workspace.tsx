@@ -9,8 +9,9 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
+import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +24,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { UnavailableState } from '@/components/ui/states'
+import { EmptyState, UnavailableState } from '@/components/ui/states'
+import { filterByQuery, sortItems, type SortDirection } from '@/lib/collection'
 import { Textarea } from '@/components/ui/textarea'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import {
@@ -57,6 +59,15 @@ const BOUNDARIES: readonly TranslationKey[] = [
   'conversation.boundaries.noToken',
   'conversation.boundaries.noStore',
 ]
+
+type ModeSort = 'name' | 'kind'
+
+const KIND_LABEL_KEYS: Readonly<Record<CharacterKind, TranslationKey>> = {
+  grounded: 'conversation.filter.grounded',
+  local: 'conversation.filter.local',
+  companion: 'conversation.filter.companion',
+  remote: 'conversation.filter.remote',
+}
 
 const CONVERSATION_STATE_KEYS: Readonly<Record<ConversationState, TranslationKey>> = {
   available: 'readmodel.conversation.available',
@@ -126,9 +137,21 @@ function countKind(kind: CharacterKind): number {
 }
 
 export function ConversationWorkspace() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [filter, setFilter] = useState<CharacterFilter>('all')
-  const visibleModes = ANSWERING_MODES.filter((mode) => filter === 'all' || mode.kind === filter)
+  const [query, setQuery] = useState('')
+  const [sortKey, setSortKey] = useState<ModeSort>('name')
+  const [direction, setDirection] = useState<SortDirection>('asc')
+  const scopedModes = ANSWERING_MODES.filter((mode) => filter === 'all' || mode.kind === filter)
+  const visibleModes = useMemo(() => {
+    const matched = filterByQuery(scopedModes, query, (mode) => [t(mode.name), t(mode.role), mode.key])
+    return sortItems(
+      matched,
+      (mode) => (sortKey === 'kind' ? t(KIND_LABEL_KEYS[mode.kind]) : t(mode.name)),
+      direction,
+      locale,
+    )
+  }, [direction, locale, query, scopedModes, sortKey, t])
 
   return (
     <div className="space-y-8">
@@ -203,6 +226,31 @@ export function ConversationWorkspace() {
                 { value: 'remote', label: t('conversation.filter.remote'), count: countKind('remote') },
               ]}
             />
+            <WorkspaceToolbar
+              searchLabel={t('conversation.search.label')}
+              searchPlaceholder={t('conversation.search.placeholder')}
+              query={query}
+              onQueryChange={setQuery}
+              sortLabel={t('conversation.sort.label')}
+              sortValue={sortKey}
+              sortOptions={[
+                { value: 'name', label: t('sort.name') },
+                { value: 'kind', label: t('sort.kind') },
+              ]}
+              onSortChange={setSortKey}
+              direction={direction}
+              onDirectionChange={setDirection}
+              count={visibleModes.length}
+              total={ANSWERING_MODES.length}
+            />
+
+            {visibleModes.length === 0 ? (
+              <EmptyState
+                title={t('toolbar.noResults', { query: query.trim() })}
+                description={t('toolbar.noResultsDescription')}
+              />
+            ) : null}
+
             <ul className="space-y-3">
               {visibleModes.map((mode) => {
                 const Icon = mode.icon
@@ -219,9 +267,6 @@ export function ConversationWorkspace() {
                 )
               })}
             </ul>
-            <p aria-live="polite" className="text-xs tabular-nums text-muted-foreground">
-              {t('filter.showing', { count: visibleModes.length, total: ANSWERING_MODES.length })}
-            </p>
           </CardContent>
         </Card>
       </div>
