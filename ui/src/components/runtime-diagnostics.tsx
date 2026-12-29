@@ -13,6 +13,8 @@ import { useNotifications } from '@/components/ui/notification'
 import { StatusIndicator } from '@/components/ui/status-indicator'
 import { loadAppFeatures, type FeatureAvailability } from '@/lib/backend/features'
 import { loadAppInfo } from '@/lib/backend/app-info'
+import { approvedOperationsForRuntime, runtimeDescriptor } from '@/lib/runtime'
+import { APPROVED_OPERATIONS } from '@/lib/runtime/approved'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
@@ -42,9 +44,19 @@ export function RuntimeDiagnosticsCard() {
   const totalCount = featureRows.length
   const checkedAt = info.lastSuccessAt ?? features.lastSuccessAt
 
+  const descriptor = runtimeDescriptor()
+  const approvedCount = approvedOperationsForRuntime().length
+  const runtimeKindLabel =
+    descriptor.kind === 'tauri' ? t('runtime.kind.tauri') : t('runtime.kind.browser')
+
   const buildReport = (): string => {
     const lines = [
       `${t('diagnostics.heading')}: ${info.data?.name ?? t('readmodel.notAvailable')}`,
+      `${t('runtime.mode.kind')}: ${runtimeKindLabel}`,
+      `${t('runtime.mode.operations')}: ${formatMessage(t('runtime.mode.count'), {
+        count: String(approvedCount),
+        total: String(APPROVED_OPERATIONS.length),
+      })}`,
       `${t('diagnostics.version')}: ${info.data?.version ?? t('readmodel.notAvailable')}`,
       `${t('diagnostics.packaging')}: ${info.data?.packaging ?? t('readmodel.notAvailable')}`,
       `${t('diagnostics.python')}: ${info.data?.python_version ?? t('readmodel.notAvailable')}`,
@@ -114,6 +126,16 @@ export function RuntimeDiagnosticsCard() {
                   })
                 : t('readmodel.notAvailable'),
             },
+            { label: t('runtime.mode.kind'), value: runtimeKindLabel },
+            {
+              label: t('runtime.mode.operations'),
+              value: formatMessage(t('runtime.mode.count'), {
+                count: String(approvedCount),
+                total: String(APPROVED_OPERATIONS.length),
+              }),
+              mono: true,
+            },
+            { label: t('runtime.mode.origin'), value: t('runtime.mode.origin.backend') },
           ]}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,4 +1,5 @@
-import { callDesktopOperation, type DesktopCallResult } from '@/lib/backend/desktop-call'
+import type { DesktopCallResult } from '@/lib/backend/desktop-call'
+import { invokeApprovedOperation } from '@/lib/runtime'
 import { operationSpec } from '@/lib/backend/contract'
 
 /** Fixed optional-runtime availability. It is not a persona or memory inventory. */
@@ -70,5 +71,5 @@ function parseFeatures(value: unknown): AppFeaturesResult | null {
 export async function loadAppFeatures(
   options: AppFeaturesOptions = {},
 ): Promise<DesktopCallResult<AppFeaturesResult>> {
-  return callDesktopOperation(APP_FEATURES_OPERATION, parseFeatures, options)
+  return invokeApprovedOperation(APP_FEATURES_OPERATION, parseFeatures, options)
 }

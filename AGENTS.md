@@ -8549,3 +8549,65 @@ regression monitor each can refuse a change.
   sidebar right, group *الشخصيات*, app menu *Application · Single owner · this
   machine*). Report: `docs/ui/OWNER_LOCAL_FIRST_UI.md`; `ui/README.md` gained a
   *One owner, one machine* section and the loopback preview default.
+
+- **R7-A0.05 — the React workspace names its runtime, and the browser is the one
+  that works.** The interface had a single call path that *assumed* a browser
+  could reach the loopback service; the desktop shell has no bridge at all
+  (`ui/src-tauri/src/lib.rs` registers no command, `capabilities/default.json`
+  grants only `core:default`, and the CSP's `connect-src` cannot reach the local
+  service), so in the shell every read model degraded into one generic "not
+  reachable" with nothing saying why. `ui/src/lib/runtime/` is now the runtime
+  abstraction: `types.ts` (the `RuntimeBridge`/`RuntimeDescriptor` contract and
+  the one `refusal()`), `detect.ts` (`detectRuntimeKind` reads the shell's own
+  injected marker, never a user agent; `descriptorFor(kind)` is the **single**
+  statement of what each runtime may reach, and both adapters take their
+  descriptor from it so the panel and the bridge cannot disagree), `approved.ts`
+  (`APPROVED_OPERATIONS`, the 13 read-only owner-free operations;
+  `contractAllowsExposure` is the rule the list must satisfy; and
+  `WITHHELD_OPERATIONS`, the 13 the contract holds but this build must not
+  expose, each with a reason key), `browser.ts` (refuses an unapproved id
+  *before* building a request, then delegates to `callDesktopOperation`),
+  `tauri.ts` (supports nothing, opens no connection, answers every operation with
+  a named `unavailable`), and `index.ts` (`resolveRuntimeBridge` /
+  `resetRuntimeBridge`, `runtimeDescriptor`, `runtimeSupports`,
+  `approvedOperationsForRuntime`, and the one call path
+  `invokeApprovedOperation`). The four loaders and the seven read models call
+  `invokeApprovedOperation`; their parsers, envelope, and result shapes are
+  unchanged. Visible in **Settings → Runtime** as a *Runtime mode* card (kind,
+  bridge state, "13 of 13", the data-origin rule, and the statement that the
+  interface never decides whether a call is authorized), in the copyable
+  diagnostics report (kind, approved count, data origin), and in **Capabilities**
+  as a *Deliberately not exposed* block naming every withheld operation and its
+  reason. The boundary is enforced in layers and pinned by tests: the closed
+  contract, the approved set derived from it and asserted **equal** to it (so a
+  new exposable operation fails the suite instead of going unmapped), a re-check
+  in each bridge, no `@tauri-apps/*` import anywhere in `ui/src`, no
+  `fetch`/`XHR`/`WebSocket`/`EventSource` in the runtime layer, and
+  `callDesktopOperation` referenced only by its own module and `browser.ts`.
+  Verified end to end over the Chrome DevTools Protocol with a dependency-free
+  Node script: **Chrome 159** and **Microsoft Edge 159** on the production build
+  and the Vite dev server (26/26 checks each, no console errors — runtime card,
+  Arabic RTL `نمط التشغيل` / `13 من 13`, theme and language surviving a reload,
+  all seven workspaces, no console error), plus a **labelled local test double**
+  for the four read routes proving the connected path (16/16: connected health,
+  the backend's own version, all three feature states, workspace cards still
+  honest `unavailable`, Home inventing no counts, and **no** `Authorization`
+  header and no token/owner field in any of 38 requests). A real Tauri shell run
+  is **not** verified here — this container has no Rust toolchain and no
+  `webkit2gtk` — so the shell path rests on the unit tests that simulate its
+  marker and on static inspection of the three shell files; wiring a real bridge
+  remains a D-07 design decision, and `resolveRuntimeBridge` accepts an explicit
+  bridge so it would be wired in `index.ts` alone. Two defects were found while
+  verifying: the *application* version was labelled "Python version" (fixed in
+  both languages), and the runtime card rendered a row's label twice as a badge
+  (now "Read-only"). Serving needed no new server — `python -m cli ui open`
+  serves the bundle *and* the read routes on loopback (verified: 13 of 13,
+  `settings.status` connected, health naming the disabled Local API), while
+  `python -m cli ui preview --host 0.0.0.0` serves it as a viewing surface whose
+  routes are refused by design, so every read model reads `unavailable` naming
+  the unserved route. That last case exposed one transport defect, fixed here:
+  a `404` with an HTML body (an origin that does not serve the route) used to be
+  reported `invalid`; `desktop-call.ts` now answers `unavailable`/`NOT_CONNECTED`
+  naming the operation when no versioned envelope came back at all, while
+  `401`/`403` stays `AUTH_REQUIRED` even with a non-JSON body. Report:
+  `docs/architecture/R7_A0_05_BROWSER_RUNTIME_INTEGRATION.md`.

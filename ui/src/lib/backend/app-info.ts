@@ -1,4 +1,5 @@
-import { callDesktopOperation, type DesktopCallResult } from '@/lib/backend/desktop-call'
+import type { DesktopCallResult } from '@/lib/backend/desktop-call'
+import { invokeApprovedOperation } from '@/lib/runtime'
 import { operationSpec } from '@/lib/backend/contract'
 
 /** Public application build metadata, read from the Python program itself. */
@@ -68,5 +69,5 @@ function parseAppInfo(value: unknown): AppInfoResult | null {
 export async function loadAppInfo(
   options: AppInfoOptions = {},
 ): Promise<DesktopCallResult<AppInfoResult>> {
-  return callDesktopOperation(APP_INFO_OPERATION, parseAppInfo, options)
+  return invokeApprovedOperation(APP_INFO_OPERATION, parseAppInfo, options)
 }

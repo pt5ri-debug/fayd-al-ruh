@@ -1,4 +1,5 @@
-import { callDesktopOperation, type DesktopCallResult } from '@/lib/backend/desktop-call'
+import type { DesktopCallResult } from '@/lib/backend/desktop-call'
+import { invokeApprovedOperation } from '@/lib/runtime'
 import { operationSpec, type OperationError } from '@/lib/backend/contract'
 
 /** The Local API readiness operation, served by one fixed same-origin route. */
@@ -72,6 +73,6 @@ export async function checkReadiness(
   options: ReadinessCheckOptions = {},
 ): Promise<ReadinessCheckResult> {
   return toReadinessResult(
-    await callDesktopOperation(READINESS_OPERATION, parseReadinessResult, options),
+    await invokeApprovedOperation(READINESS_OPERATION, parseReadinessResult, options),
   )
 }

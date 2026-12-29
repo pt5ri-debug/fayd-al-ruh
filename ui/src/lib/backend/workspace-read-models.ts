@@ -1,6 +1,6 @@
 import type { AppInfoResult } from '@/lib/backend/app-info'
-import { callDesktopOperation, type DesktopCallResult } from '@/lib/backend/desktop-call'
-import type { OperationId } from '@/lib/backend/contract'
+import type { DesktopCallResult } from '@/lib/backend/desktop-call'
+import { invokeApprovedOperation, type ApprovedOperation } from '@/lib/runtime'
 
 /**
  * Safe, backend-backed read models for the seven workspaces.
@@ -661,11 +661,11 @@ function parseLearningCurriculum(value: unknown): LearningCurriculumResult | nul
 }
 
 async function load<T>(
-  operation: OperationId,
+  operation: ApprovedOperation,
   parser: (value: unknown) => T | null,
   options: LoaderOptions,
 ): Promise<DesktopCallResult<T>> {
-  return callDesktopOperation(operation, parser, options)
+  return invokeApprovedOperation(operation, parser, options)
 }
 
 export function loadHomeStatus(options: LoaderOptions = {}) {

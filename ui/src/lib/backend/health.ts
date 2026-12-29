@@ -1,4 +1,5 @@
-import { callDesktopOperation, type DesktopCallResult } from '@/lib/backend/desktop-call'
+import type { DesktopCallResult } from '@/lib/backend/desktop-call'
+import { invokeApprovedOperation } from '@/lib/runtime'
 import {
   operationSpec,
   type OperationError,
@@ -80,6 +81,6 @@ export async function checkHealth(
   options: HealthCheckOptions = {},
 ): Promise<HealthCheckResult> {
   return toHealthResult(
-    await callDesktopOperation(HEALTH_OPERATION, parseHealthResult, options),
+    await invokeApprovedOperation(HEALTH_OPERATION, parseHealthResult, options),
   )
 }
