@@ -221,6 +221,14 @@ Each delivered phase has its own implementation report beside these documents:
   ESTABLISHED`, `knowledge.search` additionally conflicts with the DA-03
   source-authorization restriction, and the 4 → 13 expansion is traced
   explicitly. Documentation only; it accepts no operation and changes no code.
+- [`R7_A0_07_BROWSER_BRIDGE_AUTHORIZATION_BOUNDARY_PROPOSAL.md`](R7_A0_07_BROWSER_BRIDGE_AUTHORIZATION_BOUNDARY_PROPOSAL.md)
+  — the **R7-A0.07 authorization boundary proposal**: the six open questions
+  answered as proposals, a per-operation disposition for all thirteen (11 public
+  metadata / 1 identity / 1 content), the `knowledge.search` public-source
+  restriction, the six-layer authorization architecture (with the explicit
+  statement that loopback, `Host`/`Origin`, payload caps, and
+  `credentials: 'omit'` do **not** authenticate a caller), the UI compatibility
+  plan, and the six owner decisions still required. Grants nothing.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

@@ -8643,3 +8643,33 @@ regression monitor each can refuse a change.
   Local API stays unauthorized. The architecture index gained the missing
   R7-A0.03/04/05 entries (F-07). Report:
   `docs/architecture/R7_A0_06_BROWSER_BRIDGE_OPERATION_CONTRACT_RECONCILIATION.md`.
+
+- **R7-A0.07 — an authorization boundary *proposal* for the 13 operations (still
+  nothing authorized).** A0.06 left six questions open, so this batch answers each
+  as a proposal and classifies every operation. The thirteen split three ways:
+  **eleven** are public application/architecture metadata (candidate for an
+  explicit non-owner-scoped authorization), **one** (`characters.catalog`) is
+  identity metadata including a private owner's existence (needs a privacy
+  decision), and **one** (`knowledge.search`) returns document text (needs a
+  source restriction and its own decision). Recommended answers: **Q-1** read
+  DA-03 transport-neutrally (the record already separates transport from
+  operation set in DA-04/P-15/`U-01`) and authorize the set by a **new** decision
+  (working id `DA-11`) rather than amending a closed owner-approved list;
+  **Q-2** authorize **12** now and hold `knowledge.search`; **Q-3** restrict the
+  search to public source tags (additive `exclude_sources` on
+  `KnowledgeTextIndex.search`, since the shared store also holds `ingested`
+  user imports); **Q-4** keep the per-row privacy scope and drop the
+  `private_owners` count; **Q-5** record the 4 → 13 gate crossing as *unrecorded*
+  and adopt a prospective rule; **Q-6** keep loopback confinement for public
+  operations and say in the decision that it is **not** authentication (caller
+  authentication stays a prerequisite for anything owner-scoped). The proposal
+  also states plainly why the four transport controls authenticate nobody
+  (`Host`/`Origin` are client-supplied and a missing `Origin` is allowed by
+  design; loopback is a machine interface, not a user — on Windows another local
+  user's process can reach the port unless the platform restricts it), gives the
+  six-layer architecture (transport / caller / application / owner / source /
+  state-changing), the UI compatibility plan (nothing disabled, nothing
+  re-routed), and the six owner decisions still required. No code, allowlist,
+  route, token, database, or Windows setting was touched; D-07 stays
+  `DESIGN PROPOSED — ACCEPTANCE PENDING`. Report:
+  `docs/architecture/R7_A0_07_BROWSER_BRIDGE_AUTHORIZATION_BOUNDARY_PROPOSAL.md`.
