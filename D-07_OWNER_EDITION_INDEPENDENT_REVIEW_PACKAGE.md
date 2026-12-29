@@ -206,14 +206,19 @@ M.15A `docs/memory/PHASE_3M_15A_REFERENCE_VALIDATION.md:218-225`; reproduced at
 
 ## 8. W-01 – W-10 evidence status
 
-**Nothing below has been executed.** No Windows host was used. Linux/container results are
+**A read-only Windows assessment has been performed** and is filed at
+[`docs/architecture/D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`](docs/architecture/D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md)
+(`COMPLETED WITH LIMITATIONS`). It ran in a sandbox context, inspected the session token
+rather than the token file, and performed no deny test — so W-01 is initial, W-02/W-03 stay
+open, and one latent exposure is recorded (F-1: inherited sandbox read access on `data/…`,
+which holds `data/local_api` and the characters' private stores). Linux/container results are
 not Windows evidence (contract §14.1, T-22).
 
 | ID | Objective | Status | Note |
 | --- | --- | --- | --- |
-| W-01 | SID + process identity, elevation | **MISSING** | plan in §9 |
-| W-02 | Token-file ACL positive | **MISSING** | plan in §9 |
-| W-03 | Token-file ACL negative | **MISSING** | plan in §9 |
+| W-01 | SID + process identity, elevation | **PARTIALLY VERIFIED (Windows, initial)** | sandbox session only; not the app's own token — plan in §9 |
+| W-02 | Token-file ACL positive | **MISSING** | the assessment inspected the session token, not the token **file** — plan in §9 |
+| W-03 | Token-file ACL negative | **MISSING + F-1** | no deny test; inherited sandbox read access recorded — plan in §9 |
 | W-04 | Service identity / logon | **MISSING** | no service exists (deferred with Broker) |
 | W-05 | Named Pipe DACL | **MISSING — DEFERRED (Broker phase)** | not "not applicable"; see A.5 |
 | W-06 | Impersonation boundary | **MISSING** | applicable once a service exists; file-ACL half applicable now |

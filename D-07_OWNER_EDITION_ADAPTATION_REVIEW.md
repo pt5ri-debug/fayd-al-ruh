@@ -498,16 +498,20 @@ answers "which owner may act", not "which partition may this write reach".
 
 ## 8. W-01 – W-10 evidence matrix (Phase 4)
 
-**No Windows execution has occurred.** The CI test job is Ubuntu-only; the Windows job
-builds a portable bundle and runs `paths`, `demo`, `selfcheck` — it does not run the
-identity/API tests (contract §14.1, E-23). Linux/container results are **not** evidence of
-Windows security.
+**A read-only Windows assessment has now been performed** and is filed at
+`docs/architecture/D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`
+(status `COMPLETED WITH LIMITATIONS`). It ran in a **sandbox** context, inspected the
+*session* token rather than the token **file**, and executed no deny test — so it moves
+W-01 to "initial" and leaves W-02/W-03 open (with finding F-1: inherited sandbox read access
+on `data/…`). The CI test job is Ubuntu-only; the Windows job builds a portable bundle and
+runs `paths`, `demo`, `selfcheck` — it does not run the identity/API tests (contract §14.1,
+E-23). Linux/container results are **not** evidence of Windows security.
 
 | ID | Objective | Evidence available today | Status |
 | --- | --- | --- | --- |
-| W-01 | SID + process identity, elevation | none (no Windows run) | **MISSING** |
-| W-02 | Token-file ACL positive | none; `_chmod` is a no-op on Windows (`api/authentication.py:303-312`) | **MISSING** |
-| W-03 | Token-file ACL negative | none | **MISSING** |
+| W-01 | SID + process identity, elevation | **initial Windows observation** (identity, auth type, impersonation level, elevation attributes) — from a *sandbox* session, not the app's own process (`docs/architecture/D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`) | **PARTIALLY VERIFIED (Windows, initial)** |
+| W-02 | Token-file ACL positive | none — the assessment inspected the *session token*, not the token **file** | **MISSING** |
+| W-03 | Token-file ACL negative | none — no deny test; the assessment recorded inherited sandbox read access on `data/…` (finding F-1) | **MISSING + F-1 exposure** |
 | W-04 | Service identity / logon | none (no service implemented) | **MISSING** (and not applicable until a service exists) |
 | W-05 | Named Pipe DACL | none (no Named Pipe implemented) | **MISSING** — becomes **NOT APPLICABLE** only if U-12's Pipe requirement is formally descoped for this edition |
 | W-06 | Impersonation boundary | none | **MISSING** |

@@ -141,6 +141,14 @@ Each delivered phase has its own implementation report beside these documents:
   independent review / Windows evidence / D-07 acceptance). **Approval is design-only:
   `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`; D-07
   remains `DESIGN PROPOSED — ACCEPTANCE PENDING`; implementation not authorized.**
+- [`D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`](D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md)
+  — **D-07 Windows security evidence (W-01–W-10), filed as delivered**: the read-only
+  PowerShell + static-source assessment, preserved verbatim, with the project's
+  reconciliation. Status **`COMPLETED WITH LIMITATIONS`** — *not* passed, *not* security
+  verified. W-01 is initial (sandbox session, not the app's own token); **W-02/W-03 remain
+  open** because the token *file* was never inspected and no deny test was run; finding F-1
+  records inherited sandbox read access on `data/…` (which holds `data/local_api` and the
+  characters' private stores). D-07 remains `DESIGN PROPOSED — ACCEPTANCE PENDING`.
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error

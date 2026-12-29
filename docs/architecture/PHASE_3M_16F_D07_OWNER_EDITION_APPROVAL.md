@@ -235,7 +235,11 @@ N-1…N-11 (§5). Natasha's privacy remains an independent invariant, not a D-07
 Even with the Owner Edition approval in force, no work may start until:
 
 1. the **independent technical review** is performed and accepted;
-2. **W-01–W-03** (at minimum) are executed on a Windows host with evidence recorded;
+2. **W-01–W-03** (at minimum) are executed on a Windows host with evidence recorded — an
+   initial read-only assessment exists
+   (`docs/architecture/D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`,
+   `COMPLETED WITH LIMITATIONS`) and it **does not close them**: the token *file* was not
+   inspected and no deny test was run;
 3. the **retention periods** for U-10/U-15 are decided;
 4. **B-09** (app-profile mapping) is closed in the blocker register;
 5. the implementation slice itself is **separately authorized** (the order proposed in the
