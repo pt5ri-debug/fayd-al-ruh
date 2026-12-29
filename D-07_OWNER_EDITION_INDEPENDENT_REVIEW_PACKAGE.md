@@ -1,7 +1,7 @@
 # D-07 Owner Edition — Independent Review Package
 
 **Prepared for a genuinely independent identity/authorization reviewer**
-**Status:** `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`
+**Status:** `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)`
 **Owner approval:** the six proposals (A.1–A.6) and both clarifications (A.4, A.7) were
 approved by the project owner on 2026-12-29 — see
 [`docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md).
@@ -9,8 +9,11 @@ Approval is **design-only** and is not D-07 acceptance.
 **D-07 status:** `DESIGN PROPOSED — ACCEPTANCE PENDING` (unchanged)
 **Date:** 2026-12-29
 
-> **No reviewer has been engaged.** No name, signature, approval, or evidence in this
-> package is fabricated. The package is a *request for review*, not a review.
+> **This package carries no reviewer name, signature, or approval** — none is fabricated.
+> The package is a *request for review*, not a review. The reviewer's appointment is recorded
+> separately by the project owner in
+> [`docs/architecture/D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md`](docs/architecture/D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md);
+> the review's verdict is `INSUFFICIENT EVIDENCE`.
 
 ---
 
@@ -447,9 +450,11 @@ together on a feature branch.
 ## 14. Package status
 
 ```
-OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING
+OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)
 ```
 
 **D-07 remains: `DESIGN PROPOSED — ACCEPTANCE PENDING`.**
 
-Ready for an independent reviewer. Not reviewed. Not accepted. Not implemented.
+Reviewed by the owner-certified independent reviewer: verdict **`INSUFFICIENT EVIDENCE`**
+([`docs/architecture/D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md`](docs/architecture/D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md)).
+Not accepted. Not implemented. Findings F-1…F-8 remain open.

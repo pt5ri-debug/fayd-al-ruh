@@ -5,7 +5,7 @@
 **Disposition recorded by the project:** **`COMPLETED WITH LIMITATIONS`** — **not** `PASSED`,
 **not** `SECURITY VERIFIED`, **not** D-07 acceptance.
 **D-07 status:** **`DESIGN PROPOSED — ACCEPTANCE PENDING`** (unchanged)
-**Project governance status:** `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`
+**Project governance status:** `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)`
 **Date recorded:** 2026-12-29 · **Baseline:** `main` @ `3ebe0ee`
 
 > **What this document is.** The Windows evidence assessment as it was delivered to the
@@ -538,7 +538,7 @@ D-07: DESIGN PROPOSED — ACCEPTANCE PENDING
 | Gate | Status |
 | --- | --- |
 | Owner Edition governance approval | **APPROVED** (2026-12-29) |
-| Independent technical review | **NOT PERFORMED** |
+| Independent technical review | **PERFORMED — INSUFFICIENT EVIDENCE** (not passed) — [`D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md`](D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md) |
 | Windows security evidence | **PARTIAL — initial identity observation; token-file ACL unverified; one latent exposure recorded (F-1)** |
 | Final D-07 acceptance | **DESIGN PROPOSED — ACCEPTANCE PENDING** |
 

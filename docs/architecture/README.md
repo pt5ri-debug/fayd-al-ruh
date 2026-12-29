@@ -139,8 +139,9 @@ Each delivered phase has its own implementation report beside these documents:
   Broker phase, U-13 administrative principal removed from this edition, and the
   read-only UI baseline clarification. Four gates kept distinct (governance approval /
   independent review / Windows evidence / D-07 acceptance). **Approval is design-only:
-  `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`; D-07
-  remains `DESIGN PROPOSED — ACCEPTANCE PENDING`; implementation not authorized.**
+  `OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED
+  (INSUFFICIENT EVIDENCE)`; D-07 remains `DESIGN PROPOSED — ACCEPTANCE PENDING`;
+  implementation not authorized.**
 - [`D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`](D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md)
   — **D-07 Windows security evidence (W-01–W-10), filed as delivered**: the read-only
   PowerShell + static-source assessment, preserved verbatim, with the project's
@@ -154,8 +155,18 @@ Each delivered phase has its own implementation report beside these documents:
   eligibility, the six review areas (U-01–U-15, the ProfileOwnerScope contract, T-01–T-40,
   W-01–W-10, findings F-1–F-3, privacy/failure behaviour), 21 questions the reviewer must
   answer, evidence acceptance criteria and quality levels, execution boundaries, and the six
-  required deliverables. **Status `PREPARED — REVIEWER NOT YET APPOINTED`; D-07 remains
-  `DESIGN PROPOSED — ACCEPTANCE PENDING`; implementation not authorized.**
+  required deliverables. Delivered `PREPARED — REVIEWER NOT YET APPOINTED`; the appointment
+  is now **owner-certified** (see the certification entry above). D-07 remains
+  `DESIGN PROPOSED — ACCEPTANCE PENDING`; implementation not authorized.
+- [`D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md](D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md)
+  — **D-07 owner certification of the independent reviewer appointment**: the project
+  owner's statement that they personally verified the human reviewer's identity,
+  qualifications, methodology, independence, conflict-of-interest disclosures, and compliance
+  with the appointment package, and that the **appointment requirement is closed**. Keeps the
+  two acts apart — the reviewer's name, capacity, declaration reference, and signature are
+  **`NOT SUPPLIED`** here, never fabricated. Preserves the assessment's verdict
+  **`INSUFFICIENT EVIDENCE`**, leaves **F-1 … F-8 open**, and does **not** accept D-07:
+  still `DESIGN PROPOSED — ACCEPTANCE PENDING`, implementation not authorized.
 - [`../memory/CONTRACTS_V1.md`](../memory/CONTRACTS_V1.md) — the **Phase 1
   contract foundation**: the authoritative ten-contract inventory, JSON Schema
   Draft 2020-12 files, the Phase 4A OpenAPI 3.1 document, versioning and error

@@ -58,7 +58,7 @@ The whole point of this record is to keep four independent gates apart:
 | Gate | Question | Status today | Who can close it |
 | --- | --- | --- | --- |
 | **1. Owner Edition governance approval** | did the owner approve the adapted design? | **`APPROVED — OWNER EDITION GOVERNANCE (DESIGN ONLY)`** | closed by this record |
-| **2. Independent technical review** | did someone who did not author it find it sound? | **`NOT PERFORMED`** | an independent reviewer only |
+| **2. Independent technical review** | did someone who did not author it find it sound? | **`PERFORMED — INSUFFICIENT EVIDENCE`** (performed, **not passed**, not accepted) | closed by the owner-certified reviewer — see [`D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md`](D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md); a *pass* needs evidence, not an appointment |
 | **3. Windows security evidence** | do SID/ACL/token controls actually hold on Windows? | **`ABSENT`** (W-01–W-10 not executed) | an operator on a Windows host |
 | **4. Final D-07 acceptance** | is D-07 accepted? | **`DESIGN PROPOSED — ACCEPTANCE PENDING`** | gates 2 + 3 + the contract's §16.1 conditions |
 
@@ -234,7 +234,7 @@ N-1…N-11 (§5). Natasha's privacy remains an independent invariant, not a D-07
 
 Even with the Owner Edition approval in force, no work may start until:
 
-1. the **independent technical review** is performed and accepted;
+1. the **independent technical review** is performed **and accepted** — it has been performed (owner-certified reviewer) but its verdict is `INSUFFICIENT EVIDENCE`, so this condition is **not** met;
 2. **W-01–W-03** (at minimum) are executed on a Windows host with evidence recorded — an
    initial read-only assessment exists
    (`docs/architecture/D07_WINDOWS_SECURITY_EVIDENCE_ASSESSMENT_W01_W10.md`,
@@ -265,7 +265,7 @@ provisioned; Natasha's identity, storage, and services are untouched;
 ## 8. Status
 
 ```
-OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING
+OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)
 ```
 
 **D-07: `DESIGN PROPOSED — ACCEPTANCE PENDING`** (unchanged).
