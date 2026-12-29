@@ -8673,3 +8673,33 @@ regression monitor each can refuse a change.
   route, token, database, or Windows setting was touched; D-07 stays
   `DESIGN PROPOSED — ACCEPTANCE PENDING`. Report:
   `docs/architecture/R7_A0_07_BROWSER_BRIDGE_AUTHORIZATION_BOUNDARY_PROPOSAL.md`.
+
+- **R7-A0.08 — the six owner decisions, prepared and left `PENDING OWNER
+  DECISION` (documentation only).** A0.07 proposed; this batch verifies the
+  register and prepares the decision record, and records **no** approval, because
+  no owner wording for D-A … D-F was supplied. Register check: `DA-11` is
+  **`UNUSED — NOT ALLOCATED`** — nine repository hits, all of them the A0.07
+  proposal and its `AGENTS.md` entry, **zero** in
+  `R6_A0_17_AUTHORIZATION_BOUNDARIES.md`, zero in any other record, zero in code;
+  no `DA-11`…`DA-20` reservation exists. The decisive precedent is DA-10's own
+  provenance — *"explicitly approved Option B, allocating the new identifier
+  DA-10"* — so an identifier is allocated **by owner approval**, and this phase
+  deliberately does not allocate it (the register is re-checked immediately
+  before any allocation). All six decisions are prepared field-by-field
+  (question, A0.07 proposal, evidence, architectural consequence, privacy/security
+  implication, what approval would permit, what it would **not** permit,
+  dependencies, status) and all six are `PENDING OWNER DECISION`. Two findings
+  sharpen A0.07: **D-B is recorded as eleven candidates plus `characters.catalog`
+  conditional on D-D**, not as a flat twelve; and **D-D is really a pair of
+  questions** — removing the `private_owners` count is cosmetic while
+  `characters.catalog` keeps a per-row `scope: "private"`, since that label
+  already discloses the same fact (and `shareable_owners: 6` plus eight catalog
+  rows gives the arithmetic anyway). The dependency matrix is a tree
+  (`D-A → {D-B, D-E, D-F}`, `D-B → D-D` for one operation, D-C and D-D
+  independent), with no cycles; §7 records the procedure (verbatim owner wording,
+  four allowed states, re-check `DA-11`, the `2I` register section, no invented
+  date or identity — DA-10's *"Approval date not specified; no approval date
+  invented"* is the standard). Nothing was approved, no code, route, allowlist,
+  token, database, or Windows setting was touched, and D-07 stays
+  `DESIGN PROPOSED — ACCEPTANCE PENDING`. Report:
+  `docs/architecture/R7_A0_08_BROWSER_BRIDGE_OWNER_AUTHORIZATION_DECISIONS.md`.
