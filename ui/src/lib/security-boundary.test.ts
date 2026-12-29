@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest'
 /**
  * The UI's security boundary, checked against the real source.
  *
- * The read-only operations are the seven workspace read models plus the four
- * runtime operations. Everything that would touch protected data or the Local
- * API exists in the contract but must stay unreachable from the interface, and
- * no owner identifier or token may appear in a React file.
+ * Two directories may speak to a backend: `src/lib/backend/` (the contract and
+ * the one same-origin transport) and `src/lib/runtime/` (the runtime adapter
+ * that decides whether a bridge exists at all). Everything else — every
+ * component, feature, and hook — must go through the approved operation set.
+ * Operations that would touch protected data or the Local API exist in the
+ * contract but must stay unreachable, and no owner identifier or token may
+ * appear in a React file.
  */
 
 const SOURCES = import.meta.glob('/src/**/*.{ts,tsx}', {
@@ -16,7 +19,8 @@ const SOURCES = import.meta.glob('/src/**/*.{ts,tsx}', {
 }) as Record<string, string>
 
 const isTest = (path: string) => path.endsWith('.test.ts') || path.endsWith('.test.tsx')
-const isBridge = (path: string) => path.startsWith('/src/lib/backend/')
+const isBridge = (path: string) =>
+  path.startsWith('/src/lib/backend/') || path.startsWith('/src/lib/runtime/')
 const isFixture = (path: string) => path.startsWith('/src/test/')
 
 const UI_FILES = Object.entries(SOURCES).filter(
@@ -58,6 +62,43 @@ describe('the React boundary', () => {
       ([, source]) =>
         source.includes('@tauri-apps/api') || source.includes("from '@/lib/backend/desktop-call'"),
     ).map(([path]) => path)
+    expect(offenders).toEqual([])
+  })
+
+  it('imports no Tauri JavaScript API anywhere in the source tree', () => {
+    const offenders = Object.entries(SOURCES)
+      .filter(([path, source]) => !isTest(path) && source.includes('@tauri-apps/'))
+      .map(([path]) => path)
+    expect(offenders).toEqual([])
+  })
+
+  it('keeps the HTTP transport behind the browser runtime and nowhere else', () => {
+    const callers = Object.entries(SOURCES)
+      .filter(([path, source]) => !isTest(path) && /\bcallDesktopOperation\b/.test(source))
+      .map(([path]) => path)
+      .sort()
+    // The definition, and the one runtime that may use it.
+    expect(callers).toEqual(['/src/lib/backend/desktop-call.ts', '/src/lib/runtime/browser.ts'])
+  })
+
+  it('adds no transport of its own in the runtime layer', () => {
+    const runtimeFiles = Object.entries(SOURCES).filter(
+      ([path]) => path.startsWith('/src/lib/runtime/') && !isTest(path),
+    )
+    expect(runtimeFiles.length).toBeGreaterThan(4)
+    const offenders: string[] = []
+    for (const [path, source] of runtimeFiles) {
+      for (const pattern of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /EventSource/]) {
+        if (pattern.test(source)) offenders.push(`${path}: ${pattern}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('never calls the shell IPC surface', () => {
+    const offenders = Object.entries(SOURCES)
+      .filter(([path, source]) => !isTest(path) && /__TAURI_INTERNALS__\s*\.\s*invoke/.test(source))
+      .map(([path]) => path)
     expect(offenders).toEqual([])
   })
 

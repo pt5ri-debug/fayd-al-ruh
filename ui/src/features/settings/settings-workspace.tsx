@@ -6,8 +6,11 @@ import { BackendHealthPanel } from '@/components/backend-health'
 import { CapabilityStatusPanel } from '@/components/capability-status'
 import { PreferencesForm } from '@/components/preferences-form'
 import { RuntimeDiagnosticsCard } from '@/components/runtime-diagnostics'
+import { RuntimeModeCard } from '@/components/runtime-mode'
+import { WITHHELD_OPERATIONS } from '@/lib/runtime/approved'
 import { PageHeader, SectionHeading } from '@/components/layout/page-header'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -208,6 +211,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         <TabsContent value="runtime">
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
             <div className="space-y-6">
+              <RuntimeModeCard />
               <BackendHealthPanel />
               <SettingsStatusPanel />
               <RuntimeDiagnosticsCard />
@@ -227,6 +231,25 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
             />
             <CapabilityStatusPanel capabilities={CAPABILITIES} />
             <p className="text-xs leading-5 text-muted-foreground">{t('capability.map.note')}</p>
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('runtime.withheld.title')}</CardTitle>
+                <CardDescription>{t('runtime.withheld.description')}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="grid gap-2 text-sm md:grid-cols-2">
+                  {WITHHELD_OPERATIONS.map((entry) => (
+                    <li
+                      key={entry.operation}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"
+                    >
+                      <code className="font-mono text-xs text-identifier">{entry.operation}</code>
+                      <Badge variant="outline">{t(entry.reasonKey)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
           </section>
         </TabsContent>
 
