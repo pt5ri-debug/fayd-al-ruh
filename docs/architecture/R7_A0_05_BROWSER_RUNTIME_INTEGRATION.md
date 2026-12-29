@@ -100,6 +100,34 @@ through R7-A0.04 established.
    and **no** token/owner field in its body; the UI's `localStorage` carries no
    token either.
 
+## Two ways to serve it, and what each one reports
+
+The Python program already ships both, so no new server was needed:
+
+| Command | Bind | Bridge routes | What the interface reports |
+| --- | --- | --- | --- |
+| `python -m cli ui open --port 8765` | loopback | served | the real Python read models (verified: *Runtime mode* = Web browser, 13 of 13, `settings.status` connected, the machine's real feature list) |
+| `python -m cli ui preview --host 0.0.0.0 --port 12000` | explicit | **refused by design** | the same interface, every read model `unavailable` with the reason *"This origin does not serve the health.check route"* |
+
+The second row is the honest answer for a forwarded web preview: `preview` is a
+viewing surface, so the workspace renders and says exactly why it has no data
+instead of looking broken. Measured through the forwarded host: the interface
+loaded, the runtime card read *Web browser · Bridge authorized · 13 of 13*, and
+health reported `unavailable` with that route message — while `open` on loopback
+reported `unavailable` with the *different*, correct reason *"The Local API is
+disabled"*. Two deployments, two accurate reasons.
+
+### One transport refinement this exposed
+
+A route this origin does not serve answers `404` with an HTML body, which the
+transport used to map to `INVALID_REQUEST` / `invalid` — the wrong story for a
+viewing-only preview. `desktop-call.ts` now distinguishes the two cases: **no
+versioned envelope at all** means the route is not served here → `unavailable` /
+`NOT_CONNECTED` naming the operation; a `401`/`403` stays `AUTH_REQUIRED` even
+with a non-JSON body (a proxy refusal is still a refusal), and a JSON error
+envelope is still read on its own terms. Pinned by two tests in
+`health.test.ts`.
+
 ## Verification (measured, this change)
 
 Environment: the built bundle and the Vite dev server, driven over the Chrome
@@ -111,6 +139,8 @@ DevTools Protocol by a dependency-free Node script (`WebSocket` + `Runtime.evalu
 | Microsoft Edge 159, production build | 26/26 checks pass, no console errors |
 | Chrome 159, Vite dev server | 26/26 checks pass, no console errors |
 | Chrome 159, four read routes answered by a local **test double** | 16/16 checks pass |
+| Chrome 159, `python -m cli ui open --port 12004` (real Python routes) | runtime card 13/13, `settings.status` connected, health naming the disabled Local API |
+| Chrome 159, `python -m cli ui preview --host 0.0.0.0 --port 12001` (forwarded host) | interface renders; every read model `unavailable` naming the unserved route |
 
 The checks cover: the runtime card (kind, bridge state, 13 of 13, data-origin
 line, authority note, honest `unavailable` states), the withheld-operations
@@ -137,9 +167,12 @@ token/owner field.
   (`detect.test.ts`, `adapters.test.ts`, `index.test.ts`), and by static
   inspection of `src-tauri/src/lib.rs`, `capabilities/default.json`, and the CSP
   — the three places that prove it has no bridge today.
-- **The Local API itself.** It is opt-in, and no Python bridge is wired into the
-  interface (D-07 is design-proposed). The connected run therefore used a
-  labelled local test double, not the service.
+- **The Local API itself.** It is opt-in and stays disabled on this machine, so
+  no `health.check` in these runs could reach it — which is exactly what the
+  interface said. The connected run used a labelled local test double for the
+  four routes, and the real program's own `open` server was exercised separately
+  (routes served, `settings.status` connected); enabling the Local API is the
+  remaining step for a `connected` health reading.
 
 ## Defects found while verifying
 
@@ -163,12 +196,24 @@ wired in `index.ts` alone, with no component changing.
 ## Running it
 
 ```bash
+# The supported way: build if needed, serve the bundle and the read routes, open it
+python -m cli ui open --port 8765     # loopback, data-capable
+python -m cli ui status               # is the delivered frontend ready?
+python -m cli ui build                # run the frontend's own build
+
+# A viewing surface for a forwarded / hosted preview (bridge routes refused)
+python -m cli ui preview --host 0.0.0.0 --port 12000
+
+# Frontend gate
 cd ui
 npm ci
-npm run build                 # produces dist/
-npx vite --port 1420          # dev server the Tauri shell expects
 npm run typecheck && npm run lint && npm test && npm run build
+npx vite --port 1420                  # dev server the Tauri shell expects
 ```
+
+To make `health.check` read *connected*, enable the Local API and provision its
+token (`python -m cli local-api status|enable|token-status|token-provision`);
+only the two health routes proxy it, and the token never reaches React.
 
 The interface reports the runtime it detects on **Settings → Runtime**; no flag,
 environment variable, or query parameter changes it.

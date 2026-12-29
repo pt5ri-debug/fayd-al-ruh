@@ -88,6 +88,29 @@ describe('health adapter', () => {
     expect(result.error?.code).toBe('AUTH_REQUIRED')
   })
 
+  it('reports a route this origin does not serve as unavailable, not invalid', async () => {
+    const staticHost = vi.fn(
+      async () =>
+        new Response('<!DOCTYPE HTML><html><body>404 Not found</body></html>', {
+          status: 404,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    )
+    const result = await checkHealth({ fetcher: staticHost as typeof fetch })
+    expect(result.state).toBe('unavailable')
+    expect(result.error?.code).toBe('NOT_CONNECTED')
+    expect(result.error?.message).toContain('does not serve the health.check route')
+  })
+
+  it('keeps a credential refusal an unauthorized answer even without a JSON body', async () => {
+    const guarded = vi.fn(
+      async () => new Response('<html>denied</html>', { status: 403, headers: { 'Content-Type': 'text/html' } }),
+    )
+    const result = await checkHealth({ fetcher: guarded as typeof fetch })
+    expect(result.state).toBe('unauthorized')
+    expect(result.error?.code).toBe('AUTH_REQUIRED')
+  })
+
   it('rejects malformed JSON and malformed health fields', async () => {
     const malformedJson = vi.fn(
       async () => new Response('{not json', { status: 200, headers: { 'Content-Type': 'application/json' } }),

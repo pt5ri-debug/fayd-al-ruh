@@ -8600,5 +8600,14 @@ regression monitor each can refuse a change.
   bridge so it would be wired in `index.ts` alone. Two defects were found while
   verifying: the *application* version was labelled "Python version" (fixed in
   both languages), and the runtime card rendered a row's label twice as a badge
-  (now "Read-only"). Report:
+  (now "Read-only"). Serving needed no new server — `python -m cli ui open`
+  serves the bundle *and* the read routes on loopback (verified: 13 of 13,
+  `settings.status` connected, health naming the disabled Local API), while
+  `python -m cli ui preview --host 0.0.0.0` serves it as a viewing surface whose
+  routes are refused by design, so every read model reads `unavailable` naming
+  the unserved route. That last case exposed one transport defect, fixed here:
+  a `404` with an HTML body (an origin that does not serve the route) used to be
+  reported `invalid`; `desktop-call.ts` now answers `unavailable`/`NOT_CONNECTED`
+  naming the operation when no versioned envelope came back at all, while
+  `401`/`403` stays `AUTH_REQUIRED` even with a non-JSON body. Report:
   `docs/architecture/R7_A0_05_BROWSER_RUNTIME_INTEGRATION.md`.

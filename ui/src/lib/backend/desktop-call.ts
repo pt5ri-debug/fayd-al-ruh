@@ -197,6 +197,20 @@ export async function callDesktopOperation<T>(
           // The HTTP status remains the honest fallback for a malformed body.
         }
       }
+      // No versioned envelope came back at all: this origin does not serve the
+      // route (a viewing-only preview, a plain static host, an older server).
+      // That is unreachable, not a rejected request — but a credential refusal
+      // stays a credential refusal even when the body is not JSON.
+      if (!isPlainObject(payload) && response.status !== 401 && response.status !== 403) {
+        return failure(
+          request.request_id,
+          syntax(
+            `This origin does not serve the ${operation} route, so the Python operation is unavailable here.`,
+            'unavailable',
+            'NOT_CONNECTED',
+          ),
+        )
+      }
       return httpFailure(response.status, request.request_id)
     }
 
