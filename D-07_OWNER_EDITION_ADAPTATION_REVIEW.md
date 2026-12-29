@@ -11,7 +11,7 @@
 | Implementation | **none** — no resolver, mapping, schema, migration, permission, service, or Natasha change |
 | Independent review package | [`D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md`](D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md) |
 | Owner approval record | [`docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md`](docs/architecture/PHASE_3M_16F_D07_OWNER_EDITION_APPROVAL.md) — the six proposals and both clarifications are **approved Owner Edition governance** (design only) |
-| Final status of this review | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`** (progression: `ADAPTATION PROPOSED` → `PROPOSALS RECORDED` → `DECISIONS APPROVED`; §12 records it) |
+| Final status of this review | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)`** (progression: `ADAPTATION PROPOSED` → `PROPOSALS RECORDED` → `DECISIONS APPROVED` → `INDEPENDENT REVIEW PERFORMED`; §12 records it) |
 
 > This document **does not** accept, implement, or validate D-07. It proposes a scoped
 > adaptation of the *already selected* architecture to a single-owner product, and records
@@ -894,7 +894,7 @@ would still be unauthorized.
 ## 12. Final status
 
 ```
-OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING
+OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)
 ```
 
 **Progression recorded, not overwritten:**
@@ -903,12 +903,16 @@ OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING
 | --- | --- |
 | D-07 adaptation review | `OWNER EDITION ADAPTATION PROPOSED — ACCEPTANCE PENDING` |
 | Governance proposals recorded | `OWNER EDITION GOVERNANCE PROPOSALS RECORDED — INDEPENDENT REVIEW PENDING` |
-| **This phase (owner approval, 2026-12-29)** | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`** |
+| Owner approval (2026-12-29) | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PENDING`** |
+| **Independent review performed (2026-12-29)** | **`OWNER EDITION GOVERNANCE DECISIONS APPROVED — INDEPENDENT REVIEW PERFORMED (INSUFFICIENT EVIDENCE)`** — verdict `INSUFFICIENT EVIDENCE`; appointment owner-certified |
 | D-07 itself (unchanged) | **`DESIGN PROPOSED — ACCEPTANCE PENDING`** |
 
 Six proposals (A.1–A.6) and one clarification (A.7) are **approved Owner Edition
 governance (design only)**, each traceable to its original decision. The independent review
 package is
 [`D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md`](D-07_OWNER_EDITION_INDEPENDENT_REVIEW_PACKAGE.md);
-no reviewer has been engaged, and no signature, approval, or evidence is fabricated.
+the reviewer's appointment is owner-certified
+([`docs/architecture/D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md`](docs/architecture/D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md)), the review's
+verdict is `INSUFFICIENT EVIDENCE`, and no reviewer name, signature, or approval is
+fabricated in this repository.
 

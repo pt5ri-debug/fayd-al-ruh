@@ -21,6 +21,14 @@
 | Independent review | **not performed**; no reviewer appointed |
 | Working tree at filing | clean except the untracked T2 feasibility report (unrelated, preserved) |
 
+> **Status update (project record, 2026-12-29).** The appointment requirement this package
+> defines is **`CLOSED — OWNER-CERTIFIED`**, and the review has been performed with the
+> verdict **`INSUFFICIENT EVIDENCE`** — see
+> [`D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md`](D07_OWNER_CERTIFICATION_OF_REVIEWER_APPOINTMENT.md).
+> The text below (§1–§12) is preserved **as delivered**: its `Status (as delivered)`, its §11
+> `[NOT APPOINTED]` record, and its §12 final status describe the package at delivery, not the
+> current project record. D-07 remains `DESIGN PROPOSED — ACCEPTANCE PENDING`.
+
 ---
 
 ## 1. Purpose
