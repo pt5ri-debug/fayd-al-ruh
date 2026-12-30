@@ -8848,3 +8848,31 @@ regression monitor each can refuse a change.
   New tests: `ui/src/app/App.design-system.test.tsx` and
   `ui/src/components/layout/workspace-panels.test.tsx`. Report:
   `docs/ui/R8_A0_03_F_DESIGN_SYSTEM_COMPLETION.md`.
+
+- **R8-A0.04 — the Unified Application Launcher.** One lifecycle entry point now
+  runs the project's three interfaces side by side while keeping each one
+  independent: **Tkinter Desktop** (`python -m cli gui`), **React Web** (the
+  Desktop UI Bridge), and **React Desktop** (the React + Tauri shell, still
+  structural with no approved IPC). `core/application_launcher.py` is the engine
+  (`SURFACE_SPECS`, `UnifiedLauncher`, `Availability`, `SurfaceStatus`,
+  `LauncherReport`, `launcher_status`), with injectable `spawn`, `web_starter`,
+  and availability probes, so the whole launcher is tested with no display, no
+  server, and no Tauri toolchain. `cli/launcher.py` is the headless entry point
+  (`status|surfaces|start|window`, plus the `launcher`/`unified-launcher`
+  commands and a menu entry); `gui/launcher.py` is the Tk-free
+  `LauncherService`; `gui/launcher_dialog.py` is the window (three cards,
+  Start/Stop per card, Start all / Stop all, honest status lines), opened from
+  the sidebar's **Unified Launcher** entry and `python -m cli launcher window`.
+  Four rules are structural: no interface depends on another; a failure is local
+  (each `start` reports its own status and the others keep running); the launcher
+  never enables, provisions, or authenticates the **Local API** (the web starter
+  is called with `start_local_api=False` and `runtime=None`); and it stops **only**
+  the exact `Popen` handles and web session it created -- it never scans by name,
+  signals a PID it did not spawn, or calls `pkill`/`killall`, so a preview or
+  another development server is left alone. The Tauri shell is reported
+  `unavailable` with its real reason on a machine without `cargo`; Tkinter reports
+  a missing display instead of failing silently. Evidence: `xvfb-run -a pytest -q
+  tests/test_application_launcher.py` **27 passed**, including a real
+  `python -m cli gui` child + real React Web bridge running together, stopping the
+  Tk child while the web server stays up, then stopping the web server. Report:
+  `docs/ui/R8_A0_04_UNIFIED_LAUNCHER.md`.

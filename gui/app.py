@@ -1095,6 +1095,7 @@ class FaydGUI:
             "_characters_dialog",
             "_agents_dialog",
             "_maintenance_dialog",
+            "_launcher_dialog",
             "_api_dialog",
             "_cognition_dialog",
             "_model_manager_dialog",
@@ -3766,6 +3767,38 @@ class FaydGUI:
     def _forget_maintenance(self) -> None:
         self._maintenance_dialog = None
 
+    def _open_launcher(self) -> None:
+        """Open (or focus) the Unified Launcher window.
+
+        One window runs Tkinter, React Web, and React Desktop independently,
+        through the same :class:`gui.launcher.LauncherService` the CLI drives. One
+        window is kept and reused, so a second click raises the open one.
+        """
+        existing = getattr(self, "_launcher_dialog", None)
+        if existing is not None:
+            try:
+                existing.window.deiconify()
+                existing.window.lift()
+                return
+            except tk.TclError:  # the window was closed out from under us
+                self._launcher_dialog = None
+
+        from gui.launcher import LauncherService
+        from gui.launcher_dialog import LauncherDialog
+
+        self._launcher_dialog = LauncherDialog(
+            self.root,
+            LauncherService(),
+            theme=self._theme,
+            font=self._font,
+            mono=self._mono,
+            overrides=self._profiles[SCOPE_WINDOWS],
+            on_close=self._forget_launcher,
+        )
+
+    def _forget_launcher(self) -> None:
+        self._launcher_dialog = None
+
     def _open_local_api(self) -> None:
         """Open (or focus) the local API lifecycle window."""
         existing = getattr(self, "_api_dialog", None)
@@ -4511,6 +4544,9 @@ class FaydGUI:
         # The Maintenance entry opens the backup/diagnostics window.
         if action.key == "maintenance":
             self._open_maintenance()
+            return
+        if action.key == "launcher":
+            self._open_launcher()
             return
         if action.key == "local-api":
             self._open_local_api()
