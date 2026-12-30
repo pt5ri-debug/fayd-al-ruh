@@ -54,7 +54,7 @@ opened from the application a user already runs. `--no-wait` is the internal
 variant that action uses: the server keeps running while the window stays open.
 
 This is an opt-in surface. `python -m cli gui` still opens Tkinter, which remains
-the default interface. The launcher serves `ui/dist` plus thirteen fixed same-origin
+the default interface. The launcher serves `ui/dist` plus twelve fixed same-origin
 read-only status and workspace-read-model routes; it has no generic Python proxy
 and fabricates no backend data. A wheel and the portable bundle carry `ui/dist` as a read-only data asset;
 a source checkout builds it when it is missing or stale.
@@ -181,8 +181,14 @@ narrow the already-authored static descriptions the screen owns.
 ## Python integration boundary
 
 The Python application is authoritative for AI, domain, memory, learning, and
-business behavior. This foundation calls it through thirteen fixed same-origin
+business behavior. This foundation calls it through twelve fixed same-origin
 read-only routes only. It has no generic Python proxy and no owner-scoped route.
+
+`knowledge.search` is **not** one of them: the owner decision D-C (recorded in
+`docs/architecture/R7_A0_08_…DECISIONS.md` §0) excludes it, and R7-A0.10 enforced
+that — the bridge serves no route for it (the path answers `404`), the interface
+holds no loader for it, and the memory workspace shows a note instead of a search
+box. No substitute endpoint or indirect search was added.
 
 Current boundaries are documented in the UI and in
 `docs/architecture/R7_A0_03_READ_ONLY_CAPABILITIES.md`:

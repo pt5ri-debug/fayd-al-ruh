@@ -14,25 +14,19 @@ describe('workspace functional workflows', () => {
     installBackendFixture()
   })
 
-  it('searches the shared corpus and names the owner-memory boundary', async () => {
-    const user = userEvent.setup()
+  it('offers no knowledge search and names the owner decision that closed it', async () => {
     render(
       <I18nProvider>
         <MemoryWorkspace />
       </I18nProvider>,
     )
 
-    await user.type(
-      screen.getByRole('textbox', { name: 'Shared knowledge search' }),
-      'porosity',
-    )
-    await user.click(screen.getByRole('button', { name: 'Search' }))
-
-    expect(await screen.findByText('Porosity')).toBeInTheDocument()
-    expect(
-      screen.getByText(/Porosity is the fraction of a rock volume occupied by pores/),
-    ).toBeInTheDocument()
-    expect(screen.getByText(/Owner-scoped memory, character exchanges/)).toBeInTheDocument()
+    // D-C (R7-A0.09): the Browser Bridge serves no knowledge.search route, so the
+    // workspace must not offer the workflow at all.
+    expect(screen.queryByRole('textbox', { name: 'Shared knowledge search' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull()
+    expect(screen.getByText('Shared corpus search is closed')).toBeInTheDocument()
+    expect(screen.getByText(/owner decision D-C \(R7-A0\.09\)/)).toBeInTheDocument()
   })
 
   it('browses the authored curriculum and selects a course', async () => {

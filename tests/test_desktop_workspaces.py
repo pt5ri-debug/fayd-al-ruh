@@ -12,6 +12,7 @@ from api.desktop_routes import (
     BRIDGE_ROUTES,
     CHARACTERS_CATALOG_ROUTE,
     CONVERSATION_STATUS_ROUTE,
+    EXCLUDED_ROUTES,
     HOME_STATUS_ROUTE,
     KNOWLEDGE_SEARCH_ROUTE,
     LEARNING_CURRICULUM_ROUTE,
@@ -24,7 +25,6 @@ from api.desktop_workspaces import (
     CHARACTERS_CATALOG_OPERATION,
     CONVERSATION_STATUS_OPERATION,
     HOME_STATUS_OPERATION,
-    KNOWLEDGE_SEARCH_OPERATION,
     LEARNING_CURRICULUM_OPERATION,
     LEARNING_STATUS_OPERATION,
     MEMORY_STATUS_OPERATION,
@@ -33,7 +33,6 @@ from api.desktop_workspaces import (
     characters_catalog_response,
     conversation_status_response,
     home_status_response,
-    knowledge_search_response,
     learning_curriculum_response,
     learning_status_response,
     memory_status_response,
@@ -52,21 +51,6 @@ def _request(operation: str, *, request_id: str = "req-workspaces-0001") -> dict
         "request_id": request_id,
         "timeout_ms": 1_500,
         "payload": {},
-    }
-
-
-def _search_request(
-    query: str = "porosity",
-    limit: int = 5,
-    *,
-    request_id: str = "req-workspaces-0001",
-) -> dict[str, object]:
-    return {
-        "contract_version": DESKTOP_CONTRACT_VERSION,
-        "operation": KNOWLEDGE_SEARCH_OPERATION,
-        "request_id": request_id,
-        "timeout_ms": 1_500,
-        "payload": {"query": query, "limit": limit},
     }
 
 
@@ -318,84 +302,6 @@ def test_settings_status_excludes_paths_and_tokens(tmp_path: Path, monkeypatch: 
     assert "path" not in text.lower()
 
 
-def test_knowledge_search_reads_only_the_shared_corpus_shape() -> None:
-    seen: dict[str, object] = {}
-
-    def provider(query: str, limit: int) -> object:
-        seen["query"] = query
-        seen["limit"] = limit
-        return {
-            "query": query,
-            "available": True,
-            "results": [
-                {
-                    "title": "Porosity",
-                    "snippet": "Porosity is the fraction of rock volume occupied by pores.",
-                    "source": "project-corpus",
-                    "category": "petrophysics",
-                    "score": 0.91,
-                }
-            ],
-        }
-
-    status, payload = knowledge_search_response(_search_request(), provider=provider)
-    assert status == 200
-    result = _result(payload)
-    assert isinstance(result, dict)
-    assert seen == {"query": "porosity", "limit": 5}
-    assert result["available"] is True
-    assert result["results"][0]["title"] == "Porosity"
-    text = _serialized(result).lower()
-    assert "/" not in text and "\\" not in text
-    for forbidden in ("token", "owner", "path", "chunk_id", "url"):
-        assert forbidden not in text
-
-
-def test_knowledge_search_is_unavailable_without_a_shared_index() -> None:
-    status, payload = knowledge_search_response(
-        _search_request(),
-        provider=lambda query, _limit: {"query": query, "available": False, "results": []},
-    )
-    assert status == 200
-    result = _result(payload)
-    assert isinstance(result, dict)
-    assert result["available"] is False
-    assert result["results"] == []
-
-
-def test_knowledge_search_rejects_an_unbounded_or_owner_payload() -> None:
-    for payload in (
-        {"query": "porosity"},
-        {"query": "porosity", "limit": 0},
-        {"query": "porosity", "limit": 9},
-        {"query": "", "limit": 5},
-        {"query": "porosity", "limit": 5, "owner": "natasha"},
-    ):
-        status, response = knowledge_search_response(
-            {**_search_request(), "payload": payload}
-        )
-        assert status == 400
-        assert response["error"]["code"] == "INVALID_REQUEST"
-
-    status, response = knowledge_search_response(
-        _search_request(),
-        provider=lambda _query, _limit: {
-            "query": "porosity",
-            "available": True,
-            "results": [{"title": "x", "snippet": "y", "source": "z", "category": "", "score": 2}],
-        },
-    )
-    assert status == 502
-    assert response["error"]["code"] == "INVALID_RESPONSE"
-
-    def broken(_query: str, _limit: int) -> object:
-        raise RuntimeError("/private/path")
-
-    status, response = knowledge_search_response(_search_request(), provider=broken)
-    assert status == 503
-    assert "/private/path" not in json.dumps(response)
-
-
 def test_learning_curriculum_reads_the_shared_seed_only() -> None:
     status, payload = learning_curriculum_response(_request(LEARNING_CURRICULUM_OPERATION))
     assert status == 200
@@ -468,11 +374,17 @@ def test_the_server_serves_every_workspace_route(tmp_path: Path) -> None:
             assert status == 200, route
             assert payload is not None and payload["ok"] is True
 
-        status, payload = _post(
-            server.port, KNOWLEDGE_SEARCH_ROUTE, _search_request("porosity", 3)
+        connection = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+        connection.request(
+            "POST",
+            KNOWLEDGE_SEARCH_ROUTE,
+            body=json.dumps(_request("knowledge.search")).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
         )
-        assert status == 200
-        assert payload is not None and payload["ok"] is True
+        refused = connection.getresponse()
+        assert refused.status == 404
+        assert b'"operation"' not in refused.read()
+        connection.close()
     finally:
         server.stop()
 
@@ -486,7 +398,6 @@ def test_the_route_table_includes_every_read_model() -> None:
         CHARACTERS_CATALOG_ROUTE,
         STUDIOS_STATUS_ROUTE,
         SETTINGS_STATUS_ROUTE,
-        KNOWLEDGE_SEARCH_ROUTE,
         LEARNING_CURRICULUM_ROUTE,
     }
     assert expected.issubset(set(BRIDGE_ROUTES))
@@ -498,10 +409,8 @@ def test_the_route_table_includes_every_read_model() -> None:
     assert isinstance(operations, list)
     assert isinstance(routes, dict)
     assert "home.status" in operations
-    assert "knowledge.search" in operations
     assert "learning.curriculum" in operations
     assert routes["characters.catalog"] == CHARACTERS_CATALOG_ROUTE
-    assert routes["knowledge.search"] == KNOWLEDGE_SEARCH_ROUTE
     assert routes["learning.curriculum"] == LEARNING_CURRICULUM_ROUTE
 
 def test_the_public_memory_schema_version_matches_the_durable_store() -> None:
@@ -509,3 +418,21 @@ def test_the_public_memory_schema_version_matches_the_durable_store() -> None:
     from core.memory_db import SCHEMA_VERSION
 
     assert MEMORY_SCHEMA_VERSION == SCHEMA_VERSION
+
+
+def test_the_excluded_knowledge_search_operation_has_no_handler_left() -> None:
+    from api import desktop_workspaces
+
+    assert not hasattr(desktop_workspaces, "knowledge_search_response")
+    assert not hasattr(desktop_workspaces, "_knowledge_search")
+    assert not hasattr(desktop_workspaces, "KNOWLEDGE_SEARCH_OPERATION")
+    for name in desktop_workspaces.__all__:
+        assert "knowledge" not in name.lower(), name
+
+
+def test_the_excluded_route_is_named_but_never_routed() -> None:
+    assert KNOWLEDGE_SEARCH_ROUTE == "/api/knowledge/search"
+    assert EXCLUDED_ROUTES == (KNOWLEDGE_SEARCH_ROUTE,)
+    assert KNOWLEDGE_SEARCH_ROUTE not in BRIDGE_ROUTES
+    assert not set(EXCLUDED_ROUTES) & set(BRIDGE_ROUTES)
+    assert len(BRIDGE_ROUTES) == 12

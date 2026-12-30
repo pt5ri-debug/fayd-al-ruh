@@ -18,7 +18,6 @@ export const LEARNING_STATUS_OPERATION = 'learning.status' as const
 export const CHARACTERS_CATALOG_OPERATION = 'characters.catalog' as const
 export const STUDIOS_STATUS_OPERATION = 'studios.status' as const
 export const SETTINGS_STATUS_OPERATION = 'settings.status' as const
-export const KNOWLEDGE_SEARCH_OPERATION = 'knowledge.search' as const
 export const LEARNING_CURRICULUM_OPERATION = 'learning.curriculum' as const
 
 export type LocalApiState =
@@ -135,20 +134,6 @@ export interface StudioStatusResult {
     readonly state: StudioState
     readonly feature: string
   }[]
-}
-
-export interface KnowledgeHit {
-  readonly title: string
-  readonly snippet: string
-  readonly source: string
-  readonly category: string
-  readonly score: number
-}
-
-export interface KnowledgeSearchResult {
-  readonly query: string
-  readonly available: boolean
-  readonly results: readonly KnowledgeHit[]
 }
 
 export interface CurriculumCourse {
@@ -287,8 +272,6 @@ const SETTINGS_DATA_KEYS = new Set([
   'learning_store_present',
   'knowledge_base_present',
 ])
-const KNOWLEDGE_SEARCH_KEYS = new Set(['query', 'available', 'results'])
-const KNOWLEDGE_HIT_KEYS = new Set(['title', 'snippet', 'source', 'category', 'score'])
 const CURRICULUM_KEYS = new Set(['courses', 'categories', 'summary'])
 const CURRICULUM_COURSE_KEYS = new Set(['key', 'label', 'category', 'concepts', 'relations'])
 const CURRICULUM_CATEGORY_KEYS = new Set(['label', 'courses'])
@@ -580,32 +563,6 @@ function parseSettingsStatus(value: unknown): SettingsStatusResult | null {
   }
 }
 
-function parseKnowledgeSearch(value: unknown): KnowledgeSearchResult | null {
-  if (!exactKeys(value, KNOWLEDGE_SEARCH_KEYS)) return null
-  if (!isText(value.query, 120) || !isBool(value.available)) return null
-  if (!Array.isArray(value.results) || value.results.length > 8) return null
-  const results: KnowledgeHit[] = []
-  for (const row of value.results) {
-    if (!exactKeys(row, KNOWLEDGE_HIT_KEYS)) return null
-    if (!isText(row.title, 200) || !isText(row.snippet, 500)) return null
-    if (!isText(row.source, 64) || typeof row.category !== 'string' || row.category.length > 64) {
-      return null
-    }
-    if (typeof row.score !== 'number' || !Number.isFinite(row.score) || row.score < 0 || row.score > 1) {
-      return null
-    }
-    results.push({
-      title: row.title,
-      snippet: row.snippet,
-      source: row.source,
-      category: row.category,
-      score: row.score,
-    })
-  }
-  if (!value.available && results.length > 0) return null
-  return { query: value.query, available: value.available, results }
-}
-
 function parseLearningCurriculum(value: unknown): LearningCurriculumResult | null {
   if (!exactKeys(value, CURRICULUM_KEYS)) return null
   if (!Array.isArray(value.courses) || value.courses.length < 1 || value.courses.length > 128) {
@@ -694,17 +651,6 @@ export function loadStudioStatus(options: LoaderOptions = {}) {
 
 export function loadSettingsStatus(options: LoaderOptions = {}) {
   return load(SETTINGS_STATUS_OPERATION, parseSettingsStatus, options)
-}
-
-export function loadKnowledgeSearch(
-  query: string,
-  limit: number,
-  options: LoaderOptions = {},
-) {
-  return load(KNOWLEDGE_SEARCH_OPERATION, parseKnowledgeSearch, {
-    ...options,
-    payload: { query, limit },
-  })
 }
 
 export function loadLearningCurriculum(options: LoaderOptions = {}) {

@@ -330,7 +330,6 @@ def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) 
         "characters.catalog",
         "studios.status",
         "settings.status",
-        "knowledge.search",
         "learning.curriculum",
     ]
     assert status["bridge_routes"] == {
@@ -345,9 +344,15 @@ def test_status_is_honest_about_the_tkinter_default_and_backend(tmp_path: Path) 
         "characters.catalog": "/api/characters/catalog",
         "studios.status": "/api/studios/status",
         "settings.status": "/api/settings/status",
-        "knowledge.search": "/api/knowledge/search",
         "learning.curriculum": "/api/learning/curriculum",
     }
+    assert "knowledge.search" not in status["connected_operations"]
+    assert "knowledge.search" not in status["bridge_routes"]
+    withheld = status["withheld_operations"]
+    assert isinstance(withheld, dict)
+    assert "knowledge.search" in withheld
+    assert "D-C" in withheld["knowledge.search"]
+    assert len(status["connected_operations"]) == 12
     assert status["health_requires_token"] is False
     assert status["health_owner_scoped"] is False
     assert status["launch_command"] == "python -m cli ui"
@@ -431,3 +436,94 @@ def test_no_local_api_is_forwarded_to_the_launcher(monkeypatch, tmp_path: Path) 
     captured.clear()
     assert cli_ui.main(["open", "--no-wait"]) == 0
     assert captured["start_local_api"] is True
+
+
+def _bridge(tmp_path: Path):
+    from core.desktop_ui import DesktopUiServer, ui_assets
+
+    server = DesktopUiServer(ui_assets(ui_dir=_source(tmp_path)), port=0)
+    server.start()
+    return server
+
+
+def _post_operation(port: int, path: str, body: bytes) -> tuple[int, bytes]:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request(
+            "POST",
+            path,
+            body=body,
+            headers={"Content-Type": "application/json", "Content-Length": str(len(body))},
+        )
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def test_the_excluded_knowledge_search_route_is_refused_at_runtime(tmp_path: Path) -> None:
+    server = _bridge(tmp_path)
+    body = json.dumps(
+        {
+            "contract_version": "DesktopOperationRequest.v1",
+            "operation": "knowledge.search",
+            "request_id": "req-d-c-0001",
+            "timeout_ms": 1_500,
+            "payload": {"query": "porosity", "limit": 3},
+        }
+    ).encode("utf-8")
+    try:
+        # The closed route table answers 404, with no operation envelope at all.
+        for path in (
+            "/api/knowledge/search",
+            "/api/knowledge/search/",
+            "/api/knowledge/search?limit=3",
+        ):
+            status, payload = _post_operation(server.port, path, body)
+            assert status == 404, path
+            # The stdlib error page, never an operation envelope.
+            assert b'"operation"' not in payload, path
+            assert b'"result"' not in payload, path
+    finally:
+        server.stop()
+
+
+def test_no_other_bridge_route_serves_a_knowledge_search(tmp_path: Path) -> None:
+    server = _bridge(tmp_path)
+    body = json.dumps(
+        {
+            "contract_version": "DesktopOperationRequest.v1",
+            "operation": "knowledge.search",
+            "request_id": "req-d-c-0002",
+            "timeout_ms": 1_500,
+            "payload": {"query": "porosity", "limit": 3},
+        }
+    ).encode("utf-8")
+    try:
+        from api.desktop_routes import BRIDGE_ROUTES
+
+        for route in BRIDGE_ROUTES:
+            status, payload = _post_operation(server.port, route, body)
+            assert status != 404, f"{route} is no longer routed"
+            if payload:
+                decoded = json.loads(payload.decode("utf-8"))
+                assert decoded.get("operation") != "knowledge.search", route
+                assert decoded.get("result", {}).get("results") is None, route
+    finally:
+        server.stop()
+
+
+def test_every_remaining_operation_is_still_routed_and_answers(tmp_path: Path) -> None:
+    server = _bridge(tmp_path)
+    try:
+        from api.desktop_routes import BRIDGE_ROUTES
+
+        assert len(BRIDGE_ROUTES) == 12
+        for route in BRIDGE_ROUTES:
+            status, payload = _post_operation(server.port, route, b"{}")
+            assert status in (200, 400), route
+            assert status != 404, route
+            if payload:
+                json.loads(payload.decode("utf-8"))
+    finally:
+        server.stop()

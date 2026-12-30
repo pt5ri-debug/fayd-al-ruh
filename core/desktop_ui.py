@@ -59,7 +59,6 @@ from api.desktop_routes import (
     CONVERSATION_STATUS_ROUTE,
     HEALTH_ROUTE,
     HOME_STATUS_ROUTE,
-    KNOWLEDGE_SEARCH_ROUTE,
     LEARNING_CURRICULUM_ROUTE,
     LEARNING_STATUS_ROUTE,
     MEMORY_STATUS_ROUTE,
@@ -475,7 +474,6 @@ def _handler_for(
                 characters_catalog_response,
                 conversation_status_response,
                 home_status_response,
-                knowledge_search_response,
                 learning_curriculum_response,
                 learning_status_response,
                 memory_status_response,
@@ -528,8 +526,6 @@ def _handler_for(
                 status, response = settings_status_response(
                     request, snapshot_provider=runtime_snapshot_provider
                 )
-            elif path == KNOWLEDGE_SEARCH_ROUTE:
-                status, response = knowledge_search_response(request)
             elif path == LEARNING_CURRICULUM_ROUTE:
                 status, response = learning_curriculum_response(request)
             else:  # The route table is closed; this is defensive only.
@@ -927,7 +923,6 @@ def ui_status() -> dict[str, object]:
         "characters.catalog",
         "studios.status",
         "settings.status",
-        "knowledge.search",
         "learning.curriculum",
     ]
     status["bridge_routes"] = {
@@ -942,8 +937,13 @@ def ui_status() -> dict[str, object]:
         "characters.catalog": CHARACTERS_CATALOG_ROUTE,
         "studios.status": STUDIOS_STATUS_ROUTE,
         "settings.status": SETTINGS_STATUS_ROUTE,
-        "knowledge.search": KNOWLEDGE_SEARCH_ROUTE,
         "learning.curriculum": LEARNING_CURRICULUM_ROUTE,
+    }
+    status["withheld_operations"] = {
+        "knowledge.search": (
+            "excluded by the owner decision D-C (recorded in R7-A0.09); "
+            "the route is not registered and the bridge answers 404 for it"
+        )
     }
     status["health_operation"] = "health.check"
     status["health_route"] = HEALTH_ROUTE
@@ -978,9 +978,9 @@ def status_text() -> str:
             "  cast   : POST /api/characters/catalog -> public character catalog only",
             "  studio : POST /api/studios/status -> real studio runtime availability",
             "  setting: POST /api/settings/status -> runtime and data availability (no secrets)",
-            "  ksearch: POST /api/knowledge/search -> shared-corpus search only (no owner memory)",
             "  curric : POST /api/learning/curriculum -> authored curriculum counts only",
-            "  note   : thirteen read-only operations are connected; every owner-scoped capability remains gated by D-07.",
+            "  withheld: knowledge.search -> excluded by the owner decision D-C (R7-A0.09); the route is not registered and answers 404",
+            "  note   : twelve read-only operations are connected; every owner-scoped capability remains gated by D-07.",
             f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )

@@ -5,6 +5,7 @@ import {
   APPROVED_OPERATIONS,
   contractAllowsExposure,
   isApprovedOperation,
+  OWNER_EXCLUDED_OPERATIONS,
   WITHHELD_OPERATIONS,
 } from '@/lib/runtime/approved'
 
@@ -17,8 +18,8 @@ describe('approved operation set', () => {
     expect([...APPROVED_OPERATIONS].sort()).toEqual(contractExposable().sort())
   })
 
-  it('contains thirteen read-only operations', () => {
-    expect(APPROVED_OPERATIONS).toHaveLength(13)
+  it('contains twelve read-only operations', () => {
+    expect(APPROVED_OPERATIONS).toHaveLength(12)
     for (const operation of APPROVED_OPERATIONS) {
       const spec = OPERATION_SPECS[operation]
       expect(spec.readOnly).toBe(true)
@@ -47,6 +48,15 @@ describe('approved operation set', () => {
     for (const operation of withheld) {
       expect(APPROVED_OPERATIONS as readonly string[]).not.toContain(operation)
     }
+  })
+
+  it('excludes the operation the owner decision D-C withdrew', () => {
+    expect(APPROVED_OPERATIONS as readonly string[]).not.toContain('knowledge.search')
+    expect(isApprovedOperation('knowledge.search')).toBe(false)
+    expect(contractAllowsExposure('knowledge.search')).toBe(false)
+    expect(OWNER_EXCLUDED_OPERATIONS as readonly string[]).toContain('knowledge.search')
+    const entry = WITHHELD_OPERATIONS.find((item) => item.operation === 'knowledge.search')
+    expect(entry?.reasonKey).toBe('runtime.withheld.ownerDecision')
   })
 
   it('names every withheld operation with a reason, and keeps that list disjoint', () => {

@@ -8,6 +8,9 @@ the 13 bridge operations* (PR #414 merged).
 **Local API:** activation and token provisioning **not authorized** (unchanged).
 **Owner decisions recorded:** **1 of 6** — **D-C `APPROVED`** (recorded in
 R7-A0.09, §0); **D-A, D-B, D-D, D-E, and D-F remain `PENDING OWNER DECISION`.**
+**D-C runtime enforcement:** **`COMPLETED`** (R7-A0.10, §0.1) — `knowledge.search`
+is **technically unavailable** through the Browser Bridge, under a separate
+narrowly scoped L2 authorization from the owner (not implied by D-C itself).
 
 > **This document records exactly one approval: D-C.** D-A, D-B, D-D, D-E, and
 > D-F remain `PENDING OWNER DECISION` — no wording was supplied for them, so
@@ -85,6 +88,66 @@ knowledge.search = NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE AUTHORIZED OP
 - **Provenance:** R7-A0.08 prepared six decisions and recorded none (`0 of 6`);
   R7-A0.09 records **D-C alone** (`1 of 6`). The prepared analysis in §3.3 is
   unchanged; only the status fields moved.
+
+### 0.1 Runtime enforcement — R7-A0.10 (COMPLETED)
+
+D-C was recorded in R7-A0.09 as a governance prohibition with **no** runtime
+enforcement, and that gap was disclosed at the time. The project owner then
+authorized a narrowly scoped L2 act to close it, and it is complete. This
+subsection records the enforcement only: it does **not** re-open, widen, or
+re-interpret D-C, and it is **not** an approval of D-A, D-B, D-D, D-E, or D-F.
+
+- **D-C status:** `APPROVED` (L1) — unchanged.
+- **Enforcement status:** **`COMPLETED`**. `knowledge.search` is **technically
+  unavailable** through the Browser Bridge: it is not merely documented as
+  prohibited and not merely hidden in the interface.
+- **What changed, by layer:**
+  - `api/desktop_routes.py` — the path is removed from the closed `BRIDGE_ROUTES`
+    tuple (**12** routes remain) and kept only in `EXCLUDED_ROUTES` as a named,
+    traceable exclusion.
+  - `api/desktop_workspaces.py` — `knowledge_search_response`, its shared-corpus
+    reader, its payload/result validators, its operation id, and its timeout are
+    removed, and nothing for it is exported.
+  - `core/desktop_ui.py` — the dispatch branch is removed, the operation is gone
+    from `connected_operations` and `bridge_routes` (**12** connected), and the
+    honest status names the exclusion in `withheld_operations` instead of listing
+    the operation as connected.
+  - `ui/src/lib/runtime/approved.ts` — the operation is absent from
+    `APPROVED_OPERATIONS` (**12**), listed in `OWNER_EXCLUDED_OPERATIONS`, named in
+    `WITHHELD_OPERATIONS` with the reason *excluded by the owner decision D-C*, and
+    `contractAllowsExposure` refuses it, so a later contract change cannot
+    re-expose it by itself.
+  - `ui/src/lib/backend/workspace-read-models.ts` — `KNOWLEDGE_SEARCH_OPERATION`,
+    `loadKnowledgeSearch`, and its types and parsers are removed, so no interface
+    code holds a way to call the operation.
+  - `ui/src/features/knowledge/memory-workspace.tsx` — the search form and its
+    interactive workflow are removed and replaced by a static note naming D-C; no
+    substitute endpoint, route, or indirect search was introduced.
+- **Runtime evidence (not documentation):** a `POST /api/knowledge/search` — also
+  with a trailing slash and with a query string — is answered **404** by the
+  bridge's closed route table with no operation envelope, and every one of the
+  twelve remaining routes still answers. Pinned by
+  `tests/test_desktop_ui.py::test_the_excluded_knowledge_search_route_is_refused_at_runtime`,
+  `::test_no_other_bridge_route_serves_a_knowledge_search`,
+  `::test_every_remaining_operation_is_still_routed_and_answers`,
+  `tests/test_desktop_workspaces.py::test_the_excluded_route_is_named_but_never_routed`,
+  `::test_the_excluded_knowledge_search_operation_has_no_handler_left`,
+  `tests/test_desktop_readonly.py::test_the_desktop_bridge_exposes_twelve_fixed_operations`,
+  and in the interface by `approved.test.ts` (*excludes the operation the owner
+  decision D-C withdrew*) and `workspace-workflows.test.tsx` (*offers no knowledge
+  search and names the owner decision that closed it*).
+- **Non-bridge knowledge functionality is untouched:** the project's own corpus
+  tooling (`python -m cli knowledge …`, the Import Center, `core.knowledge_index`,
+  the KB manager) never went through the bridge and is unchanged.
+- **Deliberately not done:** no source filtering, no content exclusion, no caller
+  authentication, no new authorization mechanism, no Local API activation or token
+  work, no Tauri IPC, no D-07 resolver, no `ProfileOwnerScope`, no memory-owner
+  authorization, no schema/migration/backup change, no read of
+  `data/romance/romance.db`, no Natasha privacy change, and no change to any other
+  operation.
+- **Unchanged:** D-07 `DESIGN PROPOSED — ACCEPTANCE PENDING`; Local API **NOT
+  AUTHORIZED**; D-A, D-B, D-D, D-E, D-F `PENDING OWNER DECISION`; `DA-11` not
+  allocated.
 
 ---
 

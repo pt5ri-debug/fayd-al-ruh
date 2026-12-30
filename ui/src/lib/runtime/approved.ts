@@ -22,13 +22,21 @@ export const APPROVED_OPERATIONS = [
   'characters.catalog',
   'studios.status',
   'settings.status',
-  'knowledge.search',
   'learning.curriculum',
 ] as const
 
 export type ApprovedOperation = (typeof APPROVED_OPERATIONS)[number]
 
+/**
+ * Operations the versioned contract could still expose but an owner decision
+ * excludes. `knowledge.search` is excluded by the owner's D-C decision (recorded
+ * in R7-A0.09): the bridge serves no route for it, so no runtime in this build
+ * may call it and no later contract change re-opens it by itself.
+ */
+export const OWNER_EXCLUDED_OPERATIONS = ['knowledge.search'] as const
+
 const APPROVED = new Set<string>(APPROVED_OPERATIONS)
+const OWNER_EXCLUDED = new Set<string>(OWNER_EXCLUDED_OPERATIONS)
 
 export function isApprovedOperation(value: unknown): value is ApprovedOperation {
   return typeof value === 'string' && APPROVED.has(value)
@@ -36,6 +44,7 @@ export function isApprovedOperation(value: unknown): value is ApprovedOperation 
 
 /** True when the versioned contract says this operation is exposable. */
 export function contractAllowsExposure(operation: OperationId): boolean {
+  if (OWNER_EXCLUDED.has(operation)) return false
   const spec = OPERATION_SPECS[operation]
   return (
     spec.transport === 'desktop-operation' &&
@@ -56,7 +65,9 @@ export const WITHHELD_OPERATIONS: readonly {
     | 'runtime.withheld.ownerScoped'
     | 'runtime.withheld.localApi'
     | 'runtime.withheld.identity'
+    | 'runtime.withheld.ownerDecision'
 }[] = [
+  { operation: 'knowledge.search', reasonKey: 'runtime.withheld.ownerDecision' },
   { operation: 'characters.list', reasonKey: 'runtime.withheld.identity' },
   { operation: 'memory.recall', reasonKey: 'runtime.withheld.ownerScoped' },
   { operation: 'memory.remember', reasonKey: 'runtime.withheld.ownerScoped' },

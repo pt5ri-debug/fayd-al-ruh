@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import {
   loadCharacterCatalog,
   loadHomeStatus,
-  loadKnowledgeSearch,
   loadLearningCurriculum,
 } from '@/lib/backend/workspace-read-models'
 import {
@@ -53,41 +52,6 @@ describe('workspace read-model contracts', () => {
     const rows = backendFixtureResult('characters.catalog') as Record<string, unknown>[]
     rows[0].memory = 'private record'
     const read = await loadCharacterCatalog({ fetcher: fetcherFor('characters.catalog', rows) })
-    expect(read.state).toBe('invalid')
-    expect(read.result).toBeNull()
-  })
-
-  it('sends a bounded search payload and parses the shared hits', async () => {
-    let body: { payload?: unknown } = {}
-    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(url)).toBe('/api/knowledge/search')
-      body = JSON.parse(String(init?.body)) as { payload?: unknown }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          contract_version: '1.0',
-          operation: 'knowledge.search',
-          request_id: requestIdFrom(init),
-          ok: true,
-          result: backendFixtureResult('knowledge.search'),
-        }),
-      } as Response
-    })
-    const read = await loadKnowledgeSearch('porosity', 3, { fetcher: fetcher as typeof fetch })
-    expect(body.payload).toEqual({ query: 'porosity', limit: 3 })
-    expect(read.state).toBe('success')
-    expect(read.result?.results[0].title).toBe('Porosity')
-  })
-
-  it('rejects a search hit that carries a URL or token', async () => {
-    const result = backendFixtureResult('knowledge.search') as {
-      results: Record<string, unknown>[]
-    }
-    result.results[0].url = 'https://example.invalid/private'
-    const read = await loadKnowledgeSearch('porosity', 3, {
-      fetcher: fetcherFor('knowledge.search', result),
-    })
     expect(read.state).toBe('invalid')
     expect(read.result).toBeNull()
   })
