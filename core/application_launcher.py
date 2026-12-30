@@ -271,6 +271,12 @@ def react_desktop_availability(root: Path | None = None) -> Availability:
     from core.react_desktop import check_readiness
 
     readiness = check_readiness(root or bundle_root())
+    if readiness.artifact:
+        return Availability(
+            True,
+            f"The built native app is ready at {readiness.artifact}. Its IPC bridge "
+            "remains unapproved, so the workspace opens structurally.",
+        )
     if readiness.ready_for_dev:
         suffix = (
             "The native window proof is available on Windows."
@@ -508,7 +514,7 @@ class UnifiedLauncher:
     def _start_process(self, key: str) -> SurfaceStatus:
         spec = SURFACE_SPECS[key]
         command = self._command_for(key)
-        cwd = self.root / spec.working_dir if spec.working_dir else self.root
+        cwd = self._working_dir_for(key)
         self._failures.pop(key, None)
         try:
             handle = self._spawn(command, cwd=cwd)
@@ -527,12 +533,28 @@ class UnifiedLauncher:
         self._exited.pop(key, None)
         return self._process_status(key, spec, Availability(True, "started"))
 
+    def _desktop_app(self) -> Path | None:
+        from core.react_desktop import built_app_path
+
+        return built_app_path(self.root)
+
     def _command_for(self, key: str) -> list[str]:
         if key == SURFACE_TKINTER:
             return _python_command()
         if key == SURFACE_REACT_DESKTOP:
+            app = self._desktop_app()
+            if app is not None:
+                return [str(app)]
             return [*_npm_command(), "run", "tauri:dev"]
         return list(SURFACE_SPECS[key].command)
+
+    def _working_dir_for(self, key: str) -> Path:
+        spec = SURFACE_SPECS[key]
+        if key == SURFACE_REACT_DESKTOP:
+            app = self._desktop_app()
+            if app is not None:
+                return app.parent
+        return self.root / spec.working_dir if spec.working_dir else self.root
 
     def _stop_process(self, key: str) -> bool:
         handle = self._processes.pop(key, None)

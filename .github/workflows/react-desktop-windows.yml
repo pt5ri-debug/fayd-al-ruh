@@ -92,3 +92,6 @@ jobs:
           $app = Get-ChildItem "ui/src-tauri/target/release/*.exe" -File | Select-Object -First 1
           if ($null -eq $app) { throw "No desktop executable was built" }
           python -m core.desktop_native --exe $app.FullName --timeout 120 --json
+
+      - name: Prove the Unified Launcher manages the native app
+        run: python -m core.react_desktop manage --timeout 120 --json

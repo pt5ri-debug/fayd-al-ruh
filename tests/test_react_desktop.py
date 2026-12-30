@@ -295,3 +295,103 @@ def test_menu_and_gui_expose_the_readiness_action():
     assert menu.run_react_desktop is not None
     assert any(action.key == "react-desktop" for action in actions.ACTIONS)
     assert any("React Desktop" in title for title, _, _ in menu.MENU)
+
+
+def _built_app(root: Path) -> Path:
+    target = root / "ui" / "src-tauri" / "target" / "release"
+    target.mkdir(parents=True, exist_ok=True)
+    app = target / ("fayd-ui.exe" if os.name == "nt" else "fayd-ui")
+    app.write_bytes(b"app")
+    return app
+
+
+def test_launcher_prefers_the_built_app_and_runs_it_in_place(tmp_path):
+    root = _make_checkout(tmp_path)
+    app = _built_app(root)
+    seen: list[tuple[list[str], Path]] = []
+
+    class FakeProcess:
+        pid = 4242
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            return None
+
+        def kill(self):
+            return None
+
+        def wait(self, timeout=None):
+            return 0
+
+    def spawn(command, *, cwd):
+        seen.append((list(command), cwd))
+        return FakeProcess()
+
+    launcher = UnifiedLauncher(
+        root=root,
+        spawn=spawn,
+        tkinter_probe=lambda: Availability(False, "off"),
+        web_probe=lambda: Availability(False, "off"),
+        desktop_probe=lambda: Availability(True, "ok"),
+        window_probe=lambda pid: None,
+    )
+    launcher.start(SURFACE_REACT_DESKTOP)
+    assert seen == [([str(app)], app.parent)]
+
+
+def test_launcher_availability_accepts_a_built_app_without_rust(tmp_path, monkeypatch):
+    root = _make_checkout(tmp_path)
+    _built_app(root)
+
+    def which(name: str) -> str | None:
+        return None if name in {"cargo", "rustc"} else _fake_which(name)
+
+    monkeypatch.setattr(desktop, "_which", which)
+    monkeypatch.setattr(desktop, "port_open", lambda *args, **kwargs: False)
+    desktop.clear_readiness_cache()
+    availability = react_desktop_availability(root)
+    assert availability.available is True
+    assert "built native app" in availability.detail
+
+
+def test_launcher_native_proof_uses_the_launcher_seam(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop, "IS_WINDOWS", True)
+
+    class Status:
+        running = True
+        native_window = True
+        window_title = "Fayd Al-Ruh"
+        detail = "the launcher sees the window"
+
+    class FakeLauncher:
+        def __init__(self, root=None):
+            self.stopped = False
+            self.shut = False
+
+        def start(self, key):
+            return Status()
+
+        def status(self, key):
+            return Status()
+
+        def stop(self, key):
+            self.stopped = True
+            return True
+
+        def shutdown(self):
+            self.shut = True
+
+    proof = desktop.prove_launcher_manages_native(
+        tmp_path, timeout=1, launcher_factory=lambda root=None: FakeLauncher(root)
+    )
+    assert proof.ok is True
+    assert proof.native_window is True
+    assert proof.window_title == "Fayd Al-Ruh"
+
+
+def test_manage_cli_is_unsupported_off_windows():
+    if os.name == "nt":
+        pytest.skip("this checks the POSIX refusal")
+    assert desktop.main(["manage", "--timeout", "1"]) == 3

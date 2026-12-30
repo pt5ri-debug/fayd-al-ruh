@@ -24,6 +24,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -440,6 +441,95 @@ def native_proof(executable: Path | None = None, *, timeout: float = 90.0) -> Na
     return launch_and_prove(app, timeout=timeout)
 
 
+@dataclass(frozen=True)
+class LauncherNativeProof:
+    """The measured result of the Unified Launcher managing React Desktop."""
+
+    started: bool
+    native_window: bool
+    window_title: str
+    stopped: bool
+    detail: str
+
+    @property
+    def ok(self) -> bool:
+        return self.started and self.native_window and self.stopped
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "ok": self.ok,
+            "started": self.started,
+            "native_window": self.native_window,
+            "window_title": self.window_title,
+            "stopped": self.stopped,
+            "detail": self.detail,
+        }
+
+    def describe(self) -> str:
+        return (
+            f"Unified Launcher: started={self.started}, native_window={self.native_window}"
+            f"{f' ({self.window_title})' if self.window_title else ''}, stopped={self.stopped}. "
+            f"{self.detail}"
+        )
+
+
+def prove_launcher_manages_native(
+    root: Path | None = None,
+    *,
+    timeout: float = 90.0,
+    launcher_factory: Any = None,
+) -> LauncherNativeProof:
+    """Start React Desktop through the Unified Launcher, prove its window, stop it.
+
+    This is the integration half of the native proof: the launcher must start the
+    built app (or the Tauri dev process), see the real HWND through its own
+    ``window_probe``, and stop only the process it started.
+    """
+    if not IS_WINDOWS:
+        return LauncherNativeProof(
+            False,
+            False,
+            "",
+            False,
+            "The Unified Launcher native-window proof is only available on Windows.",
+        )
+    from core.application_launcher import SURFACE_REACT_DESKTOP, UnifiedLauncher
+
+    factory = launcher_factory or UnifiedLauncher
+    launcher = factory(root=root) if root is not None else factory()
+    started = False
+    native = False
+    title = ""
+    stopped = False
+    detail = ""
+    try:
+        report = launcher.start(SURFACE_REACT_DESKTOP)
+        started = report.running
+        if not started:
+            detail = report.detail
+        else:
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                status = launcher.status(SURFACE_REACT_DESKTOP)
+                if status.native_window:
+                    native = True
+                    title = status.window_title
+                    detail = status.detail
+                    break
+                if not status.running:
+                    detail = status.detail
+                    break
+                time.sleep(0.5)
+            if not native and not detail:
+                detail = f"No native window appeared within {timeout:.0f}s."
+        stopped = launcher.stop(SURFACE_REACT_DESKTOP)
+    finally:
+        launcher.shutdown()
+    if native and stopped and not detail:
+        detail = "The launcher started the native app, saw its window, and stopped it."
+    return LauncherNativeProof(started, native, title, stopped, detail)
+
+
 def _parser() -> Any:
     import argparse
 
@@ -459,6 +549,12 @@ def _parser() -> Any:
     smoke.add_argument("--exe", type=Path, default=None)
     smoke.add_argument("--timeout", type=float, default=90.0)
     smoke.add_argument("--json", action="store_true")
+    manage = subparsers.add_parser(
+        "manage", help="start React Desktop through the Unified Launcher and prove its window"
+    )
+    manage.add_argument("--root", type=Path, default=None)
+    manage.add_argument("--timeout", type=float, default=90.0)
+    manage.add_argument("--json", action="store_true")
     return parser
 
 
@@ -471,6 +567,16 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(proof.describe())
         return 0 if proof.ok else 5
+    if args.command == "manage":
+        if not IS_WINDOWS:
+            print("The Unified Launcher native-window proof requires Windows.", file=sys.stderr)
+            return 3
+        managed = prove_launcher_manages_native(args.root, timeout=args.timeout)
+        if args.json:
+            print(json.dumps(managed.as_dict(), indent=2, sort_keys=True))
+        else:
+            print(managed.describe())
+        return 0 if managed.ok else 5
     readiness = check_readiness(getattr(args, "root", None), refresh=bool(getattr(args, "refresh", False)))
     if args.command == "check":
         if args.json:
