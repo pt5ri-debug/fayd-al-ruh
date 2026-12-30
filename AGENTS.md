@@ -8874,5 +8874,33 @@ regression monitor each can refuse a change.
   a missing display instead of failing silently. Evidence: `xvfb-run -a pytest -q
   tests/test_application_launcher.py` **27 passed**, including a real
   `python -m cli gui` child + real React Web bridge running together, stopping the
-  Tk child while the web server stays up, then stopping the web server. Report:
+  Tk child while the web server stays up, then stopping the web server.   Report:
   `docs/ui/R8_A0_04_UNIFIED_LAUNCHER.md`.
+
+- **R8-A0.05 — React Desktop runtime readiness and the native-window proof.**
+  The Tauri shell is a real Windows program, so "the Vite dev server is up" is
+  not the same claim as "the native window is open". `core/react_desktop.py`
+  measures every prerequisite (`check_readiness`, `Readiness`/`Check`):
+  Node.js, npm, `ui/node_modules`, `cargo`, `rustc`, the Tauri CLI, and on
+  Windows the Microsoft C++ Build Tools (`vswhere`) and the WebView2 runtime
+  (registry plus the installed application folder), plus the exact
+  `beforeDevCommand`/`devUrl` wiring from `ui/src-tauri/tauri.conf.json`. It
+  installs nothing, downloads nothing, and never starts the Local API; the Vite
+  port is reported as a separate, non-window fact. `core/desktop_native.py` is
+  the proof: `iter_windows`/`find_window_for_process` (a window may belong to a
+  descendant of `npm run tauri:dev`), `launch_and_prove` opens the built
+  executable, waits for the real HWND, sends `WM_CLOSE`, and requires the window
+  to close and the process to exit 0; off Windows it returns an honest
+  "only available on Windows" result. The launcher gained
+  `SurfaceSpec.working_dir` (React Desktop runs in `ui/`), the Windows
+  `cmd /c npm.cmd` shim, measured availability, and an injectable `window_probe`,
+  so a running dev process with no window is reported as exactly that rather
+  than as ready. CLI: `python -m cli react-desktop
+  status|check|config|artifact|dev|build|smoke` (alias `desktop-runtime`), plus
+  the Tkinter sidebar action and menu entry. The Windows acceptance gate is
+  `.github/workflows/react-desktop-windows.yml`: it installs Node/Python/Rust,
+  builds with `tauri:build -- --no-bundle`, checks readiness on the real runner,
+  then runs `python -m core.desktop_native` to open and close the native window.
+  Security is unchanged: no custom Tauri commands, only `core:default`
+  capability, the same CSP, no Local API, no token, no D-07 change. Report:
+  `docs/ui/R8_A0_05_REACT_DESKTOP_NATIVE.md`.

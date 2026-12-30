@@ -52,6 +52,7 @@ from cli.menu import (
     run_piper_speech,
     run_presentation,
     run_qwen_speech,
+    run_react_desktop,
     run_romance,
     run_scene3d,
     run_selfcheck,
@@ -99,6 +100,7 @@ SIDEBAR_LABELS: dict[str, str] = {
     "agents": "Personalities (agents)",
     "maintenance": "Maintenance (backup, diagnostics)",
     "launcher": "Unified Launcher (three interfaces)",
+    "react-desktop": "React Desktop readiness",
     "qwen-speech": "Qwen3 — status",
     "qwen-speech-asr": "Qwen3 — download ASR",
     "qwen-speech-tts": "Qwen3 — download TTS",
@@ -481,6 +483,12 @@ ACTIONS: tuple[GuiAction, ...] = (
         "launcher",
         "Unified Launcher: run Tkinter, React Web, and React Desktop independently",
         run_launcher,
+        ("status",),
+    ),
+    GuiAction(
+        "react-desktop",
+        "React Desktop: check the Windows runtime and prove the native window",
+        run_react_desktop,
         ("status",),
     ),
     GuiAction(

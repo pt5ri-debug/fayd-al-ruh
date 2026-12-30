@@ -66,6 +66,20 @@ python -m cli launcher window     # the Unified Launcher window
 The launcher never enables or provisions the Local API, and it never stops a
 process it did not start. See `docs/ui/R8_A0_04_UNIFIED_LAUNCHER.md`.
 
+The React Desktop shell has its own measured runtime gate. It checks Node, npm,
+the UI dependencies, Rust, the Tauri CLI, and on Windows the Microsoft C++ Build
+Tools and WebView2, and it can prove the native window opens and closes:
+
+```bash
+python -m cli react-desktop status     # every prerequisite, with the next step
+python -m cli react-desktop check      # exit 0 only when development is ready
+python -m cli react-desktop build      # npm run tauri:build -- --no-bundle
+python -m cli react-desktop smoke      # Windows: open, prove the HWND, close
+```
+
+A listening Vite dev server is reported separately and is never treated as a
+Tauri window. See `docs/ui/R8_A0_05_REACT_DESKTOP_NATIVE.md`.
+
 The same launcher is a visible sidebar action in the Tkinter window (**AI
 Interaction → React workspace (new UI)**), so the new interface is reachable from
 the application a user already runs as well as from the CLI.

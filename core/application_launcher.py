@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from core.desktop_native import IS_WINDOWS, NativeWindowInfo, native_window_for_process
 from core.paths import bundle_root
 
 SURFACE_TKINTER = "tkinter"
@@ -86,6 +87,7 @@ class SurfaceSpec:
     summary: str
     kind: str
     command: tuple[str, ...]
+    working_dir: str = ""
     independent: bool = True
 
 
@@ -110,6 +112,7 @@ SURFACE_SPECS: dict[str, SurfaceSpec] = {
         summary="The React + Tauri shell; its IPC bridge is not approved yet.",
         kind="process",
         command=("npm", "run", "tauri:dev"),
+        working_dir="ui",
     ),
 }
 
@@ -137,6 +140,8 @@ class SurfaceStatus:
     owned: bool
     pid: int | None = None
     url: str = ""
+    native_window: bool = False
+    window_title: str = ""
 
     @property
     def running(self) -> bool:
@@ -152,6 +157,8 @@ class SurfaceStatus:
             "owned": self.owned,
             "pid": self.pid,
             "url": self.url,
+            "native_window": self.native_window,
+            "window_title": self.window_title,
         }
 
 
@@ -191,6 +198,14 @@ def _python_command() -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable]
     return [sys.executable, "-m", "cli", "gui"]
+
+
+def _npm_command() -> list[str]:
+    if sys.platform == "win32":
+        npm = shutil.which("npm") or "npm"
+        if npm.lower().endswith((".cmd", ".bat")):
+            return ["cmd", "/c", npm]
+    return ["npm"]
 
 
 def _default_spawn(command: Sequence[str], *, cwd: Path) -> ProcessHandle:
@@ -246,21 +261,30 @@ def web_availability(root: Path | None = None) -> Availability:
 
 
 def react_desktop_availability(root: Path | None = None) -> Availability:
-    """Can the React + Tauri shell start here? (The IPC bridge is still absent.)"""
-    base = root or bundle_root()
-    shell = base / "ui" / "src-tauri"
-    if not shell.is_dir():
-        return Availability(False, "The Tauri shell folder (ui/src-tauri) is missing.")
-    if not _command_exists("cargo"):
-        return Availability(False, "The Rust toolchain (cargo) is not installed.")
-    tauri_cli = base / "ui" / "node_modules" / ".bin" / "tauri"
-    if not (tauri_cli.exists() or tauri_cli.with_suffix(".cmd").exists()):
-        return Availability(False, "The Tauri CLI is not installed in ui/node_modules.")
-    return Availability(
-        True,
-        "The Tauri shell is present. Its IPC bridge remains unapproved, so the "
-        "workspace opens structurally.",
-    )
+    """Can the React + Tauri shell start here? (The IPC bridge is still absent.)
+
+    The answer is the *measured* readiness, not a guess: Node, npm, the UI
+    dependencies, Rust, the Tauri CLI, and on Windows the C++ build tools and
+    WebView2. A listening Vite server is reported by the readiness module but
+    never counted as a Tauri window.
+    """
+    from core.react_desktop import check_readiness
+
+    readiness = check_readiness(root or bundle_root())
+    if readiness.ready_for_dev:
+        suffix = (
+            "The native window proof is available on Windows."
+            if readiness.native_proof_supported
+            else "Development is ready here; the native Windows window proof needs Windows."
+        )
+        return Availability(
+            True,
+            "Ready for development. Its IPC bridge remains unapproved, so the "
+            f"workspace opens structurally. {suffix}",
+        )
+    missing = ", ".join(check.title for check in readiness.missing)
+    next_step = readiness.next_steps[0] if readiness.next_steps else "Run the readiness check."
+    return Availability(False, f"Not ready: {missing or 'the Tauri config is invalid'}. Next: {next_step}")
 
 
 def availability_for(key: str, root: Path | None = None) -> Availability:
@@ -290,12 +314,16 @@ class UnifiedLauncher:
         tkinter_probe: Callable[[], Availability] | None = None,
         web_probe: Callable[[], Availability] | None = None,
         desktop_probe: Callable[[], Availability] | None = None,
+        window_probe: Callable[[int], NativeWindowInfo | None] | None = None,
         open_browser: bool = False,
         stop_timeout: float = DEFAULT_STOP_TIMEOUT,
     ) -> None:
         self.root = (root or bundle_root()).resolve()
         self._spawn = spawn or _default_spawn
         self._web_starter = web_starter or _default_web_starter
+        self._window_probe = window_probe or (
+            native_window_for_process if IS_WINDOWS else (lambda _pid: None)
+        )
         self._probes = {
             SURFACE_TKINTER: tkinter_probe or tkinter_availability,
             SURFACE_REACT_WEB: web_probe or (lambda: web_availability(self.root)),
@@ -401,6 +429,35 @@ class UnifiedLauncher:
         if handle is not None:
             code = handle.poll()
             if code is None:
+                window = self._window_probe(handle.pid) if key == SURFACE_REACT_DESKTOP else None
+                if window is not None:
+                    return SurfaceStatus(
+                        key=key,
+                        title=spec.title,
+                        state=STATE_RUNNING,
+                        detail=(
+                            f"Started by this launcher (pid {handle.pid}); "
+                            f"the native window '{window.title}' is open."
+                        ),
+                        available=True,
+                        owned=True,
+                        pid=handle.pid,
+                        native_window=True,
+                        window_title=window.title,
+                    )
+                if key == SURFACE_REACT_DESKTOP:
+                    return SurfaceStatus(
+                        key=key,
+                        title=spec.title,
+                        state=STATE_RUNNING,
+                        detail=(
+                            f"Started by this launcher (pid {handle.pid}); the dev process is "
+                            "running but no native window is open yet."
+                        ),
+                        available=True,
+                        owned=True,
+                        pid=handle.pid,
+                    )
                 return SurfaceStatus(
                     key=key,
                     title=spec.title,
@@ -451,9 +508,10 @@ class UnifiedLauncher:
     def _start_process(self, key: str) -> SurfaceStatus:
         spec = SURFACE_SPECS[key]
         command = self._command_for(key)
+        cwd = self.root / spec.working_dir if spec.working_dir else self.root
         self._failures.pop(key, None)
         try:
-            handle = self._spawn(command, cwd=self.root)
+            handle = self._spawn(command, cwd=cwd)
         except OSError as error:
             detail = f"Could not start it: {error}"
             self._failures[key] = detail
@@ -467,21 +525,13 @@ class UnifiedLauncher:
             )
         self._processes[key] = handle
         self._exited.pop(key, None)
-        return SurfaceStatus(
-            key=key,
-            title=spec.title,
-            state=STATE_RUNNING,
-            detail=f"Started by this launcher (pid {handle.pid}).",
-            available=True,
-            owned=True,
-            pid=handle.pid,
-        )
+        return self._process_status(key, spec, Availability(True, "started"))
 
     def _command_for(self, key: str) -> list[str]:
         if key == SURFACE_TKINTER:
             return _python_command()
         if key == SURFACE_REACT_DESKTOP:
-            return ["npm", "run", "tauri:dev"]
+            return [*_npm_command(), "run", "tauri:dev"]
         return list(SURFACE_SPECS[key].command)
 
     def _stop_process(self, key: str) -> bool:

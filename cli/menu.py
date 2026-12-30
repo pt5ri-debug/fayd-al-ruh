@@ -167,6 +167,13 @@ def run_launcher(argv: Sequence[str] = ()) -> int:
     return launcher_main(list(argv))
 
 
+def run_react_desktop(argv: Sequence[str] = ()) -> int:
+    """Check the React Desktop runtime and prove its native window."""
+    from cli.react_desktop import main as react_desktop_main
+
+    return react_desktop_main(list(argv))
+
+
 def run_voice(argv: Sequence[str] = ()) -> int:
     """Run one voice turn through the assistant (transcript in, WAV out)."""
     return _run_module("ai.voice", argv)
@@ -651,6 +658,11 @@ MENU: tuple[tuple[str, Action, Sequence[str]], ...] = (
     (
         "Unified Launcher: run Tkinter, React Web, and React Desktop independently",
         run_launcher,
+        ("status",),
+    ),
+    (
+        "React Desktop: check Windows readiness and prove the native window",
+        run_react_desktop,
         ("status",),
     ),
     ("Local API: status, start/stop, configuration, and token lifecycle", run_api, ("status",)),
@@ -1175,6 +1187,7 @@ __all__ = [
     "run_petroleum",
     "run_polish",
     "run_presentation",
+    "run_react_desktop",
     "run_reasoning",
     "run_relations",
     "run_release",

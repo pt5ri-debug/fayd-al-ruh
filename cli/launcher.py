@@ -93,6 +93,8 @@ def _status(*, json_output: bool) -> int:
     for surface in surfaces:
         available = "ready" if surface["available"] else "unavailable"
         print(f"  {surface['title']:<20} {available:<12} {surface['detail']}")
+        if surface.get("native_window"):
+            print(f"  {'':<20} native window: {surface.get('window_title', '')}")
     print("  Local API: not started by this launcher, and never provisioned by it.")
     return 0
 
@@ -103,7 +105,8 @@ def _surfaces() -> int:
         spec = SURFACE_SPECS[key]
         print(f"  {key:<16} {spec.title}")
         print(f"  {'':<16} {spec.summary}")
-        print(f"  {'':<16} command: {' '.join(spec.command)}")
+        where = f" (in {spec.working_dir}/)" if spec.working_dir else ""
+        print(f"  {'':<16} command: {' '.join(spec.command)}{where}")
     return 0
 
 
@@ -190,6 +193,8 @@ def _print_report(report: LauncherReport, *, json_output: bool) -> None:
         print(f"  {status.title:<20} {marker:<12} {status.detail}")
         if status.url:
             print(f"  {'':<20} {status.url}")
+        if status.native_window:
+            print(f"  {'':<20} native window: {status.window_title}")
 
 
 if __name__ == "__main__":

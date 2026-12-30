@@ -26,11 +26,25 @@ repository, not a standalone prototype.
 - Node.js 20 or newer.
 - npm 10 or newer.
 - Optional for the desktop shell: a Rust toolchain and the platform webview
-  dependencies required by Tauri 2.
+  dependencies required by Tauri 2. On Windows this means the **Microsoft C++
+  Build Tools** (Desktop development with C++) and the **WebView2 Runtime**
+  (normally present on Windows 10 and later).
 
 The current environment has Node and npm. `npm run tauri -- info` reports that
 `rustc`, `cargo`, `webkit2gtk-4.1`, and `rsvg2` are missing, so the Tauri shell
 is scaffolded but its native build is not verified here.
+
+Run the project's measured gate before building:
+
+```bash
+cd ..
+python -m cli react-desktop status   # every prerequisite and its next step
+python -m cli react-desktop check    # exit 0 only when development is ready
+```
+
+A listening Vite server is not a Tauri window. The native proof opens the built
+app, waits for the real HWND, closes it, and requires a clean exit:
+`python -m cli react-desktop smoke` (Windows).
 
 The production build splits React, Radix, icons, and common vendor code into
 separate chunks, and loads each non-Home workspace on demand. Home stays eager so
