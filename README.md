@@ -53,6 +53,19 @@ python -m cli ui build      # run the frontend's own locked build
 python -m cli ui open --no-browser --port 8765
 ```
 
+The three interfaces — Tkinter, React Web, and the React + Tauri shell — can be
+run side by side by the **Unified Launcher**. Each one stays independent, and a
+surface that cannot start never stops the others:
+
+```bash
+python -m cli launcher status     # what can start here, and why not
+python -m cli launcher start      # start all three; Ctrl+C stops only what it owns
+python -m cli launcher window     # the Unified Launcher window
+```
+
+The launcher never enables or provisions the Local API, and it never stops a
+process it did not start. See `docs/ui/R8_A0_04_UNIFIED_LAUNCHER.md`.
+
 The same launcher is a visible sidebar action in the Tkinter window (**AI
 Interaction → React workspace (new UI)**), so the new interface is reachable from
 the application a user already runs as well as from the CLI.

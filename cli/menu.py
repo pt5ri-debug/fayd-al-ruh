@@ -160,6 +160,13 @@ def run_desktop_ui(argv: Sequence[str] = ()) -> int:
     return desktop_ui_main(list(argv))
 
 
+def run_launcher(argv: Sequence[str] = ()) -> int:
+    """Run the three interfaces side by side, each independently."""
+    from cli.launcher import main as launcher_main
+
+    return launcher_main(list(argv))
+
+
 def run_voice(argv: Sequence[str] = ()) -> int:
     """Run one voice turn through the assistant (transcript in, WAV out)."""
     return _run_module("ai.voice", argv)
@@ -640,6 +647,11 @@ MENU: tuple[tuple[str, Action, Sequence[str]], ...] = (
         "Open the new React desktop workspace (browser UI, distinct from Tkinter)",
         run_desktop_ui,
         (),
+    ),
+    (
+        "Unified Launcher: run Tkinter, React Web, and React Desktop independently",
+        run_launcher,
+        ("status",),
     ),
     ("Local API: status, start/stop, configuration, and token lifecycle", run_api, ("status",)),
     ("One voice turn", run_voice, ("--write-wav", "voice-turn.wav", "water")),
@@ -1150,6 +1162,7 @@ __all__ = [
     "run_internet_learner",
     "run_jarvis",
     "run_kb_manager",
+    "run_launcher",
     "run_learn",
     "run_learning",
     "run_llm",
