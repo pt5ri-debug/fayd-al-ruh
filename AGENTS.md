@@ -8727,3 +8727,40 @@ regression monitor each can refuse a change.
   only by owner approval). No code, route, allowlist, token, database, schema or
   Windows setting changed; D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING`, the
   Local API stays unauthorized, `U-14` DENY stands, Tauri IPC stays unenabled.
+- **R7-A0.10 — the D-C decision enforced at runtime.** A0.09 recorded D-C as a
+  governance prohibition with **no** runtime enforcement and disclosed that gap;
+  the owner then authorized a narrowly scoped **L2** act, and it is complete.
+  `knowledge.search` is now **technically unavailable** through the Browser Bridge,
+  not merely documented as prohibited: `api/desktop_routes.py` drops the path from
+  the closed `BRIDGE_ROUTES` (**12** remain) and keeps it only in `EXCLUDED_ROUTES`
+  as a traceable marker; `api/desktop_workspaces.py` deletes
+  `knowledge_search_response`, its corpus reader, its validators, its operation id
+  and its timeout; `core/desktop_ui.py` removes the dispatch branch and reports the
+  exclusion in `status["withheld_operations"]` instead of listing the operation as
+  connected (**12** connected); `ui/src/lib/runtime/approved.ts` removes it from
+  `APPROVED_OPERATIONS` (**12**), adds `OWNER_EXCLUDED_OPERATIONS`, lists it in
+  `WITHHELD_OPERATIONS` with the reason *excluded by the owner decision D-C*, and
+  makes `contractAllowsExposure` refuse it, so a later contract edit cannot
+  re-expose it by itself; `ui/src/lib/backend/workspace-read-models.ts` deletes
+  `KNOWLEDGE_SEARCH_OPERATION`, `loadKnowledgeSearch` and its parsers; and
+  `ui/src/features/knowledge/memory-workspace.tsx` replaces the search form with a
+  static note naming D-C — no substitute endpoint, route, or indirect search.
+  Runtime evidence, not source-string absence: `POST /api/knowledge/search` (also
+  with a trailing slash and with a query string) is answered **404** with no
+  operation envelope, every one of the twelve remaining routes still answers, and
+  the interface tests pin that no loader and no search box remain. The project's
+  own corpus tooling (`python -m cli knowledge …`, the Import Center,
+  `core.knowledge_index`) never used the bridge and is unchanged; the same string
+  also exists as a **Training Center capability id** for a direct in-process
+  Tkinter call (`gui/training_center.py`, `gui/maintenance.py`) — a different
+  namespace with no route in `api/`, outside D-C's Browser-Bridge scope, and
+  untouched here (closing it would be a separate decision). Deliberately
+  **not** done: no source filtering, no content exclusion, no caller
+  authentication, no new authorization mechanism, no Local API activation or token
+  work, no Tauri IPC, no D-07 resolver, no `ProfileOwnerScope`, no memory-owner
+  authorization, no schema/migration/backup change, no read of
+  `data/romance/romance.db`, no Natasha privacy change, and no change to any other
+  operation. D-C stays `APPROVED` (L1), D-07 stays `DESIGN PROPOSED — ACCEPTANCE
+  PENDING`, the Local API stays **NOT AUTHORIZED**, D-A/D-B/D-D/D-E/D-F stay
+  `PENDING OWNER DECISION`, and `DA-11` stays unallocated. Recorded in
+  `docs/architecture/R7_A0_08_…DECISIONS.md` §0.1.

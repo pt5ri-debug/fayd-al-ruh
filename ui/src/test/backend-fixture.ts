@@ -119,20 +119,6 @@ const CONVERSATION = {
   boundaries: { token_in_react: false, history_exposed: false, owner_selected: false },
 }
 
-const KNOWLEDGE_SEARCH = {
-  query: 'porosity',
-  available: true,
-  results: [
-    {
-      title: 'Porosity',
-      snippet: 'Porosity is the fraction of a rock volume occupied by pores.',
-      source: 'project-corpus',
-      category: 'petrophysics',
-      score: 0.91,
-    },
-  ],
-}
-
 const CURRICULUM = {
   courses: [
     { key: 'math', label: 'Mathematics', category: 'Foundations', concepts: 7, relations: 5 },
@@ -176,7 +162,6 @@ const RESULTS: Partial<Record<OperationId, unknown>> = {
   'characters.catalog': CHARACTERS,
   'studios.status': STUDIOS,
   'settings.status': SETTINGS,
-  'knowledge.search': KNOWLEDGE_SEARCH,
   'learning.curriculum': CURRICULUM,
 }
 
@@ -196,7 +181,6 @@ const ROUTES: Readonly<Record<string, OperationId>> = {
   '/api/characters/catalog': 'characters.catalog',
   '/api/studios/status': 'studios.status',
   '/api/settings/status': 'settings.status',
-  '/api/knowledge/search': 'knowledge.search',
   '/api/learning/curriculum': 'learning.curriculum',
 }
 

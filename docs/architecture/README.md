@@ -239,6 +239,14 @@ Each delivered phase has its own implementation report beside these documents:
   BROWSER BRIDGE AUTHORIZED OPERATIONS`, at L1 governance only, with no
   implementation, filter, authentication, or UI change authorized. D-A, D-B, D-D,
   D-E, and D-F remain `PENDING OWNER DECISION`; `DA-11` remains unallocated.
+  Its **§0.1** records **R7-A0.10**, the D-C **runtime enforcement**
+  (`COMPLETED`, under a separate L2 authorization): `knowledge.search` is removed
+  from the bridge route table and the runtime allowlist — **twelve** operations
+  remain connected — the handler is deleted, the interface offers no search
+  workflow, and the bridge answers **404** for the path. No source filter, no
+  authentication change, no Local API work, and no other operation was touched;
+  D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING` and the Local API stays
+  **NOT AUTHORIZED**.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

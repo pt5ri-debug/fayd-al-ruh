@@ -13,8 +13,14 @@ LEARNING_STATUS_ROUTE = "/api/learning/status"
 CHARACTERS_CATALOG_ROUTE = "/api/characters/catalog"
 STUDIOS_STATUS_ROUTE = "/api/studios/status"
 SETTINGS_STATUS_ROUTE = "/api/settings/status"
-KNOWLEDGE_SEARCH_ROUTE = "/api/knowledge/search"
 LEARNING_CURRICULUM_ROUTE = "/api/learning/curriculum"
+
+#: Excluded by the owner's D-C decision (recorded in R7-A0.09): ``knowledge.search``
+#: is not authorized through the Browser Bridge. The path is named here so the
+#: exclusion stays traceable, and it is deliberately absent from ``BRIDGE_ROUTES``,
+#: so the bridge's closed table answers 404 for it.
+KNOWLEDGE_SEARCH_ROUTE = "/api/knowledge/search"
+EXCLUDED_ROUTES: tuple[str, ...] = (KNOWLEDGE_SEARCH_ROUTE,)
 
 BRIDGE_ROUTES: tuple[str, ...] = (
     HEALTH_ROUTE,
@@ -28,7 +34,6 @@ BRIDGE_ROUTES: tuple[str, ...] = (
     CHARACTERS_CATALOG_ROUTE,
     STUDIOS_STATUS_ROUTE,
     SETTINGS_STATUS_ROUTE,
-    KNOWLEDGE_SEARCH_ROUTE,
     LEARNING_CURRICULUM_ROUTE,
 )
 
@@ -38,6 +43,7 @@ __all__ = [
     "BRIDGE_ROUTES",
     "CHARACTERS_CATALOG_ROUTE",
     "CONVERSATION_STATUS_ROUTE",
+    "EXCLUDED_ROUTES",
     "HEALTH_ROUTE",
     "HOME_STATUS_ROUTE",
     "KNOWLEDGE_SEARCH_ROUTE",

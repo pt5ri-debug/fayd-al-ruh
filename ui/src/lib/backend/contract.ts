@@ -3,8 +3,9 @@
  *
  * This module defines the shape any authorized bridge must use. It does **not**
  * open a socket, import Tauri, read a token, or send a request itself. The
- * existing Python local API remains the authoritative implementation. Thirteen
- * read-only operations have an approved same-origin route today (R7-A0.05);
+ * existing Python local API remains the authoritative implementation. Twelve
+ * read-only operations have an approved same-origin route today (thirteen at
+ * R7-A0.05; R7-A0.10 withdrew `knowledge.search` under the owner decision D-C);
  * every owner-scoped operation is still gated by the approval work documented in
  * `docs/architecture/R7_A0_01_BACKEND_INTEGRATION_FOUNDATION.md`.
  */
