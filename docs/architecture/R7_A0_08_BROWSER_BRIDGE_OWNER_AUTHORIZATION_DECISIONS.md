@@ -160,6 +160,26 @@ re-interpret D-C, and it is **not** an approval of D-A, D-B, D-D, D-E, or D-F.
 
 ---
 
+### 0.2 Decision package prepared — R7-A0.11 (D-D)
+
+**Recorded here, not decided here.** R7-A0.11 prepared a decision package for **D-D**
+(private-owner metadata through the Browser Bridge) in
+[`R7_A0_11_DD_PRIVACY_METADATA_DECISION.md`](R7_A0_11_DD_PRIVACY_METADATA_DECISION.md).
+It measures the real output of the remaining twelve operations on `cabf378`, analyses
+every field that discloses or indirectly reveals a private owner (D-D.1 direct, D-D.2
+indirect), sets out three options, and recommends one.
+
+**§3.4 below is preserved unchanged** — the R7-A0.11 package does not rewrite the
+original D-D proposal; it supplies the field-by-field evidence the proposal asked for.
+
+**D-D remains `PENDING OWNER DECISION`.** The package's recommendation is not an
+approval, no option is selected, no field was removed, and no code, route, allowlist,
+validator, React component, or contract key was changed. D-B stays `PENDING OWNER
+DECISION`, D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING`, the Local API stays
+**NOT AUTHORIZED**, and `knowledge.search` stays excluded with its enforcement intact.
+
+---
+
 ## 1. Executive summary
 
 1. **The register check is conclusive: `DA-11` is unused and unallocated.** The
