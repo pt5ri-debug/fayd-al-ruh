@@ -2,6 +2,7 @@ import { ArrowDownAZ, ArrowUpAZ, Search, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SelectField } from '@/components/ui/select-field'
 import type { SortDirection } from '@/lib/collection'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import { formatMessage } from '@/lib/i18n/translations'
@@ -101,18 +102,18 @@ export function WorkspaceToolbar<T extends string>({
           >
             {sortLabel}
           </label>
-          <select
+          <SelectField
             id={`${id}-sort`}
             value={sortValue}
             onChange={(event) => onSortChange(event.target.value as T)}
-            className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="w-full sm:w-auto sm:min-w-36"
           >
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </select>
+          </SelectField>
         </div>
 
         <Button

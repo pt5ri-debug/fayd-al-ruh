@@ -115,7 +115,7 @@ export function ReadModelCard({
   const lastRead = lastSuccessAt ?? checkedAt
 
   return (
-    <Card className={cn('border-primary/20', className)}>
+    <Card className={cn('border-primary/20', className)} data-read-model="">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle>{title}</CardTitle>
@@ -136,7 +136,7 @@ export function ReadModelCard({
         {showError ? (
           <UnavailableState
             title={t('readmodel.unavailable.title')}
-            description={error?.message ? t('readmodel.unavailable.description') : t('readmodel.unavailable.description')}
+            description={t('readmodel.unavailable.description')}
             details={error ? [t(STATUS_KEYS[status])] : undefined}
           />
         ) : null}

@@ -16,7 +16,9 @@ import { BackendHealthPanel } from '@/components/backend-health'
 import { BackendReadinessPanel } from '@/components/backend-readiness'
 import { CapabilityOverview } from '@/components/capability-status'
 import { ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
-import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { PageHeader } from '@/components/layout/page-header'
+import { BoundaryList, StatGrid, StatTile } from '@/components/layout/workspace-panels'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceLinkCard } from '@/components/layout/workspace-link-card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -130,37 +132,33 @@ function HomeReadModelPanel() {
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {t('home.readmodel.summaries')}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-                <p className="text-muted-foreground">{t('home.readmodel.characters')}</p>
-                <p className="mt-1 font-mono text-lg">{data.summaries.characters.total}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatMessage(t('home.readmodel.charactersBreakdown'), {
-                    shareable: data.summaries.characters.shareable,
-                    private: data.summaries.characters.private,
-                    project: data.summaries.characters.project,
-                  })}
-                </p>
-              </div>
-              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-                <p className="text-muted-foreground">{t('home.readmodel.memoryCategories')}</p>
-                <p className="mt-1 font-mono text-lg">{data.summaries.memory_categories}</p>
-              </div>
-              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-                <p className="text-muted-foreground">{t('home.readmodel.learningKinds')}</p>
-                <p className="mt-1 font-mono text-lg">{data.summaries.learning_kinds}</p>
-              </div>
-              <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-                <p className="text-muted-foreground">{t('home.readmodel.studios')}</p>
-                <p className="mt-1 font-mono text-lg">{data.summaries.studios.available}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatMessage(t('home.readmodel.studiosBreakdown'), {
-                    total: data.summaries.studios.total,
-                    gated: data.summaries.studios.gated,
-                  })}
-                </p>
-              </div>
-            </div>
+            <StatGrid columns={4}>
+              <StatTile
+                label={t('home.readmodel.characters')}
+                value={data.summaries.characters.total}
+                hint={formatMessage(t('home.readmodel.charactersBreakdown'), {
+                  shareable: data.summaries.characters.shareable,
+                  private: data.summaries.characters.private,
+                  project: data.summaries.characters.project,
+                })}
+              />
+              <StatTile
+                label={t('home.readmodel.memoryCategories')}
+                value={data.summaries.memory_categories}
+              />
+              <StatTile
+                label={t('home.readmodel.learningKinds')}
+                value={data.summaries.learning_kinds}
+              />
+              <StatTile
+                label={t('home.readmodel.studios')}
+                value={data.summaries.studios.available}
+                hint={formatMessage(t('home.readmodel.studiosBreakdown'), {
+                  total: data.summaries.studios.total,
+                  gated: data.summaries.studios.gated,
+                })}
+              />
+            </StatGrid>
           </div>
         </div>
       ) : null}
@@ -182,7 +180,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
   const desktopShell = isTauriRuntime()
 
   return (
-    <div id="home" className="space-y-8">
+    <div id="home" className="space-y-8" data-workspace="home">
       <PageHeader
         eyebrow={t('home.eyebrow')}
         title={t('home.title')}
@@ -228,12 +226,10 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
         </div>
       </Card>
 
-      <section aria-label={t('home.status.title')} className="space-y-4">
-        <SectionHeading
-          title={t('home.status.title')}
-          description={t('home.status.description')}
-        />
-
+      <WorkspaceSection
+        title={t('home.status.title')}
+        description={t('home.status.description')}
+      >
         <BackendHealthPanel />
         <BackendReadinessPanel />
         <HomeReadModelPanel />
@@ -300,13 +296,12 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
             </CardContent>
           </Card>
         </div>
-      </section>
+      </WorkspaceSection>
 
-      <section aria-label={t('capability.overview.title')} className="space-y-4">
-        <SectionHeading
-          title={t('capability.overview.title')}
-          description={t('capability.overview.description')}
-        />
+      <WorkspaceSection
+        title={t('capability.overview.title')}
+        description={t('capability.overview.description')}
+      >
         <Card>
           <CardContent className="pt-5">
             <CapabilityOverview />
@@ -315,13 +310,12 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
             </p>
           </CardContent>
         </Card>
-      </section>
+      </WorkspaceSection>
 
-      <section aria-label={t('home.workspaces.title')} className="space-y-4">
-        <SectionHeading
-          title={t('home.workspaces.title')}
-          description={t('home.workspaces.description')}
-        />
+      <WorkspaceSection
+        title={t('home.workspaces.title')}
+        description={t('home.workspaces.description')}
+      >
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {WORKSPACE_SHORTCUTS.map((workspace) => (
             <WorkspaceLinkCard
@@ -335,7 +329,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
             />
           ))}
         </div>
-      </section>
+      </WorkspaceSection>
 
       <Card>
         <CardHeader>
@@ -346,14 +340,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
           <CardDescription>{t('home.boundaries.description')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <ul className="grid gap-3 text-sm leading-6 text-muted-foreground md:grid-cols-2">
-            {BOUNDARIES.map((key) => (
-              <li key={key} className="flex gap-2 rounded-lg border bg-muted/20 p-3">
-                <LockKeyhole className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>{t(key)}</span>
-              </li>
-            ))}
-          </ul>
+          <BoundaryList items={BOUNDARIES.map((key) => t(key))} icon={LockKeyhole} />
         </CardContent>
       </Card>
 

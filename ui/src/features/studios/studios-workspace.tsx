@@ -14,6 +14,8 @@ import { useMemo, useState } from 'react'
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
 import { PageHeader } from '@/components/layout/page-header'
+import { InsetPanel } from '@/components/layout/workspace-panels'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
@@ -105,7 +107,7 @@ export function StudiosWorkspace() {
   const selectedState = selectedStudio ? states.get(selectedStudio.key) : undefined
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-workspace="studios">
       <PageHeader
         eyebrow={t('studios.eyebrow')}
         title={t('studios.title')}
@@ -151,79 +153,84 @@ export function StudiosWorkspace() {
         details={UNAVAILABLE_DETAILS.map((key) => t(key))}
       />
 
-      <FilterBar
-        label={t('studios.filter.label')}
-        value={filter}
-        onValueChange={setFilter}
-        options={[
-          { value: 'all', label: t('filter.all'), count: STUDIOS.length },
-          { value: 'develop', label: t('studios.filter.develop'), count: countCategory('develop') },
-          { value: 'create', label: t('studios.filter.create'), count: countCategory('create') },
-          { value: 'knowledge', label: t('studios.filter.knowledge'), count: countCategory('knowledge') },
-          { value: 'operate', label: t('studios.filter.operate'), count: countCategory('operate') },
-        ]}
-      />
-
-      <WorkspaceToolbar
-        searchLabel={t('studios.search.label')}
-        searchPlaceholder={t('studios.search.placeholder')}
-        query={query}
-        onQueryChange={setQuery}
-        sortLabel={t('studios.sort.label')}
-        sortValue={sortKey}
-        sortOptions={[
-          { value: 'name', label: t('sort.name') },
-          { value: 'category', label: t('sort.category') },
-        ]}
-        onSortChange={setSortKey}
-        direction={direction}
-        onDirectionChange={setDirection}
-        count={visibleStudios.length}
-        total={STUDIOS.length}
-      />
-
-      {visibleStudios.length === 0 ? (
-        <EmptyState
-          title={formatMessage(t('toolbar.noResults'), { query: query.trim() })}
-          description={t('toolbar.noResultsDescription')}
+      <WorkspaceSection
+        title={t('studios.list.title')}
+        description={t('studios.list.description')}
+      >
+        <FilterBar
+          label={t('studios.filter.label')}
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: 'all', label: t('filter.all'), count: STUDIOS.length },
+            { value: 'develop', label: t('studios.filter.develop'), count: countCategory('develop') },
+            { value: 'create', label: t('studios.filter.create'), count: countCategory('create') },
+            { value: 'knowledge', label: t('studios.filter.knowledge'), count: countCategory('knowledge') },
+            { value: 'operate', label: t('studios.filter.operate'), count: countCategory('operate') },
+          ]}
         />
-      ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {visibleStudios.map((studio) => (
-          <WorkspaceCard
-            key={studio.key}
-            icon={studio.icon}
-            title={t(studio.title)}
-            description={t(studio.description)}
-            badge={t(studio.badge)}
-            badgeVariant="outline"
-            footer={
-              <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                {states.get(studio.key) ? (
-                  <ReadModelBadge
-                    label={t(STUDIO_STATE_KEYS[states.get(studio.key)!])}
-                    tone={STUDIO_STATE_TONES[states.get(studio.key)!]}
-                  />
-                ) : (
-                  <span className="text-xs text-muted-foreground">{t('readmodel.notRead')}</span>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={selectedStudio?.key === studio.key ? 'default' : 'outline'}
-                  aria-pressed={selectedStudio?.key === studio.key}
-                  onClick={() => setSelectedKey(studio.key)}
-                >
-                  {selectedStudio?.key === studio.key
-                    ? t('studios.selection.selected')
-                    : t('studios.selection.select')}
-                </Button>
-              </div>
-            }
+        <WorkspaceToolbar
+          searchLabel={t('studios.search.label')}
+          searchPlaceholder={t('studios.search.placeholder')}
+          query={query}
+          onQueryChange={setQuery}
+          sortLabel={t('studios.sort.label')}
+          sortValue={sortKey}
+          sortOptions={[
+            { value: 'name', label: t('sort.name') },
+            { value: 'category', label: t('sort.category') },
+          ]}
+          onSortChange={setSortKey}
+          direction={direction}
+          onDirectionChange={setDirection}
+          count={visibleStudios.length}
+          total={STUDIOS.length}
+        />
+
+        {visibleStudios.length === 0 ? (
+          <EmptyState
+            title={formatMessage(t('toolbar.noResults'), { query: query.trim() })}
+            description={t('toolbar.noResultsDescription')}
           />
-        ))}
-      </div>
+        ) : null}
+
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {visibleStudios.map((studio) => (
+            <WorkspaceCard
+              key={studio.key}
+              icon={studio.icon}
+              title={t(studio.title)}
+              description={t(studio.description)}
+              badge={t(studio.badge)}
+              badgeVariant="outline"
+              footer={
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                  {states.get(studio.key) ? (
+                    <ReadModelBadge
+                      label={t(STUDIO_STATE_KEYS[states.get(studio.key)!])}
+                      tone={STUDIO_STATE_TONES[states.get(studio.key)!]}
+                    />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{t('readmodel.notRead')}</span>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={selectedStudio?.key === studio.key ? 'default' : 'outline'}
+                    aria-pressed={selectedStudio?.key === studio.key}
+                    onClick={() => setSelectedKey(studio.key)}
+                  >
+                    {selectedStudio?.key === studio.key
+                      ? t('studios.selection.selected')
+                      : t('studios.selection.select')}
+                  </Button>
+                </div>
+              }
+            />
+          ))}
+        </div>
+      </WorkspaceSection>
 
       {selectedStudio ? (
         <Card>
@@ -245,9 +252,9 @@ export function StudiosWorkspace() {
                 ? 'studios.selection.availableNote'
                 : 'studios.selection.unavailableNote')}
             </p>
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-6 text-muted-foreground">
-              {t('studios.selection.launchBoundary')}
-            </div>
+            <InsetPanel tone="primary">
+              <p className="text-muted-foreground">{t('studios.selection.launchBoundary')}</p>
+            </InsetPanel>
           </CardContent>
         </Card>
       ) : (

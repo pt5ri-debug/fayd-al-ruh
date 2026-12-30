@@ -12,7 +12,15 @@ import { useMemo, useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
-import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { PageHeader } from '@/components/layout/page-header'
+import {
+  InsetPanel,
+  NumberedSteps,
+  SelectableTile,
+  StatGrid,
+  StatTile,
+} from '@/components/layout/workspace-panels'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
@@ -127,31 +135,27 @@ function LearningStatusPanel() {
     >
       {data ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('learning.readmodel.storage')}</p>
-            <div className="mt-2 flex items-center gap-2">
+          <InsetPanel title={t('learning.readmodel.storage')}>
+            <div className="flex flex-wrap items-center gap-2">
               <ReadModelBadge
                 label={t(data.storage.present ? 'readmodel.present' : 'readmodel.absent')}
                 tone={data.storage.present ? 'success' : 'outline'}
               />
               <span className="font-mono text-xs text-muted-foreground">
-                schema {data.storage.schema_version}
+                {formatMessage(t('readmodel.schemaVersion'), {
+                  version: data.storage.schema_version,
+                })}
               </span>
             </div>
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('learning.readmodel.training')}</p>
-            <div className="mt-2">
-              <ReadModelBadge
-                label={t(FEATURE_STATE_KEYS[data.training.state])}
-                tone={FEATURE_STATE_TONES[data.training.state]}
-              />
-            </div>
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('learning.readmodel.privacy')}</p>
+          </InsetPanel>
+          <InsetPanel title={t('learning.readmodel.training')}>
+            <ReadModelBadge
+              label={t(FEATURE_STATE_KEYS[data.training.state])}
+              tone={FEATURE_STATE_TONES[data.training.state]}
+            />
+          </InsetPanel>
+          <InsetPanel title={t('learning.readmodel.privacy')}>
             <ReadModelRows
-              className="mt-2"
               rows={[
                 {
                   label: t('learning.readmodel.shareable'),
@@ -169,10 +173,9 @@ function LearningStatusPanel() {
                 },
               ]}
             />
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('learning.readmodel.access')}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+          </InsetPanel>
+          <InsetPanel title={t('learning.readmodel.access')}>
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="warning">{t('readmodel.blocked.d07')}</Badge>
               <span className="text-xs text-muted-foreground">
                 {formatMessage(t('learning.readmodel.privateExcluded'), {
@@ -180,7 +183,7 @@ function LearningStatusPanel() {
                 })}
               </span>
             </div>
-          </div>
+          </InsetPanel>
           <div className="md:col-span-2 xl:col-span-4">
             <p className="mb-2 text-sm font-medium">{t('learning.readmodel.kinds')}</p>
             <div className="flex flex-wrap gap-2">
@@ -299,29 +302,19 @@ function CurriculumBrowser() {
           />
 
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {courses.map((course) => {
-              const active = selected?.key === course.key
-              return (
-                <button
-                  key={course.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedKey(course.key)}
-                  className={`rounded-xl border p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active ? 'border-primary/50 bg-primary/10' : 'bg-card hover:bg-accent/50'
-                  }`}
-                >
-                  <span className="block text-sm font-medium">{course.label}</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">{course.category}</span>
-                  <span className="mt-2 block font-mono text-xs text-muted-foreground">
-                    {formatMessage(t('learning.curriculum.courseMetrics'), {
-                      concepts: course.concepts,
-                      relations: course.relations,
-                    })}
-                  </span>
-                </button>
-              )
-            })}
+            {courses.map((course) => (
+              <SelectableTile
+                key={course.key}
+                title={course.label}
+                subtitle={course.category}
+                meta={formatMessage(t('learning.curriculum.courseMetrics'), {
+                  concepts: course.concepts,
+                  relations: course.relations,
+                })}
+                selected={selected?.key === course.key}
+                onSelect={() => setSelectedKey(course.key)}
+              />
+            ))}
           </div>
 
           {selected ? (
@@ -334,15 +327,17 @@ function CurriculumBrowser() {
                   })}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border bg-muted/20 p-3">
-                  <p className="text-sm text-muted-foreground">{t('learning.curriculum.concepts')}</p>
-                  <p className="mt-1 font-mono text-lg">{selected.concepts}</p>
-                </div>
-                <div className="rounded-lg border bg-muted/20 p-3">
-                  <p className="text-sm text-muted-foreground">{t('learning.curriculum.relations')}</p>
-                  <p className="mt-1 font-mono text-lg">{selected.relations}</p>
-                </div>
+              <CardContent>
+                <StatGrid columns={2}>
+                  <StatTile
+                    label={t('learning.curriculum.concepts')}
+                    value={selected.concepts}
+                  />
+                  <StatTile
+                    label={t('learning.curriculum.relations')}
+                    value={selected.relations}
+                  />
+                </StatGrid>
               </CardContent>
             </Card>
           ) : (
@@ -377,7 +372,7 @@ export function LearningWorkspace() {
   )
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-workspace="learning">
       <PageHeader
         eyebrow={t('learning.eyebrow')}
         title={t('learning.title')}
@@ -393,11 +388,10 @@ export function LearningWorkspace() {
         details={UNAVAILABLE_DETAILS.map((key) => t(key))}
       />
 
-      <section className="space-y-4" aria-label={t('learning.capabilities.title')}>
-        <SectionHeading
-          title={t('learning.capabilities.title')}
-          description={t('learning.capabilities.description')}
-        />
+      <WorkspaceSection
+        title={t('learning.capabilities.title')}
+        description={t('learning.capabilities.description')}
+      >
         <FilterBar
           label={t('learning.filter.label')}
           value={filter}
@@ -425,29 +419,24 @@ export function LearningWorkspace() {
             />
           ))}
         </div>
-      </section>
+      </WorkspaceSection>
 
-      <section className="space-y-4" aria-label={t('learning.loop.title')}>
-        <SectionHeading title={t('learning.loop.title')} description={t('learning.loop.description')} />
-        <ol className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {LOOP_STEPS.map((step, index) => (
-            <li key={step.key} className="rounded-xl border bg-card p-5">
-              <div className="flex items-center gap-3">
-                <span className="flex size-8 items-center justify-center rounded-full border border-primary/20 bg-primary/10 font-mono text-xs font-semibold text-primary">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <h3 className="text-sm font-semibold">{t(step.title)}</h3>
-              </div>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">{t(step.description)}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <WorkspaceSection
+        title={t('learning.loop.title')}
+        description={t('learning.loop.description')}
+      >
+        <NumberedSteps
+          steps={LOOP_STEPS.map((step) => ({
+            key: step.key,
+            title: t(step.title),
+            description: t(step.description),
+          }))}
+        />
+      </WorkspaceSection>
 
-      <div className="flex items-start gap-3 rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm leading-6">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+      <InsetPanel tone="primary" icon={ShieldCheck}>
         <p className="text-muted-foreground">{t('learning.boundary')}</p>
-      </div>
+      </InsetPanel>
     </div>
   )
 }
