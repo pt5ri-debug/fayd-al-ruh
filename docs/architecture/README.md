@@ -247,6 +247,23 @@ Each delivered phase has its own implementation report beside these documents:
   authentication change, no Local API work, and no other operation was touched;
   D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING` and the Local API stays
   **NOT AUTHORIZED**.
+- [`R7_A0_11_DD_PRIVACY_METADATA_DECISION.md`](R7_A0_11_DD_PRIVACY_METADATA_DECISION.md)
+  — the **R7-A0.11 D-D decision package**: the baseline re-verified on `cabf378`
+  (twelve operations, `knowledge.search` still excluded, D-D still pending), the
+  **measured** output of every remaining operation, and a field-by-field analysis of
+  what discloses a private Memory Owner — **D-D.1 direct** (`characters.catalog`'s
+  per-row `scope: "private"`, `learning.status.privacy.private_owners`,
+  `home.status.summaries.characters.private`) and **D-D.2 indirect**
+  (`shareable_owners`, both `private_owner_excluded` flags, and the decisive
+  arithmetic `8 − 6 − 1 = 1` that reproduces the count even after the count fields are
+  removed). It sets out **Option A** (no existence, classification, or count
+  disclosure), **Option B** (non-identifying exclusion indicators only — no names,
+  classifications, or counts; **recommended**), and **Option C** (publish under a
+  written policy), compares security, privacy, usefulness, and implementation cost,
+  and states the boundaries: **D-D approval alone does not authorize
+  `characters.catalog`**, D-B stays independently pending, and D-07 is untouched.
+  Documentation and analysis only — no code, route, allowlist, validator, React, or
+  contract change; **D-D remains `PENDING OWNER DECISION`**.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

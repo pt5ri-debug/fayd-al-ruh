@@ -8764,3 +8764,33 @@ regression monitor each can refuse a change.
   PENDING`, the Local API stays **NOT AUTHORIZED**, D-A/D-B/D-D/D-E/D-F stay
   `PENDING OWNER DECISION`, and `DA-11` stays unallocated. Recorded in
   `docs/architecture/R7_A0_08_…DECISIONS.md` §0.1.
+- **R7-A0.11 — the D-D decision package (documentation only; nothing decided).** D-D
+  (private-owner metadata through the Browser Bridge) had been left as a *pair* of
+  open questions by A0.08; A0.11 supplies the measured evidence the owner needs to
+  choose. It re-verifies the baseline on `cabf378` (A0.09 `7946c8d` and A0.10 both
+  present, `BRIDGE_ROUTES` down to **12**, `knowledge.search` still excluded and
+  answering **404**, D-D still `PENDING`), then records the **real** output of every
+  remaining operation (captured in-process through the same builders the bridge
+  serves) and analyses each field. **D-D.1 — direct:** `characters.catalog`'s per-row
+  `scope: "private"` (which also *identifies* the owner, because the same object
+  carries `key: "natasha"` and a `role` naming a lasting memory),
+  `learning.status.privacy.private_owners: 1`, and
+  `home.status.summaries.characters.private: 1`. **D-D.2 — indirect:**
+  `shareable_owners: 6`, the two `private_owner_excluded: true` flags, and the
+  decisive arithmetic — the catalog is a list, so `8 − 6 − 1 = 1` reproduces the
+  count even after both count fields are removed, which is why removing a single
+  field is *cosmetic* rather than a fix. Three options are set out with a comparison
+  and one recommendation: **A** (no existence, classification, or count — the catalog
+  must drop the row, a real product cost), **B** (recommended: keep the catalog and
+  the non-identifying *policy* indicators, remove every derived count and the
+  machine-readable classification — honest about existence remaining inferable), and
+  **C** (keep today's shape under a written policy). The boundaries are stated
+  explicitly: **D-D approval alone does not authorize `characters.catalog`**, D-B
+  stays independently pending, removing metadata grants no authorization, and D-07 is
+  not reinterpreted. Documentation and analysis only — no code, route, allowlist,
+  validator, React component, contract key, or test was changed; no private data and
+  no `data/romance/romance.db` was opened; **D-D remains `PENDING OWNER DECISION`**
+  and no approval was recorded. Recorded in
+  `docs/architecture/R7_A0_11_DD_PRIVACY_METADATA_DECISION.md` and
+  `R7_A0_08_…DECISIONS.md` §0.2.
+
