@@ -124,6 +124,24 @@ the complete native test, not a build-only check:
 The job is the acceptance gate. A Linux run cannot substitute for it, and the
 workflow is deliberately not satisfied by `npm run tauri:build` alone.
 
+### Windows acceptance result
+
+Run [`52855678589`](https://github.com/pt5ri-debug/fayd-al-ruh/actions/runs/52855678589)
+completed successfully on `windows-latest` at commit `00d1930`:
+
+- readiness: `missing: []`, `ready_for_dev: true`, `ready_for_build: true`,
+  `native_proof_supported: true`, platform `Windows 2025Server`;
+- direct proof: `opened: true`, `closed: true`, `exit_code: 0`, window
+  `class_name: "Tauri Window"`, `title: "Fayd Al-Ruh"`, `visible: true`
+  (HWND 327804, pid 1616);
+- launcher-managed proof: `started: true`, `native_window: true`,
+  `window_title: "Fayd Al-Ruh"`, `stopped: true`, `ok: true` — the launcher
+  started the built app, saw the real window through its own probe, and stopped
+  only the process it started.
+
+The first Windows run (`52854675746`) also passed the build and direct native
+proof; the launcher-managed step was added in the second run.
+
 ## Security and architecture boundaries
 
 Unchanged and deliberately so:
