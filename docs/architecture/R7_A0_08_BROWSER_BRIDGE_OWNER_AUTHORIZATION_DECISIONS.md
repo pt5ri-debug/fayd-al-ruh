@@ -6,18 +6,20 @@ the 13 bridge operations* (PR #414 merged).
 **Date of preparation:** 2026-12-28.
 **D-07:** `DESIGN PROPOSED — ACCEPTANCE PENDING` (unchanged).
 **Local API:** activation and token provisioning **not authorized** (unchanged).
-**Owner decisions recorded:** **1 of 6** — **D-C `APPROVED`** (recorded in
-R7-A0.09, §0); **D-A, D-B, D-D, D-E, and D-F remain `PENDING OWNER DECISION`.**
+**Owner decisions recorded:** **2 of 6** — **D-C `APPROVED`** (recorded in
+R7-A0.09, §0) and **D-D `APPROVED`** (recorded in R7-A0.12, §0.3);
+**D-A, D-B, D-E, and D-F remain `PENDING OWNER DECISION`.**
 **D-C runtime enforcement:** **`COMPLETED`** (R7-A0.10, §0.1) — `knowledge.search`
 is **technically unavailable** through the Browser Bridge, under a separate
 narrowly scoped L2 authorization from the owner (not implied by D-C itself).
 
-> **This document records exactly one approval: D-C.** D-A, D-B, D-D, D-E, and
-> D-F remain `PENDING OWNER DECISION` — no wording was supplied for them, so
-> nothing was recorded for them, and no signature, date, or identity is invented
-> anywhere. D-C is an L1 governance decision that **excludes** `knowledge.search`:
-> it authorizes no implementation, and it is **not** runtime authorization,
-> **not** D-07 acceptance, and **not** security verification.
+> **This document records two approvals: D-C (§0) and D-D (§0.3).** D-A, D-B,
+> D-E, and D-F remain `PENDING OWNER DECISION` — no wording was supplied for them,
+> so nothing was recorded for them, and no signature, date, or identity is invented
+> anywhere. D-C is an L1 governance decision that **excludes** `knowledge.search`;
+> D-D is an L1 privacy-policy decision about *which fields* may be published. Each
+> authorizes no implementation, and neither is runtime authorization, **not** D-07
+> acceptance, and **not** security verification.
 
 ---
 
@@ -169,14 +171,72 @@ It measures the real output of the remaining twelve operations on `cabf378`, ana
 every field that discloses or indirectly reveals a private owner (D-D.1 direct, D-D.2
 indirect), sets out three options, and recommends one.
 
-**§3.4 below is preserved unchanged** — the R7-A0.11 package does not rewrite the
-original D-D proposal; it supplies the field-by-field evidence the proposal asked for.
+**§3.4's proposal below is preserved unchanged** — the R7-A0.11 package did not
+rewrite the original D-D proposal; it supplied the field-by-field evidence the
+proposal asked for. Only §3.4's *Owner decision status* line now points at the record
+(§0.3), exactly as §3.3's does for D-C.
 
-**D-D remains `PENDING OWNER DECISION`.** The package's recommendation is not an
-approval, no option is selected, no field was removed, and no code, route, allowlist,
+**D-D remained `PENDING OWNER DECISION` at the time of this record** (the owner
+decided afterwards — R7-A0.12, §0.3). The package's recommendation was not an
+approval, no option was selected, no field was removed, and no code, route, allowlist,
 validator, React component, or contract key was changed. D-B stays `PENDING OWNER
 DECISION`, D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING`, the Local API stays
 **NOT AUTHORIZED**, and `knowledge.search` stays excluded with its enforcement intact.
+
+---
+
+### 0.3 Owner decision recorded — D-D (R7-A0.12)
+
+**Status: `APPROVED` — L1 governance and design only.** Recorded here from the
+owner's own words; nothing is inferred, and no date, signature, or identity is
+invented (the owner supplied none, so this record carries none).
+
+**The owner's decision, verbatim:**
+
+> D-D: B
+>
+> I accept that the existence of a private Memory Owner remains inferable from the
+> Browser Bridge metadata.
+>
+> Remove unnecessary derived counts and machine-readable private-owner
+> classification, while preserving the workspace catalog and general privacy-policy
+> indicators.
+>
+> D-D approval does not authorize characters.catalog.
+> D-B remains independently pending.
+
+**What it records.** The owner selected **Option B** of the R7-A0.11 package
+(`R7_A0_11_DD_PRIVACY_METADATA_DECISION.md` §5.2 and §5.5): the Browser Bridge may
+keep the workspace catalog and the general privacy-policy indicators, and must not
+publish the unnecessary **derived counts** of owners nor a **machine-readable
+private-owner classification**. The owner also accepted, explicitly, the residual
+that Option B does not remove: **the existence of a private Memory Owner remains
+inferable** from the catalog's own content. That acceptance is part of the decision,
+not a defect of it.
+
+**What it binds.** The policy binds the *shape* of the metadata operations **if and
+when they are authorized**. When D-B is decided, the operations must be built to
+this policy; the field-level reading is the package's §0.1 and §5.5 —
+`private_owners`, `shareable_owners`, `home.status.summaries.characters.private` and
+`.shareable`, and `characters.catalog[].scope` are **removed**;
+`private_owner_excluded` (in both operations) and `aggregate.available` are
+**kept**.
+
+**What it does not do.**
+
+- **It does not authorize `characters.catalog`.** The owner said so in the decision
+  itself: the operation stays **NOT AUTHORIZED**, and **D-B remains independently
+  `PENDING OWNER DECISION`**. D-D is a constraint on *what that operation may
+  publish*, never a grant to publish it.
+- **It authorizes no implementation.** No field is removed, no route, allowlist,
+  handler, validator, React component, contract key, or test is changed, and no L2
+  authorization exists. Removing the fields is a *future* act under its own L2
+  record.
+- **It changes nothing else.** D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING`,
+  the Local API stays **NOT AUTHORIZED**, and `knowledge.search` stays excluded with
+  its R7-A0.10 enforcement intact.
+
+**Recorded approvals: 2 of 6 (D-C, D-D).**
 
 ---
 
@@ -301,15 +361,16 @@ not edited, because doing so would record a decision that does not exist.
 
 ## 3. D-A through D-F — decision matrix
 
-Status vocabulary is exactly the four states the brief allows. **Every row is
-`PENDING OWNER DECISION`.**
+Status vocabulary is exactly the four states the brief allows. The status column is
+kept current: **D-C and D-D are `APPROVED`** (§0, §0.3); every other row remains
+`PENDING OWNER DECISION`.
 
 | ID | Decision | R7-A0.07 proposal | Status |
 | --- | --- | --- | --- |
 | **D-A** | Interpretation of DA-03 and the creation of a new decision | DA-03 governs the *named operation set*, transport-neutrally; create a **new** decision (`DA-11`) rather than expanding DA-03's closed list | **PENDING OWNER DECISION** |
 | **D-B** | Explicit authorization of the metadata operation set | Authorize **11** metadata operations; `characters.catalog` only through D-D | **PENDING OWNER DECISION** |
 | **D-C** | `knowledge.search` | Remain unavailable under the current contract; public/shared-only source filtering recorded as a *possible future design*, not a substitute for caller authentication | **`APPROVED`** (§0) |
-| **D-D** | Private-owner metadata | Keep `scope: "private"`, keep `private_owner_excluded: true`, remove the `private_owners` count | **PENDING OWNER DECISION** |
+| **D-D** | Private-owner metadata | Keep `scope: "private"`, keep `private_owner_excluded: true`, remove the `private_owners` count | **`APPROVED`** (§0.3) — **Option B**: remove the derived counts and the machine-readable classification, keep the catalog and the policy indicators; existence stays inferable (accepted). No implementation authorized |
 | **D-E** | Future authorization gate | Record the prospective rule (named-operation decision + security review + owner authorization where protected data is involved + D-07 before owner mapping); preserve 4 → 13 as undocumented authorization | **PENDING OWNER DECISION** |
 | **D-F** | Browser transport boundary | Keep loopback confinement for public operations, labelled "not authentication"; do not reuse Local API tokens in the browser | **PENDING OWNER DECISION** |
 
@@ -421,7 +482,14 @@ caller.
 identifier); D-D for the twelfth operation; a separate L2 before any code change;
 the exact UI copy for each screen (so a status is never read as an identity).
 
-**Owner decision status:** **PENDING OWNER DECISION.**
+**Owner decision status:** **`APPROVED`** — recorded verbatim in §0.3 (R7-A0.12),
+L1 governance and design only. Resulting policy: **Option B** — remove the
+unnecessary derived counts and the machine-readable private-owner classification
+while preserving the workspace catalog and the general privacy-policy indicators;
+the existence of a private owner remains inferable from the catalog's own content,
+and the owner **accepted that explicitly**. **No implementation is authorized**, and
+**D-D approval does not authorize `characters.catalog`** — D-B remains independently
+`PENDING OWNER DECISION`.
 
 ---
 
@@ -695,10 +763,15 @@ runtime state is exactly what R7-A0.06 measured.
 
 ### 5.1 What is approved today, and what approval would add
 
-- **Approved today: D-C only.** `knowledge.search` is `NOT AUTHORIZED — EXCLUDED`.
+- **Approved today: D-C and D-D.** `knowledge.search` is `NOT AUTHORIZED —
+  EXCLUDED` (D-C); D-D is a **privacy policy** on the metadata fields and authorizes
+  no operation by itself.
 - If D-A and D-B are approved as proposed, eleven operations become **authorized at
-  L1 design**; `characters.catalog` becomes authorized once D-D is approved; and
-  `knowledge.search` stays outside the set — D-C already settles that.
+  L1 design**; `characters.catalog` needs **both** D-D (which constrains what it may
+  publish) **and** D-B (which authorizes it at all) — D-D is now approved
+  (R7-A0.12), but the operation stays **NOT AUTHORIZED** while D-B is pending, as
+  the owner stated in the decision itself; and `knowledge.search` stays outside the
+  set — D-C already settles that.
 - A **prospective gate** governs every future addition.
 - The confinement model is **recorded as confinement**, not as authentication.
 - **No runtime change of any kind** follows automatically. Every code change still
@@ -714,11 +787,12 @@ runtime state is exactly what R7-A0.06 measured.
 
 ### 5.3 Privacy implications, stated plainly
 
-| Disclosure | Kept | Removed (if D-D approved) |
+| Disclosure | Kept | Removed (D-D **approved** — R7-A0.12) |
 | --- | --- | --- |
-| A private owner exists (catalog row `scope`) | yes | — |
+| A private owner exists (catalog row `scope`) | — | yes (the machine-readable classification) |
+| A private owner exists (**inferable from the catalog's own content**) | **yes — accepted by the owner** | — |
 | A private owner exists (count) | — | yes (`private_owners`) |
-| Shareable owner count | yes (pending a separate decision) | — |
+| Shareable owner count | — | yes (`shareable_owners` — the subtraction's other operand) |
 | Store existence / schema vintage | yes | — |
 | Document text from user imports | **withheld** (D-C) | — |
 | Any private record, corpus, path, or token | **never** | — |
@@ -739,7 +813,7 @@ configuration change.
 | **D-A** | **yes** (first) | — | none | no | yes | no |
 | **D-B** | no | **D-A**; D-D for `characters.catalog` | none | no (for the 11) | the authorization is documentation; the set is design-level | **yes** for any code change |
 | **D-C** | **yes** | — | allowed public source tags, named in a future decision | no for a public-only filter; **yes** for any owner-corpus variant | yes | **yes** before any filter code |
-| **D-D** | **yes** | a decision on `shareable_owners` for consistency | UI copy review | no | yes | **yes** for the output change |
+| **D-D** | **yes** | — (decided: the shareable count goes with the private one, R7-A0.12) | UI copy review | no | yes | **yes** for the output change |
 | **D-E** | no | **D-A** (the container it refers to) | owner-agreed definition of "appropriate security review" | no | yes | no |
 | **D-F** | no | **D-A** (the wording lives in `DA-11`) | Windows evidence for any claim beyond "unverified" | no for the public set; **yes** for caller authentication | yes | no |
 
@@ -799,15 +873,19 @@ conventions.
 
 ## 8. Explicit non-authorization statement
 
-- This document **records exactly one approval: D-C** (§0), verbatim, at L1 —
-  and nothing else. **D-A, D-B, D-D, D-E, and D-F remain `PENDING OWNER
+- This document **records two approvals — D-C** (§0) **and D-D** (§0.3), verbatim,
+  at L1 — and nothing else. **D-A, D-B, D-E, and D-F remain `PENDING OWNER
   DECISION`.** No signature, date, or identity was invented, and no wording was
-  invented for the five that remain open.
+  invented for the four that remain open.
 - **D-C authorizes no implementation.** It records that `knowledge.search` is
   `NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE AUTHORIZED OPERATIONS`; it does
   not authorize source filtering, content exclusion, caller authentication,
   source-level authorization, memory-owner authorization, or any route, allowlist,
   authentication, authorization, or UI change.
+- **D-D authorizes no implementation either.** It records a privacy policy for the
+  metadata fields (§0.3): the counts and the classification are to be **removed when
+  the operations are authorized**, not now, and `characters.catalog` stays
+  **NOT AUTHORIZED** until D-B.
 - It does **not** authorize runtime implementation of anything: not the
   `knowledge.search` filter, not a metadata output change, not a route or
   allowlist edit, not authentication, not a resolver.
@@ -859,11 +937,11 @@ question of what may be built on next.
 | D-A | `PENDING OWNER DECISION` | D-B, D-E, D-F | — |
 | D-B | `PENDING OWNER DECISION` | UI work on the 11 | D-A (and D-D for the 12th) |
 | D-C | **`APPROVED`** (§0) — L1 governance only | any new search workflow (excluded) | — |
-| D-D | `PENDING OWNER DECISION` | `characters.catalog` | — |
+| D-D | **`APPROVED`** (§0.3) — L1 privacy policy only | `characters.catalog` (with D-B) | — |
 | D-E | `PENDING OWNER DECISION` | future operation additions | D-A |
 | D-F | `PENDING OWNER DECISION` | the confinement wording | D-A |
 
-**Recorded approvals: 1 of 6 (D-C). Runtime changes: 0.**
+**Recorded approvals: 2 of 6 (D-C, D-D). Runtime changes: 0.**
 
 ## Appendix B — Files inspected
 
