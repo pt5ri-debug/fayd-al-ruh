@@ -8703,3 +8703,27 @@ regression monitor each can refuse a change.
   token, database, or Windows setting was touched, and D-07 stays
   `DESIGN PROPOSED — ACCEPTANCE PENDING`. Report:
   `docs/architecture/R7_A0_08_BROWSER_BRIDGE_OWNER_AUTHORIZATION_DECISIONS.md`.
+
+- **R7-A0.09 — the owner's D-C decision recorded (documentation only).** The owner
+  approved **D-C alone**, with explicit wording, so A0.08's record gained a §0
+  *recorded owner decision* section in the project's own convention (a recorded
+  decision is appended; the preparation text keeps the form it was written in).
+  D-C: **`knowledge.search = NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE
+  AUTHORIZED OPERATIONS`**, at **L1 governance and design only** — not in the D-B
+  set, not usable by the interface or browser to reach the knowledge index through
+  the bridge, and explicitly **not** an approval of source filtering, content
+  exclusion, caller authentication, source-level authorization, memory-owner
+  authorization, or any alternative mechanism; no route, allowlist,
+  authentication, authorization, or UI change is authorized; re-opening the search
+  needs its own decision after caller identity, authorization mechanism,
+  data-source limits, and privacy/security requirements are settled. The owner's
+  wording is recorded **verbatim**; no signature, reviewer identity, timestamp, or
+  evidence reference was invented (no approval date was supplied, so none was
+  recorded — the DA-10 precedent). The status is now **1 of 6 — D-C `APPROVED`**;
+  **D-A, D-B, D-D, D-E, and D-F remain `PENDING OWNER DECISION`**. **Register
+  effect: none** — D-C lives in the `D-A … D-F` namespace, so
+  `R6_A0_17_AUTHORIZATION_BOUNDARIES.md` is untouched and **`DA-11` remains
+  `UNUSED — NOT ALLOCATED`** (D-A is still pending, and an identifier is allocated
+  only by owner approval). No code, route, allowlist, token, database, schema or
+  Windows setting changed; D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING`, the
+  Local API stays unauthorized, `U-14` DENY stands, Tauri IPC stays unenabled.

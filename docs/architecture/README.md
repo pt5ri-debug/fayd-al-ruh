@@ -232,9 +232,13 @@ Each delivered phase has its own implementation report beside these documents:
 - [`R7_A0_08_BROWSER_BRIDGE_OWNER_AUTHORIZATION_DECISIONS.md`](R7_A0_08_BROWSER_BRIDGE_OWNER_AUTHORIZATION_DECISIONS.md)
   — the **R7-A0.08 decision record**: the `DA-11` register check (`UNUSED — NOT
   ALLOCATED`; an identifier is allocated *by* owner approval, per DA-10's
-  precedent), the six decisions D-A … D-F prepared field-by-field and all
-  **`PENDING OWNER DECISION`**, the dependency matrix, and the procedure for
-  recording a decision once the owner supplies it. It records **no** approval.
+  precedent), the six decisions D-A … D-F prepared field-by-field, the dependency
+  matrix, and the procedure for recording a decision once the owner supplies it.
+  Its §0 now records the **one** decision the owner has taken — **D-C
+  `APPROVED`** (R7-A0.09): `knowledge.search` is `NOT AUTHORIZED — EXCLUDED FROM
+  BROWSER BRIDGE AUTHORIZED OPERATIONS`, at L1 governance only, with no
+  implementation, filter, authentication, or UI change authorized. D-A, D-B, D-D,
+  D-E, and D-F remain `PENDING OWNER DECISION`; `DA-11` remains unallocated.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
