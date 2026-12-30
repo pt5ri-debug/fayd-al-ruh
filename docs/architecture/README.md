@@ -234,11 +234,16 @@ Each delivered phase has its own implementation report beside these documents:
   ALLOCATED`; an identifier is allocated *by* owner approval, per DA-10's
   precedent), the six decisions D-A … D-F prepared field-by-field, the dependency
   matrix, and the procedure for recording a decision once the owner supplies it.
-  Its §0 now records the **one** decision the owner has taken — **D-C
-  `APPROVED`** (R7-A0.09): `knowledge.search` is `NOT AUTHORIZED — EXCLUDED FROM
-  BROWSER BRIDGE AUTHORIZED OPERATIONS`, at L1 governance only, with no
-  implementation, filter, authentication, or UI change authorized. D-A, D-B, D-D,
-  D-E, and D-F remain `PENDING OWNER DECISION`; `DA-11` remains unallocated.
+  Its §0 records the **first** decision the owner took — **D-C `APPROVED`**
+  (R7-A0.09): `knowledge.search` is `NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE
+  AUTHORIZED OPERATIONS`, at L1 governance only, with no implementation, filter,
+  authentication, or UI change authorized. Its **§0.3** records the **second** —
+  **D-D `APPROVED`** (R7-A0.12, **Option B**), quoted verbatim: the bridge may keep
+  the workspace catalog and the general privacy-policy indicators and must not
+  publish the unnecessary derived owner counts or a machine-readable private-owner
+  classification, with the owner accepting that the *existence* of a private owner
+  stays inferable. **D-A, D-B, D-E, and D-F remain `PENDING OWNER DECISION`**;
+  `DA-11` remains unallocated.
   Its **§0.1** records **R7-A0.10**, the D-C **runtime enforcement**
   (`COMPLETED`, under a separate L2 authorization): `knowledge.search` is removed
   from the bridge route table and the runtime allowlist — **twelve** operations
@@ -249,7 +254,7 @@ Each delivered phase has its own implementation report beside these documents:
   **NOT AUTHORIZED**.
 - [`R7_A0_11_DD_PRIVACY_METADATA_DECISION.md`](R7_A0_11_DD_PRIVACY_METADATA_DECISION.md)
   — the **R7-A0.11 D-D decision package**: the baseline re-verified on `cabf378`
-  (twelve operations, `knowledge.search` still excluded, D-D still pending), the
+  (twelve operations, `knowledge.search` still excluded, D-D then still pending), the
   **measured** output of every remaining operation, and a field-by-field analysis of
   what discloses a private Memory Owner — **D-D.1 direct** (`characters.catalog`'s
   per-row `scope: "private"`, `learning.status.privacy.private_owners`,
@@ -263,7 +268,12 @@ Each delivered phase has its own implementation report beside these documents:
   and states the boundaries: **D-D approval alone does not authorize
   `characters.catalog`**, D-B stays independently pending, and D-07 is untouched.
   Documentation and analysis only — no code, route, allowlist, validator, React, or
-  contract change; **D-D remains `PENDING OWNER DECISION`**.
+  contract change. Its **§0.1** now records the owner's decision: **D-D `APPROVED`**
+  (R7-A0.12) — **Option B**, chosen exactly as specified in §5.2/§5.5, with the
+  residual (existence stays inferable) accepted in writing and **no implementation
+  authorized**: `characters.catalog` stays **NOT AUTHORIZED** because D-B is still
+  pending, and every removal in the table remains a *future* act under its own L2
+  record.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

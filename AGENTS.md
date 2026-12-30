@@ -8793,4 +8793,32 @@ regression monitor each can refuse a change.
   and no approval was recorded. Recorded in
   `docs/architecture/R7_A0_11_DD_PRIVACY_METADATA_DECISION.md` and
   `R7_A0_08_…DECISIONS.md` §0.2.
-
+- **R7-A0.12 — the owner's D-D decision recorded (documentation only; nothing
+  implemented).** The owner answered the D-D package with **Option B**, in their own
+  words: *"I accept that the existence of a private Memory Owner remains inferable
+  from the Browser Bridge metadata"*, *"Remove unnecessary derived counts and
+  machine-readable private-owner classification, while preserving the workspace
+  catalog and general privacy-policy indicators"*, and *"D-D approval does not
+  authorize characters.catalog. D-B remains independently pending."* D-D is now
+  **`APPROVED` — L1 governance and design only**, recorded verbatim in
+  `R7_A0_08_…DECISIONS.md` **§0.3** (the canonical register entry, following the
+  §0 precedent set for D-C) and read field-by-field in the package's **§0.1**. What
+  the policy binds: when D-B is decided, the metadata operations must remove
+  `private_owners`, `shareable_owners`, `home.status.summaries.characters.private`
+  and `.shareable`, and `characters.catalog[].scope`, and keep both
+  `private_owner_excluded` flags and `aggregate.available` — the package's §5.5
+  table is the specification. The owner also **accepted the residual in writing**:
+  existence stays inferable from the catalog's own content, which is why the §5.3
+  privacy table now records it as *accepted* rather than as an open question. What
+  it does **not** do, on the owner's own instruction: it does **not** authorize
+  `characters.catalog` (still **NOT AUTHORIZED**; D-B is the authorizing decision),
+  it authorizes **no implementation** (no field removed, no route, allowlist,
+  handler, validator, React component, contract key, or test changed; every removal
+  needs its own L2 record), and it changes nothing else — D-07 stays
+  `DESIGN PROPOSED — ACCEPTANCE PENDING`, the Local API stays **NOT AUTHORIZED**,
+  and `knowledge.search` stays excluded with its R7-A0.10 enforcement intact. The
+  register's status lines were made current (header 1 → **2 of 6**, matrix,
+  §3.4 status, §5.1's `characters.catalog` condition — which now needs **both** D-D
+  and D-B — §5.3, §8, Appendix A), while the historical records (§0.1, §0.2) were
+  left as written and annotated *superseded for D-D only*. No date, signature, or
+  identity was invented: the owner supplied none, so the record carries none.

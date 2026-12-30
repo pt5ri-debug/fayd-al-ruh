@@ -4,10 +4,10 @@
 | --- | --- |
 | **Task** | R7-A0.11 — prepare the owner decision package for **D-D** |
 | **Decision identifier** | **D-D** — private-owner metadata through the Browser Bridge |
-| **Decision status** | **PENDING OWNER DECISION** (no option selected) |
-| **Implementation authorization** | **NONE** — this document authorizes no code change |
+| **Decision status** | **`APPROVED` — L1 governance and design only**: the owner selected **Option B** (recorded in §0.1; canonical record in R7-A0.08 §0.3) |
+| **Implementation authorization** | **NONE** — neither this document nor the D-D approval authorizes a code change |
 | **Measured against** | `cabf378` (`R7-A0.10`, merged) on `main` |
-| **Supersedes** | nothing — the D-D proposal in R7-A0.08 §3.4 is **preserved unchanged** |
+| **Supersedes** | nothing — the D-D proposal's substance in R7-A0.08 §3.4 is preserved; only its *Owner decision status* line now points at the record (§0.1 / R7-A0.08 §0.3) |
 | **Grants** | nothing |
 
 ---
@@ -22,9 +22,10 @@ can choose an option with the real evidence in front of them.
 **It is not** an approval, an implementation, or a reinterpretation of any earlier
 decision. Specifically:
 
-- **D-D remains `PENDING OWNER DECISION`.** Nothing in this document is a decision.
-  A recommendation is not an approval, and the *Status* line in §9 stays unchanged
-  until the owner writes a choice.
+- **This document decides nothing.** It was prepared with D-D `PENDING OWNER
+  DECISION`; the owner has since supplied the decision, and it is recorded in §0.1
+  (canonically in R7-A0.08 §0.3). The recommendation in §5.5 is not the decision —
+  the owner's own words are.
 - **No runtime behaviour changed.** No route, allowlist, handler, validator, response
   field, React component, or contract key was touched. This task was documentation
   and analysis only, and the prohibitions in the task (no source filtering, no
@@ -36,6 +37,69 @@ decision. Specifically:
   perform. No owner record, memory record, learning record, conversation, path
   listing, or database was opened — in particular `data/romance/romance.db` was not
   opened and Natasha's memory/learning records were not read.
+
+---
+
+## 0.1 Recorded owner decision — D-D (R7-A0.12)
+
+**D-D is `APPROVED` — L1 governance and design only.** The register's canonical
+record is R7-A0.08 §0.3; this section carries the decision and its field-level
+reading. Nothing is inferred: the owner's words are quoted, and no date, signature,
+or identity is invented (none was supplied, so the record carries none).
+
+**The owner's decision, verbatim:**
+
+> D-D: B
+>
+> I accept that the existence of a private Memory Owner remains inferable from the
+> Browser Bridge metadata.
+>
+> Remove unnecessary derived counts and machine-readable private-owner
+> classification, while preserving the workspace catalog and general privacy-policy
+> indicators.
+>
+> D-D approval does not authorize characters.catalog.
+> D-B remains independently pending.
+
+**Reading it against §5.2 and §5.5 — Option B, exactly as specified there:**
+
+| Field | Treatment the decision approves (as policy) | The code today |
+| --- | --- | --- |
+| `characters.catalog[].scope` | **remove** the machine-readable classification | **unchanged** — still published |
+| `characters.catalog[].key/.name/.role` | **keep** — the workspace catalog | unchanged |
+| `learning.status.privacy.private_owners` | **remove** (an unnecessary derived count) | **unchanged** — still published |
+| `learning.status.privacy.shareable_owners` | **remove** (the subtraction's other operand) | **unchanged** — still published |
+| `home.status.summaries.characters.private` / `.shareable` | **remove** | **unchanged** — still published |
+| `learning.status.privacy.private_owner_excluded` | **keep** — a general privacy-policy indicator | unchanged |
+| `memory.status.access.private_owner_excluded` | **keep** — a general privacy-policy indicator | unchanged |
+| `learning.status.aggregate.available` | **keep** (boolean) | unchanged |
+
+**The accepted residual, in the owner's own terms:** *"the existence of a private
+Memory Owner remains inferable from the Browser Bridge metadata."* That is exactly
+the disclosure §5.2 recorded as surviving Option B; the owner accepted it
+explicitly, so it is now a **recorded, accepted** property of the policy rather than
+an open question — and this package must not be read as having removed it.
+
+**What the approval does not do** — the owner's own boundary, quoted because it is
+the operative constraint:
+
+1. **It does not authorize `characters.catalog`.** The operation stays
+   **NOT AUTHORIZED**; D-B is what would authorize it, and **D-B remains
+   independently `PENDING OWNER DECISION`**.
+2. **It authorizes no implementation.** No field was removed, no route, allowlist,
+   handler, validator, React component, contract key, or test was changed, and no L2
+   authorization exists. Removing the fields is a *future* act under its own L2
+   record.
+3. **It changes nothing else.** D-07 stays `DESIGN PROPOSED — ACCEPTANCE PENDING`,
+   the Local API stays **NOT AUTHORIZED**, and `knowledge.search` stays excluded with
+   its R7-A0.10 enforcement intact.
+
+**Consequence for the next step.** When D-B is decided, the metadata operations must
+be built to this policy: the table above *is* the specification, and the surfaces it
+touches are `_LEARNING_PRIVACY_KEYS`, `_HOME_CHARACTER_SUMMARY_KEYS`,
+`_CHARACTER_KEYS`, their TypeScript mirror in
+`ui/src/lib/backend/workspace-read-models.ts`, and the two UI tiles plus the
+breakdown string (§5.5).
 
 ---
 
@@ -51,7 +115,7 @@ Measured with `git log origin/main` after `git fetch origin`:
 | R7-A0.10 / PR #417 / merge commit `cabf378` present | `cabf378 R7-A0.10: enforce the D-C decision at runtime (knowledge.search withdrawn) (#417)` — and `origin/main` == `cabf378` | **present** |
 | `knowledge.search` remains excluded at runtime | `BRIDGE_ROUTES` has no `/api/knowledge/search`; `EXCLUDED_ROUTES == ('/api/knowledge/search',)` | **enforced** |
 | The Browser Bridge has 12 remaining operations | `len(BRIDGE_ROUTES) == 12` | **confirmed** |
-| D-D remains `PENDING OWNER DECISION` | R7-A0.08 §3.4 closes with *"**Owner decision status:** **PENDING OWNER DECISION**"* | **unchanged** |
+| D-D was `PENDING OWNER DECISION` at preparation | R7-A0.08 §3.4 closed with *"**Owner decision status:** **PENDING OWNER DECISION**"* | **true at preparation** — the owner decided afterwards (§0.1) |
 
 ### 1.2 Runtime state — the twelve connected operations
 
@@ -81,7 +145,7 @@ fields analysed here live in the operations that **remain**, not in the withdraw
 | Decision | Status (unchanged by this document) |
 | --- | --- |
 | **D-C** | **APPROVED** (L1) — runtime enforcement **COMPLETED** (R7-A0.10) |
-| **D-D** | **PENDING OWNER DECISION** |
+| **D-D** | **`APPROVED`** — L1 only (Option B; §0.1 / R7-A0.08 §0.3) |
 | **D-B** | **PENDING OWNER DECISION** (authorization of the metadata operations themselves) |
 | **D-A**, **D-E**, **D-F** | **PENDING OWNER DECISION** |
 | **D-07** | **DESIGN PROPOSED — ACCEPTANCE PENDING** |
@@ -463,7 +527,7 @@ widen it silently.
 
 ### 5.4 Comparison
 
-| Criterion | Option A | **Option B (recommended)** | Option C |
+| Criterion | Option A | **Option B (recommended — and selected, §0.1)** | Option C |
 | --- | --- | --- | --- |
 | Private-owner **existence** disclosed | no | **yes — stated, not counted** | yes |
 | Private-owner **count** disclosed | no | **no** | yes |
@@ -478,7 +542,9 @@ widen it silently.
 
 ### 5.5 Recommendation — Option B, with the following exact treatment
 
-Recommended, for four reasons: it removes **every field that has no operational value**
+**The owner selected this option — see §0.1; the table below is the policy now in
+force.** It was recommended for four reasons: it removes **every field that has no
+operational value**
 (F3, F4, F5 — three derived numbers), it keeps the interface **honest** (the catalog
 stays a catalog; the isolation statement stays visible), it **does not pretend** to
 achieve non-disclosure of existence (so the record is accurate rather than cosmetic),
@@ -515,7 +581,7 @@ them:
 
 | Thing | What it governs | Status after this document |
 | --- | --- | --- |
-| **D-D** (this package) | *What privacy metadata the bridge may publish* — the fields in §3–§5. | **PENDING OWNER DECISION** |
+| **D-D** (this package) | *What privacy metadata the bridge may publish* — the fields in §3–§5. | **`APPROVED`** — L1 policy (Option B); §0.1 |
 | **D-B** | *Whether the metadata operations are authorized at all* (`home.status`, `memory.status`, `learning.status`, `characters.catalog`, `settings.status`, …). | **PENDING OWNER DECISION** — untouched |
 | **D-07** | *Memory Owner authorization* — who may read an owner's memory, and the resolver/`ProfileOwnerScope` work. | **DESIGN PROPOSED — ACCEPTANCE PENDING** — untouched |
 | **Runtime enforcement** | *What the code actually does* (routes registered, handlers present, fields returned). | **unchanged** — D-C's enforcement preserved; no field removed |
@@ -549,8 +615,10 @@ Authorized implementation: <none | L2 record identifier>
 Date: <the owner's date — never invented by the agent>
 ```
 
-Until such a line exists, **D-D is `PENDING OWNER DECISION`**, and this document's
-recommendation carries no authority.
+**This template is now completed:** the owner supplied the decision in those terms
+(recorded verbatim in §0.1), and supplied no date — so none was recorded. Until that
+line existed, D-D was `PENDING OWNER DECISION` and this document's recommendation
+carried no authority.
 
 If the owner chooses **B**, the natural next step is a narrowly scoped L2 record for
 the contract change in §5.5 — exactly as R7-A0.10 was scoped for D-C. If the owner
@@ -579,7 +647,7 @@ chooses **A**, the L2 record must additionally state that the catalog may filter
 
 ```
 D-C:             APPROVED — RUNTIME ENFORCEMENT COMPLETED
-D-D:             PENDING OWNER DECISION
+D-D:             APPROVED — L1 DESIGN ONLY (Option B)
 D-B:             PENDING OWNER DECISION
 D-07:            DESIGN PROPOSED — ACCEPTANCE PENDING
 LOCAL API:       NOT AUTHORIZED
