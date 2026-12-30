@@ -8750,7 +8750,11 @@ regression monitor each can refuse a change.
   operation envelope, every one of the twelve remaining routes still answers, and
   the interface tests pin that no loader and no search box remain. The project's
   own corpus tooling (`python -m cli knowledge …`, the Import Center,
-  `core.knowledge_index`) never used the bridge and is unchanged. Deliberately
+  `core.knowledge_index`) never used the bridge and is unchanged; the same string
+  also exists as a **Training Center capability id** for a direct in-process
+  Tkinter call (`gui/training_center.py`, `gui/maintenance.py`) — a different
+  namespace with no route in `api/`, outside D-C's Browser-Bridge scope, and
+  untouched here (closing it would be a separate decision). Deliberately
   **not** done: no source filtering, no content exclusion, no caller
   authentication, no new authorization mechanism, no Local API activation or token
   work, no Tauri IPC, no D-07 resolver, no `ProfileOwnerScope`, no memory-owner

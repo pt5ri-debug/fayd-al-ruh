@@ -139,6 +139,15 @@ re-interpret D-C, and it is **not** an approval of D-A, D-B, D-D, D-E, or D-F.
 - **Non-bridge knowledge functionality is untouched:** the project's own corpus
   tooling (`python -m cli knowledge …`, the Import Center, `core.knowledge_index`,
   the KB manager) never went through the bridge and is unchanged.
+- **Name collision, stated to prevent a misreading:** the string `knowledge.search`
+  is *also* a **Training Center capability id** for a direct, in-process Tkinter
+  call (`gui/training_center.py:TrainingCenterService.knowledge_search`, used by
+  `gui/training_center_dialog.py`; `gui/maintenance.py` has the same direct call).
+  That is a **different namespace**: it is not a Browser Bridge operation, it has
+  no route in `api/`, and no browser or interface process can reach it. D-C governs
+  the **Browser Bridge**, so that Tk surface is outside its scope and is unchanged
+  here; closing it as well would be a **separate decision**, not an inference from
+  D-C.
 - **Deliberately not done:** no source filtering, no content exclusion, no caller
   authentication, no new authorization mechanism, no Local API activation or token
   work, no Tauri IPC, no D-07 resolver, no `ProfileOwnerScope`, no memory-owner
