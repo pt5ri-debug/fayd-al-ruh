@@ -6,14 +6,85 @@ the 13 bridge operations* (PR #414 merged).
 **Date of preparation:** 2026-12-28.
 **D-07:** `DESIGN PROPOSED — ACCEPTANCE PENDING` (unchanged).
 **Local API:** activation and token provisioning **not authorized** (unchanged).
-**Owner decisions recorded:** **0 of 6.** All six are `PENDING OWNER DECISION`
-because no owner wording was supplied for D-A … D-F.
+**Owner decisions recorded:** **1 of 6** — **D-C `APPROVED`** (recorded in
+R7-A0.09, §0); **D-A, D-B, D-D, D-E, and D-F remain `PENDING OWNER DECISION`.**
 
-> **This document records no approval.** It prepares the six decisions, verifies
-> the decision register, and documents how a decision is recorded once the owner
-> supplies it. No decision here is `APPROVED`, no signature is invented, no date
-> is invented, and no identity is attributed. It is **not** runtime authorization,
+> **This document records exactly one approval: D-C.** D-A, D-B, D-D, D-E, and
+> D-F remain `PENDING OWNER DECISION` — no wording was supplied for them, so
+> nothing was recorded for them, and no signature, date, or identity is invented
+> anywhere. D-C is an L1 governance decision that **excludes** `knowledge.search`:
+> it authorizes no implementation, and it is **not** runtime authorization,
 > **not** D-07 acceptance, and **not** security verification.
+
+---
+
+## 0. Recorded owner decision — D-C (recorded in R7-A0.09)
+
+Appended for provenance, following the project's own recorded-decision convention
+(`R6_A0_17_OWNER_DECISION_RESPONSE_TEMPLATE.md` §1A–§1C): a recorded decision is
+*added*, and the preparation text below keeps the form in which it was written.
+
+- **Decision identifier:** **D-C**.
+- **Title:** Browser Bridge `knowledge.search` Authorization.
+- **Owner decision:** **`APPROVED`**.
+- **Level:** **L1 — governance and design only.** No implementation authorization
+  and no runtime authorization.
+- **Approval basis:** the project owner's explicit approval, supplied with the
+  R7-A0.09 instruction and recorded here **verbatim** in the owner's own words.
+  No signature, reviewer identity, timestamp, or evidence reference is invented.
+  No approval date was supplied, so none is recorded — the DA-10 precedent:
+  *"Approval date not specified; no approval date invented."*
+
+**Owner wording (verbatim):**
+
+```text
+أعتمد إبقاء العملية knowledge.search خارج مجموعة عمليات Browser Bridge المصرّح بها.
+
+ويترتب على هذا القرار:
+
+1. لا تُمنح knowledge.search أي صلاحية ضمن Browser Bridge، ولا تُعد جزءاً من مجموعة العمليات المعتمدة في D-B.
+2. لا يجوز للواجهة أو المتصفح استخدامها للوصول إلى محتوى فهرس المعرفة عبر Browser Bridge.
+3. لا يُعد هذا القرار اعتماداً لتصفية المصادر (source filtering) أو استبعاد المحتوى (content exclusion) أو مصادقة المستدعي أو أي آلية تفويض بديلة.
+4. لا يُصرّح بهذا القرار بتنفيذ تغييرات في المسار أو قائمة السماح أو المصادقة أو التفويض أو واجهة المستخدم.
+5. يمكن دراسة أي تصميم مستقبلي لإعادة إتاحة البحث في قرار مستقل، بعد تحديد هوية المستدعي وآلية التفويض وحدود مصادر البيانات ومتطلبات الخصوصية والأمن، والحصول على موافقة صريحة مستقلة.
+6. لا يُفسَّر هذا القرار على أنه قبول لـD-07 أو تجاوز لمتطلباته.
+
+نطاق الاعتماد:
+قرار حوكمي وتصميمي فقط (L1). لا يتضمن تصريحاً بالتنفيذ أو التشغيل.
+
+النتيجة:
+knowledge.search = NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE AUTHORIZED OPERATIONS.
+```
+
+- **Resulting operation status:** `knowledge.search = NOT AUTHORIZED — EXCLUDED
+  FROM BROWSER BRIDGE AUTHORIZED OPERATIONS`.
+- **What this decision does:** keeps `knowledge.search` outside the Browser Bridge
+  authorized operation set, and therefore outside the set D-B proposes.
+- **What this decision does not do:** it is **not** an approval of source
+  filtering, content exclusion, caller authentication, source-level
+  authorization, memory-owner authorization, or any alternative authorization
+  mechanism; it authorizes **no** change to the route, the allowlist,
+  authentication, authorization, or the UI; it is **not** D-07 acceptance and
+  waives no D-07 requirement. Re-opening the search would require its own
+  separate decision — with the caller's identity, the authorization mechanism,
+  the data-source limits, and the privacy and security requirements settled
+  first — and explicit independent approval.
+- **Enforcement gap (recorded, deliberately not acted on).** The runtime allowlist
+  is still the technical exposure list it always was — thirteen operations,
+  `knowledge.search` among them (`ui/src/lib/runtime/approved.ts:13-27`;
+  `api/desktop_routes.py:19-33`) — because this phase changes no code. D-C is
+  therefore a **governance prohibition without runtime enforcement**: the
+  interface must not use the operation, yet nothing in the build stops it. Closing
+  that gap is an implementation act for a later L2 (withdraw the operation from
+  the runtime allowlist and drop the UI's use of it); it is **not** authorized here
+  and it is **not** the source filter, which D-C explicitly does not approve.
+- **Register effect: none.** D-C is an R7 decision in the `D-A … D-F` namespace,
+  not a `DA-`-numbered decision, so `R6_A0_17_AUTHORIZATION_BOUNDARIES.md` is
+  unchanged: no `2I` section was added, its §7 status line is untouched, and
+  **`DA-11` remains `UNUSED — NOT ALLOCATED`** (D-A is still pending).
+- **Provenance:** R7-A0.08 prepared six decisions and recorded none (`0 of 6`);
+  R7-A0.09 records **D-C alone** (`1 of 6`). The prepared analysis in §3.3 is
+  unchanged; only the status fields moved.
 
 ---
 
@@ -29,13 +100,13 @@ because no owner wording was supplied for D-A … D-F.
    identifier DA-10."* This phase therefore does **not** allocate `DA-11`; the
    allocation happens if and when D-A is approved, and the register must be
    re-checked at that moment.
-3. **All six decisions remain `PENDING OWNER DECISION`.** The brief asked for the
-   owner's decisions to be recorded; no decision wording for D-A … D-F was
-   supplied in this phase, so recording an approval would mean inventing one. The
-   record therefore holds the *prepared* decision (question, proposal, evidence,
-   consequences, what approval would and would not permit, dependencies) and an
-   empty decision field, exactly as the project's own template requires
-   (*"Blank means no decision. This template is not pre-approved."*).
+3. **Five of the six decisions remain `PENDING OWNER DECISION`; D-C is
+   `APPROVED`.** When this record was prepared, no wording for D-A … D-F had been
+   supplied, so none was recorded — recording an approval then would have meant
+   inventing one, exactly as the project's own template requires (*"Blank means no
+   decision. This template is not pre-approved."*). The owner has since approved
+   **D-C** explicitly; it is recorded verbatim in §0 and nowhere else. D-A, D-B,
+   D-D, D-E, and D-F remain blank, and their prepared fields are unchanged.
 4. **The proposal is not the permission.** R7-A0.07 proposed that **eleven**
    metadata operations be authorized and that `characters.catalog` and
    `knowledge.search` be decided separately. Nothing in that proposal authorizes
@@ -45,9 +116,11 @@ because no owner wording was supplied for D-A … D-F.
 5. **`characters.catalog` keeps its own privacy decision (D-D), separate from
    D-B.** D-B is recorded as *eleven* candidates plus `characters.catalog`
    **conditional on D-D** — not as a flat twelve.
-6. **`knowledge.search` stays out of the authorized set (D-C).** Source filtering
-   is recorded as a **possible future design**, explicitly *not* a substitute for
-   caller authentication and explicitly *not* approved for implementation here.
+6. **`knowledge.search` stays out of the authorized set — now an approved
+   decision (D-C).** The operation is `NOT AUTHORIZED — EXCLUDED FROM BROWSER
+   BRIDGE AUTHORIZED OPERATIONS`. Source filtering remains a **possible future
+   design**, which D-C explicitly does *not* approve and which is explicitly
+   *not* a substitute for caller authentication.
 7. **D-E records history as it is.** The 4 → 13 expansion remains *documented
    without a recorded authorization decision* — not an approved exception, not an
    accepted waiver.
@@ -143,7 +216,7 @@ Status vocabulary is exactly the four states the brief allows. **Every row is
 | --- | --- | --- | --- |
 | **D-A** | Interpretation of DA-03 and the creation of a new decision | DA-03 governs the *named operation set*, transport-neutrally; create a **new** decision (`DA-11`) rather than expanding DA-03's closed list | **PENDING OWNER DECISION** |
 | **D-B** | Explicit authorization of the metadata operation set | Authorize **11** metadata operations; `characters.catalog` only through D-D | **PENDING OWNER DECISION** |
-| **D-C** | `knowledge.search` | Remain unavailable under the current contract; public/shared-only source filtering recorded as a *possible future design*, not a substitute for caller authentication | **PENDING OWNER DECISION** |
+| **D-C** | `knowledge.search` | Remain unavailable under the current contract; public/shared-only source filtering recorded as a *possible future design*, not a substitute for caller authentication | **`APPROVED`** (§0) |
 | **D-D** | Private-owner metadata | Keep `scope: "private"`, keep `private_owner_excluded: true`, remove the `private_owners` count | **PENDING OWNER DECISION** |
 | **D-E** | Future authorization gate | Record the prospective rule (named-operation decision + security review + owner authorization where protected data is involved + D-07 before owner mapping); preserve 4 → 13 as undocumented authorization | **PENDING OWNER DECISION** |
 | **D-F** | Browser transport boundary | Keep loopback confinement for public operations, labelled "not authentication"; do not reuse Local API tokens in the browser | **PENDING OWNER DECISION** |
@@ -314,7 +387,7 @@ decided independently. An L2 record is required before any filter code. A varian
 that searches an owner corpus additionally requires D-07. The allowed public
 source tags must be named explicitly in any future decision.
 
-**Owner decision status:** **PENDING OWNER DECISION.**
+**Owner decision status:** **`APPROVED`** — recorded verbatim in §0 (R7-A0.09), L1 governance and design only. Resulting status: `knowledge.search = NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE AUTHORIZED OPERATIONS`. No implementation, filter, authentication, authorization, route, allowlist, or UI change is authorized.
 
 ---
 
@@ -528,19 +601,21 @@ runtime state is exactly what R7-A0.06 measured.
 
 ## 5. Authorization and privacy implications
 
-### 5.1 If all six are approved as proposed
+### 5.1 What is approved today, and what approval would add
 
-- Eleven operations become **authorized at L1 design**; `characters.catalog`
-  becomes authorized once D-D is approved; `knowledge.search` remains outside the
-  set.
+- **Approved today: D-C only.** `knowledge.search` is `NOT AUTHORIZED — EXCLUDED`.
+- If D-A and D-B are approved as proposed, eleven operations become **authorized at
+  L1 design**; `characters.catalog` becomes authorized once D-D is approved; and
+  `knowledge.search` stays outside the set — D-C already settles that.
 - A **prospective gate** governs every future addition.
 - The confinement model is **recorded as confinement**, not as authentication.
 - **No runtime change of any kind** follows automatically. Every code change still
   needs its own L2 record, and nothing owner-scoped moves without D-07.
 
-### 5.2 If they are deferred or rejected
+### 5.2 If the remaining five are deferred or rejected
 
-- The runtime state does not change (thirteen exposed, all unclassified).
+- The runtime state does not change (thirteen exposed, all unclassified); D-C's
+  exclusion is a governance decision, and it too changes no runtime behaviour.
 - UI development on the surface continues to rest on an unauthorized basis, which
   is the status quo R7-A0.06 measured.
 - Nothing breaks; nothing is enabled.
@@ -602,7 +677,8 @@ conventions.
 1. **The owner states the decision**, in their own words, per decision ID
    (D-A … D-F). Partial decisions are allowed; an unstated decision stays
    `PENDING OWNER DECISION`.
-2. **The wording is recorded verbatim** — the DA-03 precedent
+2. **The wording is recorded verbatim** — applied for D-C in §0, and the DA-03
+   precedent
    («أوافق على DA-03 بصيغته الحالية، وأسمح بدمجه وثائقيًا في المشروع.») is the
    standard. No paraphrase replaces the owner's words.
 3. **The status changes only to one of** `APPROVED`, `REJECTED`, `DEFERRED`,
@@ -631,9 +707,15 @@ conventions.
 
 ## 8. Explicit non-authorization statement
 
-- This document **records no approval**. All six decisions are
-  `PENDING OWNER DECISION`. No owner wording, signature, date, or identity was
-  invented, and none was supplied for D-A … D-F in this phase.
+- This document **records exactly one approval: D-C** (§0), verbatim, at L1 —
+  and nothing else. **D-A, D-B, D-D, D-E, and D-F remain `PENDING OWNER
+  DECISION`.** No signature, date, or identity was invented, and no wording was
+  invented for the five that remain open.
+- **D-C authorizes no implementation.** It records that `knowledge.search` is
+  `NOT AUTHORIZED — EXCLUDED FROM BROWSER BRIDGE AUTHORIZED OPERATIONS`; it does
+  not authorize source filtering, content exclusion, caller authentication,
+  source-level authorization, memory-owner authorization, or any route, allowlist,
+  authentication, authorization, or UI change.
 - It does **not** authorize runtime implementation of anything: not the
   `knowledge.search` filter, not a metadata output change, not a route or
   allowlist edit, not authentication, not a resolver.
@@ -661,17 +743,20 @@ conventions.
 | --- | --- | --- | --- | --- |
 | 1 | Supply wording for **D-A** (and with it, allocate the identifier) | yes | none | D-A |
 | 2 | Supply wording for **D-B** (eleven operations) | yes | none | D-A |
-| 3 | Supply wording for **D-C** — the hold is the recommended default and needs no design work | yes | none | independent |
+| 3 | ~~Supply wording for **D-C**~~ — **`APPROVED`** in R7-A0.09 (§0) | done | none | closed |
 | 4 | Supply wording for **D-D**, including the `shareable_owners` question | yes | later, under L2 | independent |
 | 5 | Supply wording for **D-E** (the prospective gate) | yes | none | D-A |
 | 6 | Supply wording for **D-F** (the confinement model) | yes | none | D-A |
-| 7 | Record the approved decisions in the register (`2I` + §7 + index) | — | none | steps 1–6 |
-| 8 | Only then: an L2 record for the `knowledge.search` filter, and another for the metadata output change | — | yes | the decisions above |
-| 9 | D-07 remains a separate track: independent review appointed but not performed; acceptance pending | yes | none | D-07 |
+| 7 | **When D-A is approved:** allocate the identifier and record `DA-11` in the register (`2I` + §7 + index). D-C alone needs no register entry (different namespace) | — | none | D-A |
+| 8 | **Enforce D-C** with an L2 record: withdraw `knowledge.search` from the runtime allowlist and stop the interface using it (the *filter* is **not** approved by D-C and needs its own decision) | — | yes | D-C + L2 |
+| 9 | Separately, and only under the later decisions: an L2 record for the metadata output change (D-D) | — | yes | D-D |
+| 10 | D-07 remains a separate track: independent review appointed but not performed; acceptance pending | yes | none | D-07 |
 
-**Recommended immediate action:** D-C, because it requires no design work, no
-dependency, and no code — and it removes the only content-bearing operation from
-the question of what may be built on next.
+**Recommended immediate action:** **D-D** — it is independent of D-A, needs no
+design work, and it is the remaining privacy question on an operation the UI
+already displays. **D-C is closed:** it needs no design work, no dependency, and
+no code, and it has already removed the only content-bearing operation from the
+question of what may be built on next.
 
 ---
 
@@ -681,12 +766,12 @@ the question of what may be built on next.
 | --- | --- | --- | --- |
 | D-A | `PENDING OWNER DECISION` | D-B, D-E, D-F | — |
 | D-B | `PENDING OWNER DECISION` | UI work on the 11 | D-A (and D-D for the 12th) |
-| D-C | `PENDING OWNER DECISION` | any new search workflow | — |
+| D-C | **`APPROVED`** (§0) — L1 governance only | any new search workflow (excluded) | — |
 | D-D | `PENDING OWNER DECISION` | `characters.catalog` | — |
 | D-E | `PENDING OWNER DECISION` | future operation additions | D-A |
 | D-F | `PENDING OWNER DECISION` | the confinement wording | D-A |
 
-**Recorded approvals: 0 of 6. Runtime changes: 0.**
+**Recorded approvals: 1 of 6 (D-C). Runtime changes: 0.**
 
 ## Appendix B — Files inspected
 
