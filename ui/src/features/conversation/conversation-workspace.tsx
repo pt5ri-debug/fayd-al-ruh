@@ -12,7 +12,9 @@ import {
 import { useMemo, useState } from 'react'
 
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
-import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { PageHeader } from '@/components/layout/page-header'
+import { BoundaryList } from '@/components/layout/workspace-panels'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -154,7 +156,7 @@ export function ConversationWorkspace() {
   }, [direction, locale, query, scopedModes, sortKey, t])
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-workspace="conversation">
       <PageHeader
         eyebrow={t('conversation.eyebrow')}
         title={t('conversation.title')}
@@ -180,12 +182,11 @@ export function ConversationWorkspace() {
               details={[t('conversation.unavailable.reasonOwner'), t('conversation.unavailable.reasonHealthOnly')]}
             />
 
-            <div className="flex min-h-44 flex-col justify-center rounded-xl border border-dashed bg-muted/25 p-6 text-center">
-              <p className="text-sm font-medium">{t('conversation.canvas.emptyTitle')}</p>
-              <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-                {t('conversation.canvas.emptyDescription')}
-              </p>
-            </div>
+            <EmptyState
+              title={t('conversation.canvas.emptyTitle')}
+              description={t('conversation.canvas.emptyDescription')}
+              className="min-h-44 justify-center"
+            />
 
             <label htmlFor="conversation-draft" className="text-sm font-medium">
               {t('conversation.composer.label')}
@@ -271,19 +272,12 @@ export function ConversationWorkspace() {
         </Card>
       </div>
 
-      <section className="space-y-4" aria-label={t('conversation.boundaries.title')}>
-        <SectionHeading
-          title={t('conversation.boundaries.title')}
-          description={t('conversation.boundaries.description')}
-        />
-        <div className="grid gap-4 md:grid-cols-3">
-          {BOUNDARIES.map((key) => (
-            <div key={key} className="rounded-xl border bg-card p-4 text-sm leading-6 text-muted-foreground">
-              {t(key)}
-            </div>
-          ))}
-        </div>
-      </section>
+      <WorkspaceSection
+        title={t('conversation.boundaries.title')}
+        description={t('conversation.boundaries.description')}
+      >
+        <BoundaryList items={BOUNDARIES.map((key) => t(key))} columns="one" />
+      </WorkspaceSection>
     </div>
   )
 }

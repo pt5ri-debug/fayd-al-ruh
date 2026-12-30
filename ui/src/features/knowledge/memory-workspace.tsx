@@ -7,23 +7,23 @@ import {
   LockKeyhole,
   Network,
   ScrollText,
-  ShieldCheck,
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
-import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { PageHeader } from '@/components/layout/page-header'
+import { BoundaryList, InsetPanel } from '@/components/layout/workspace-panels'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { UnavailableState } from '@/components/ui/states'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import { loadMemoryStatus } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
-import type { TranslationKey } from '@/lib/i18n/translations'
+import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
 type MemoryScope = 'durable' | 'runtime'
 type MemoryFilter = 'all' | MemoryScope
@@ -58,22 +58,21 @@ function MemoryStatusPanel() {
     >
       {data ? (
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('memory.readmodel.storage')}</p>
-            <div className="mt-2 flex items-center gap-2">
+          <InsetPanel title={t('memory.readmodel.storage')}>
+            <div className="flex flex-wrap items-center gap-2">
               <ReadModelBadge
                 label={t(data.storage.present ? 'readmodel.present' : 'readmodel.absent')}
                 tone={data.storage.present ? 'success' : 'outline'}
               />
               <span className="font-mono text-xs text-muted-foreground">
-                schema {data.storage.schema_version}
+                {formatMessage(t('readmodel.schemaVersion'), {
+                  version: data.storage.schema_version,
+                })}
               </span>
             </div>
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('memory.readmodel.knowledge')}</p>
+          </InsetPanel>
+          <InsetPanel title={t('memory.readmodel.knowledge')}>
             <ReadModelRows
-              className="mt-2"
               rows={[
                 {
                   label: t('memory.readmodel.knowledgeBase'),
@@ -85,16 +84,15 @@ function MemoryStatusPanel() {
                 },
               ]}
             />
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('memory.readmodel.access')}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+          </InsetPanel>
+          <InsetPanel title={t('memory.readmodel.access')}>
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="warning">{t('readmodel.blocked.d07')}</Badge>
               <span className="text-xs text-muted-foreground">
                 {t('memory.readmodel.privateExcluded')}
               </span>
             </div>
-          </div>
+          </InsetPanel>
           <div className="md:col-span-3">
             <p className="mb-2 text-sm font-medium">{t('memory.readmodel.categories')}</p>
             <div className="flex flex-wrap gap-2">
@@ -113,17 +111,9 @@ function MemoryStatusPanel() {
 function KnowledgeSearchClosedNote() {
   const { t } = useI18n()
   return (
-    <Card className="border-dashed">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <LockKeyhole className="size-4 text-muted-foreground" aria-hidden="true" />
-          <CardTitle>{t('memory.knowledgeExcluded.title')}</CardTitle>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm leading-6 text-muted-foreground">{t('memory.knowledgeExcluded.body')}</p>
-      </CardContent>
-    </Card>
+    <InsetPanel icon={LockKeyhole} title={t('memory.knowledgeExcluded.title')}>
+      <p className="text-muted-foreground">{t('memory.knowledgeExcluded.body')}</p>
+    </InsetPanel>
   )
 }
 
@@ -150,7 +140,7 @@ export function MemoryWorkspace() {
   const visibleStores = MEMORY_STORES.filter((store) => filter === 'all' || store.scope === filter)
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-workspace="memory">
       <PageHeader
         eyebrow={t('memory.eyebrow')}
         title={t('memory.title')}
@@ -168,11 +158,10 @@ export function MemoryWorkspace() {
         details={UNAVAILABLE_DETAILS.map((key) => t(key))}
       />
 
-      <section className="space-y-4" aria-label={t('memory.stores.title')}>
-        <SectionHeading
-          title={t('memory.stores.title')}
-          description={t('memory.stores.description')}
-        />
+      <WorkspaceSection
+        title={t('memory.stores.title')}
+        description={t('memory.stores.description')}
+      >
         <FilterBar
           label={t('memory.filter.label')}
           value={filter}
@@ -195,7 +184,7 @@ export function MemoryWorkspace() {
             />
           ))}
         </div>
-      </section>
+      </WorkspaceSection>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <WorkspaceCard
@@ -245,25 +234,12 @@ export function MemoryWorkspace() {
         </WorkspaceCard>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-            <CardTitle>{t('memory.isolation.title')}</CardTitle>
-          </div>
-          <p className="text-sm leading-6 text-muted-foreground">{t('memory.isolation.description')}</p>
-        </CardHeader>
-        <CardContent>
-          <ul className="grid gap-3 md:grid-cols-2">
-            {ISOLATION_RULES.map((key) => (
-              <li key={key} className="flex gap-2 rounded-lg border bg-muted/20 p-3 text-sm leading-6">
-                <LockKeyhole className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="text-muted-foreground">{t(key)}</span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+      <WorkspaceSection
+        title={t('memory.isolation.title')}
+        description={t('memory.isolation.description')}
+      >
+        <BoundaryList items={ISOLATION_RULES.map((key) => t(key))} icon={LockKeyhole} />
+      </WorkspaceSection>
     </div>
   )
 }

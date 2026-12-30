@@ -16,6 +16,8 @@ import type { WorkspaceId } from '@/app/workspaces'
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
 import { PageHeader } from '@/components/layout/page-header'
+import { BoundaryList, InsetPanel } from '@/components/layout/workspace-panels'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
@@ -142,7 +144,7 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
   const selected = rows.find((character) => character.key === selectedKey) ?? null
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-workspace="characters">
       <PageHeader
         eyebrow={t('characters.eyebrow')}
         title={t('characters.title')}
@@ -277,7 +279,7 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
                   <p className="text-sm leading-6 text-muted-foreground">
                     {t(CHARACTER_META[selected.key]?.description ?? 'characters.selection.description')}
                   </p>
-                  <div className="rounded-xl border border-warning/40 bg-warning/5 p-4">
+                  <InsetPanel tone="warning">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="warning">{t('readmodel.blocked.d07')}</Badge>
                       <span className="text-sm text-muted-foreground">
@@ -289,7 +291,7 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
                         {t('characters.selection.private')}
                       </p>
                     ) : null}
-                  </div>
+                  </InsetPanel>
                   <Button type="button" variant="outline" onClick={() => onNavigate('conversation')}>
                     {t('characters.selection.openConversation')}
                   </Button>
@@ -305,25 +307,13 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
         ) : null}
       </ReadModelCard>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <UserRoundCog className="size-4 text-primary" aria-hidden="true" />
-            <CardTitle>{t('characters.isolation.title')}</CardTitle>
-          </div>
-          <p className="text-sm leading-6 text-muted-foreground">{t('characters.isolation.description')}</p>
-        </CardHeader>
-        <CardContent>
-          <ul className="grid gap-3 md:grid-cols-2">
-            {ISOLATION_RULES.map((key) => (
-              <li key={key} className="flex gap-2 rounded-lg border bg-muted/20 p-3 text-sm leading-6">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="text-muted-foreground">{t(key)}</span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+      <WorkspaceSection
+        title={t('characters.isolation.title')}
+        description={t('characters.isolation.description')}
+        action={<UserRoundCog className="size-4 text-primary" aria-hidden="true" />}
+      >
+        <BoundaryList items={ISOLATION_RULES.map((key) => t(key))} icon={ShieldCheck} />
+      </WorkspaceSection>
     </div>
   )
 }

@@ -8822,3 +8822,29 @@ regression monitor each can refuse a change.
   and D-B — §5.3, §8, Appendix A), while the historical records (§0.1, §0.2) were
   left as written and annotated *superseded for D-D only*. No date, signature, or
   identity was invented: the owner supplied none, so the record carries none.
+
+- **R8-A0.03-F — the design system is complete across the seven React
+  workspaces.** The R8-A0.03 foundation left each workspace hand-building its
+  sections, stat boxes, policy lists, and catalog tiles. This batch adds the
+  missing primitives and wires all seven: `ui/src/components/layout/workspace-section.tsx`
+  (`WorkspaceSection`, the one `section` + `aria-label` + `SectionHeading`
+  scaffold) and `ui/src/components/layout/workspace-panels.tsx` (`InsetPanel`
+  with five tones, `StatGrid`/`StatTile`, `BoundaryList`, `NumberedSteps`, and
+  `SelectableTile`), plus `ui/src/components/ui/select-field.tsx` for the
+  toolbar's native sort control. Every workspace root now carries
+  `data-workspace="<id>"`, every primitive a stable `data-slot`, and
+  `WorkspaceReadModel` keeps `data-read-model`, so integration is auditable in
+  the DOM. Applied to Home, Conversation, Memory & knowledge, Learning,
+  Characters, Studios, and Settings. Two real contrast defects were fixed: the
+  light focus ring (`#b8860b`, 2.94:1) is now `#a97a08` (3.46:1), the light
+  `--input` border (1.38:1) is now `#948a73` (3.09:1), and the dark `--input`
+  border (1.51:1) is now `#5f7289` (3.87:1) -- all meeting the WCAG 3:1
+  non-text requirement. Boundaries untouched: no D-07, D-C, Local API, Tauri,
+  Python, schema, database, or migration change; the preview server was neither
+  started nor stopped. Evidence: `npm run typecheck` pass, `npm run lint` 0
+  errors (6 pre-existing fast-refresh warnings), `npm run test` **41 files /
+  207 tests passed**, `npm run build` pass, `pytest tests/test_desktop_ui.py
+  tests/test_ui_components_guard.py` **21 passed / 1 skipped**, `ruff` clean.
+  New tests: `ui/src/app/App.design-system.test.tsx` and
+  `ui/src/components/layout/workspace-panels.test.tsx`. Report:
+  `docs/ui/R8_A0_03_F_DESIGN_SYSTEM_COMPLETION.md`.

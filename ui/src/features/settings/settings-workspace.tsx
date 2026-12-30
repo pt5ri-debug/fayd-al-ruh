@@ -8,7 +8,8 @@ import { PreferencesForm } from '@/components/preferences-form'
 import { RuntimeDiagnosticsCard } from '@/components/runtime-diagnostics'
 import { RuntimeModeCard } from '@/components/runtime-mode'
 import { WITHHELD_OPERATIONS } from '@/lib/runtime/approved'
-import { PageHeader, SectionHeading } from '@/components/layout/page-header'
+import { PageHeader } from '@/components/layout/page-header'
+import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -137,7 +138,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
   const [tab, setTab] = useState<SettingsTab>('preferences')
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-workspace="settings">
       <PageHeader
         eyebrow={t('settings.eyebrow')}
         title={t('settings.title')}
@@ -224,11 +225,10 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         </TabsContent>
 
         <TabsContent value="capabilities">
-          <section aria-label={t('capability.map.title')} className="space-y-4">
-            <SectionHeading
-              title={t('capability.map.title')}
-              description={t('capability.map.description')}
-            />
+          <WorkspaceSection
+            title={t('capability.map.title')}
+            description={t('capability.map.description')}
+          >
             <CapabilityStatusPanel capabilities={CAPABILITIES} />
             <p className="text-xs leading-5 text-muted-foreground">{t('capability.map.note')}</p>
             <Card>
@@ -250,7 +250,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
                 </ul>
               </CardContent>
             </Card>
-          </section>
+          </WorkspaceSection>
         </TabsContent>
 
         <TabsContent value="about">
