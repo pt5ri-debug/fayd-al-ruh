@@ -487,3 +487,56 @@ def test_real_tkinter_and_react_web_run_together_and_stop_independently() -> Non
         assert engine.running_keys() == ()
     finally:
         engine.shutdown()
+
+
+def test_tkinter_window_is_the_evidence_of_readiness() -> None:
+    from core.desktop_native import NativeWindowInfo
+
+    process = FakeProcess(pid=5100)
+    engine = _engine(
+        spawn=lambda command, cwd: process,
+        tkinter_window_probe=lambda pid: NativeWindowInfo(
+            hwnd=9001, pid=pid, title="Fayd Al-Ruh", class_name="TkTopLevel", visible=True
+        ),
+    )
+    status = engine.start(SURFACE_TKINTER)
+    assert status.running
+    assert status.ready
+    assert status.native_window
+    assert status.window_title == "Fayd Al-Ruh"
+    assert "hwnd 9001" in status.evidence
+
+
+def test_a_tkinter_process_without_a_window_is_running_but_not_ready() -> None:
+    process = FakeProcess(pid=5101)
+    engine = _engine(
+        spawn=lambda command, cwd: process,
+        tkinter_window_probe=lambda _pid: None,
+    )
+    status = engine.start(SURFACE_TKINTER)
+    assert status.running
+    assert not status.ready
+    assert "no Tkinter window" in status.detail
+
+
+def test_wait_for_ready_waits_for_a_window_and_a_web_answer() -> None:
+    from core.desktop_native import NativeWindowInfo
+
+    process = FakeProcess(pid=5102)
+    calls = {"n": 0}
+
+    def window_probe(pid: int) -> NativeWindowInfo | None:
+        calls["n"] += 1
+        if calls["n"] < 2:
+            return None
+        return NativeWindowInfo(9002, pid, "Fayd Al-Ruh", "TkTopLevel", True)
+
+    engine = _engine(
+        spawn=lambda command, cwd: process,
+        tkinter_window_probe=window_probe,
+        web_health_probe=lambda _url: (True, "HTTP 200"),
+    )
+    engine.start(SURFACE_TKINTER)
+    report = engine.wait_for_ready((SURFACE_TKINTER,), timeout=2, poll_interval=0.01)
+    status = report.by_key(SURFACE_TKINTER)
+    assert status is not None and status.ready

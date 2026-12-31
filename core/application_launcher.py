@@ -27,6 +27,9 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,6 +145,8 @@ class SurfaceStatus:
     url: str = ""
     native_window: bool = False
     window_title: str = ""
+    ready: bool = False
+    evidence: str = ""
 
     @property
     def running(self) -> bool:
@@ -159,6 +164,8 @@ class SurfaceStatus:
             "url": self.url,
             "native_window": self.native_window,
             "window_title": self.window_title,
+            "ready": self.ready,
+            "evidence": self.evidence,
         }
 
 
@@ -181,6 +188,10 @@ class LauncherReport:
     @property
     def failures(self) -> tuple[SurfaceStatus, ...]:
         return tuple(status for status in self.statuses if status.state == STATE_FAILED)
+
+    @property
+    def ready(self) -> tuple[SurfaceStatus, ...]:
+        return tuple(status for status in self.statuses if status.ready)
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -206,6 +217,33 @@ def _npm_command() -> list[str]:
         if npm.lower().endswith((".cmd", ".bat")):
             return ["cmd", "/c", npm]
     return ["npm"]
+
+
+def _default_tkinter_window_probe(pid: int) -> NativeWindowInfo | None:
+    if not IS_WINDOWS:
+        return None
+    return native_window_for_process(pid, title_contains="Fayd Al-Ruh")
+
+
+def probe_web_ready(url: str, *, timeout: float = 1.0) -> tuple[bool, str]:
+    """Probe the served workspace with a real HTTP GET (never a process guess)."""
+    if not url:
+        return False, "The web surface has no URL."
+    parts = urllib.parse.urlsplit(url)
+    base = f"{parts.scheme}://{parts.netloc}/"
+    request = urllib.request.Request(base, method="GET", headers={"Accept": "text/html"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            status = int(response.status)
+            content_type = response.headers.get_content_type()
+            body = response.read(64)
+    except (OSError, urllib.error.URLError) as error:
+        return False, f"The HTTP probe failed: {error}"
+    if status != 200:
+        return False, f"The HTTP probe answered {status}."
+    if content_type != "text/html" or b"<" not in body:
+        return False, "The HTTP probe did not return the built HTML workspace."
+    return True, f"HTTP 200 from {base}."
 
 
 def _default_spawn(command: Sequence[str], *, cwd: Path) -> ProcessHandle:
@@ -321,6 +359,8 @@ class UnifiedLauncher:
         web_probe: Callable[[], Availability] | None = None,
         desktop_probe: Callable[[], Availability] | None = None,
         window_probe: Callable[[int], NativeWindowInfo | None] | None = None,
+        tkinter_window_probe: Callable[[int], NativeWindowInfo | None] | None = None,
+        web_health_probe: Callable[[str], tuple[bool, str]] | None = None,
         open_browser: bool = False,
         stop_timeout: float = DEFAULT_STOP_TIMEOUT,
     ) -> None:
@@ -330,6 +370,8 @@ class UnifiedLauncher:
         self._window_probe = window_probe or (
             native_window_for_process if IS_WINDOWS else (lambda _pid: None)
         )
+        self._tkinter_window_probe = tkinter_window_probe or _default_tkinter_window_probe
+        self._web_health_probe = web_health_probe or (lambda url: probe_web_ready(url))
         self._probes = {
             SURFACE_TKINTER: tkinter_probe or tkinter_availability,
             SURFACE_REACT_WEB: web_probe or (lambda: web_availability(self.root)),
@@ -391,6 +433,35 @@ class UnifiedLauncher:
             self.start(key)
         return self.statuses()
 
+    def wait_for_ready(
+        self,
+        keys: Iterable[str] | None = None,
+        *,
+        timeout: float = 60.0,
+        poll_interval: float = DEFAULT_POLL_INTERVAL,
+    ) -> LauncherReport:
+        """Wait until every requested surface has *evidence* of readiness.
+
+        ``running`` alone is not enough: Tkinter and React Desktop need a real
+        window, and React Web needs a real HTTP answer. A failed or unavailable
+        surface stops the wait, so a caller can report the others' state.
+        """
+        selected = tuple(keys or SURFACE_KEYS)
+        deadline = time.monotonic() + max(timeout, 0.0)
+        while True:
+            report = self.statuses()
+            chosen = [status for status in report.statuses if status.key in selected]
+            if chosen and all(status.ready for status in chosen):
+                return report
+            if any(status.state in {STATE_FAILED, STATE_EXITED, STATE_UNAVAILABLE} for status in chosen):
+                return report
+            if time.monotonic() >= deadline:
+                return report
+            time.sleep(poll_interval)
+
+    def ready_keys(self) -> tuple[str, ...]:
+        return tuple(key for key in SURFACE_KEYS if self.status(key).ready)
+
     def stop(self, key: str) -> bool:
         """Stop a surface **only if this launcher owns it**."""
         if key == SURFACE_REACT_WEB:
@@ -435,7 +506,11 @@ class UnifiedLauncher:
         if handle is not None:
             code = handle.poll()
             if code is None:
-                window = self._window_probe(handle.pid) if key == SURFACE_REACT_DESKTOP else None
+                window = None
+                if key == SURFACE_TKINTER:
+                    window = self._tkinter_window_probe(handle.pid)
+                elif key == SURFACE_REACT_DESKTOP:
+                    window = self._window_probe(handle.pid)
                 if window is not None:
                     return SurfaceStatus(
                         key=key,
@@ -450,19 +525,23 @@ class UnifiedLauncher:
                         pid=handle.pid,
                         native_window=True,
                         window_title=window.title,
+                        ready=True,
+                        evidence=f"native window '{window.title}' (hwnd {window.hwnd})",
                     )
-                if key == SURFACE_REACT_DESKTOP:
+                if key in {SURFACE_TKINTER, SURFACE_REACT_DESKTOP}:
+                    label = "Tkinter" if key == SURFACE_TKINTER else "native"
                     return SurfaceStatus(
                         key=key,
                         title=spec.title,
                         state=STATE_RUNNING,
                         detail=(
-                            f"Started by this launcher (pid {handle.pid}); the dev process is "
-                            "running but no native window is open yet."
+                            f"Started by this launcher (pid {handle.pid}); the process is "
+                            f"running but no {label} window is open yet."
                         ),
                         available=True,
                         owned=True,
                         pid=handle.pid,
+                        evidence="process running; no window evidence yet",
                     )
                 return SurfaceStatus(
                     key=key,
@@ -582,14 +661,32 @@ class UnifiedLauncher:
         session = self._web
         if session is not None:
             if self._web_running(session):
+                url = getattr(session, "url", "")
+                ready, evidence = self._web_health_probe(url)
+                if ready:
+                    return SurfaceStatus(
+                        key=spec.key,
+                        title=spec.title,
+                        state=STATE_RUNNING,
+                        detail=(
+                            "Served by this launcher; the Local API was not started. "
+                            f"{evidence}"
+                        ),
+                        available=True,
+                        owned=True,
+                        url=url,
+                        ready=True,
+                        evidence=evidence,
+                    )
                 return SurfaceStatus(
                     key=spec.key,
                     title=spec.title,
                     state=STATE_RUNNING,
-                    detail="Served by this launcher; the Local API was not started.",
+                    detail=f"The server is running but is not answering yet. {evidence}",
                     available=True,
                     owned=True,
-                    url=getattr(session, "url", ""),
+                    url=url,
+                    evidence=evidence,
                 )
             self._web = None
         if spec.key in self._failures:
@@ -636,15 +733,7 @@ class UnifiedLauncher:
                 owned=False,
             )
         self._web = session
-        return SurfaceStatus(
-            key=spec.key,
-            title=spec.title,
-            state=STATE_RUNNING,
-            detail="Served by this launcher; the Local API was not started.",
-            available=True,
-            owned=True,
-            url=getattr(session, "url", ""),
-        )
+        return self._web_status(spec, Availability(True, "started"))
 
     def _stop_web(self) -> bool:
         session = self._web

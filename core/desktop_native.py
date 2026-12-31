@@ -73,6 +73,28 @@ if IS_WINDOWS:  # pragma: no cover - exercised by the Windows CI job
     user32.GetWindowThreadProcessId.restype = wintypes.DWORD
     user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user32.PostMessageW.restype = wintypes.BOOL
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.GetWindowRect.restype = wintypes.BOOL
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.IsIconic.restype = wintypes.BOOL
+    user32.IsZoomed.argtypes = [wintypes.HWND]
+    user32.IsZoomed.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.GetForegroundWindow.argtypes = []
+    user32.GetForegroundWindow.restype = wintypes.HWND
     kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
     kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
     kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
@@ -205,6 +227,91 @@ def close_window(hwnd: int) -> bool:
     if not _is_windows():
         return False
     return bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+
+
+@dataclass(frozen=True)
+class WindowRect:
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+    @property
+    def width(self) -> int:
+        return max(0, self.right - self.left)
+
+    @property
+    def height(self) -> int:
+        return max(0, self.bottom - self.top)
+
+    def as_dict(self) -> dict[str, int]:
+        return {
+            "left": self.left,
+            "top": self.top,
+            "right": self.right,
+            "bottom": self.bottom,
+            "width": self.width,
+            "height": self.height,
+        }
+
+
+def window_rect(hwnd: int) -> WindowRect | None:
+    """The outer rectangle of a window, or ``None`` off Windows."""
+    if not _is_windows():
+        return None
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return None
+    return WindowRect(rect.left, rect.top, rect.right, rect.bottom)
+
+
+def resize_window(hwnd: int, width: int, height: int) -> bool:
+    """Resize a window without activating or reordering it."""
+    if not _is_windows() or width <= 0 or height <= 0:
+        return False
+    SWP_NOZORDER = 0x0004
+    SWP_NOACTIVATE = 0x0010
+    return bool(
+        user32.SetWindowPos(hwnd, None, 0, 0, int(width), int(height), SWP_NOZORDER | SWP_NOACTIVATE)
+    )
+
+
+def minimize_window(hwnd: int) -> bool:
+    if not _is_windows():
+        return False
+    return bool(user32.ShowWindow(hwnd, 6))  # SW_MINIMIZE
+
+
+def maximize_window(hwnd: int) -> bool:
+    if not _is_windows():
+        return False
+    return bool(user32.ShowWindow(hwnd, 3))  # SW_MAXIMIZE
+
+
+def restore_window(hwnd: int) -> bool:
+    if not _is_windows():
+        return False
+    return bool(user32.ShowWindow(hwnd, 9))  # SW_RESTORE
+
+
+def window_is_minimized(hwnd: int) -> bool:
+    return bool(_is_windows() and user32.IsIconic(hwnd))
+
+
+def window_is_maximized(hwnd: int) -> bool:
+    return bool(_is_windows() and user32.IsZoomed(hwnd))
+
+
+def focus_window(hwnd: int) -> bool:
+    if not _is_windows():
+        return False
+    return bool(user32.SetForegroundWindow(hwnd))
+
+
+def foreground_window() -> int:
+    if not _is_windows():
+        return 0
+    return int(user32.GetForegroundWindow())
 
 
 def descendant_pids(root_pid: int) -> set[int]:

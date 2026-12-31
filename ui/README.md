@@ -250,6 +250,23 @@ ui/
   src-tauri/             Tauri 2 shell (no custom commands)
 ```
 
+## UI acceptance
+
+`ui/scripts/ui-acceptance.mjs` drives an already-running surface through the
+Chrome DevTools Protocol. It adds no dependency and starts no server; the Windows
+workflow starts React Web with Microsoft Edge and React Desktop with WebView2,
+then runs it against each endpoint.
+
+It opens all seven workspaces by their own navigation labels, asserts each
+design-system root and its content, opens all seven again in Arabic, and checks
+light, dark, and system themes. It fails on any JavaScript exception or
+`console.error`. It never reads a token, an owner record, or the Local API.
+
+```bash
+node ui/scripts/ui-acceptance.mjs --port 9222 --surface web
+node ui/scripts/ui-acceptance.mjs --port 9223 --surface desktop
+```
+
 ## Accessibility scope
 
 The foundation implements semantic landmarks, a skip link, keyboard-operable
