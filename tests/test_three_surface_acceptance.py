@@ -145,8 +145,10 @@ def test_process_alive_is_false_for_a_pid_that_does_not_exist() -> None:
 
 
 def test_probe_web_ready_requires_the_built_html_workspace() -> None:
-    from core.desktop_ui import launch_ui
+    from core.desktop_ui import launch_ui, ui_assets
 
+    if not ui_assets().ready:
+        pytest.skip("the React bundle is not built in this environment")
     session = launch_ui(open_browser=False, port=0, start_local_api=False)
     try:
         ok, evidence = probe_web_ready(session.url)
