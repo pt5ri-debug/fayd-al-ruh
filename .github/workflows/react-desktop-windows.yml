@@ -156,17 +156,23 @@ jobs:
         run: |
           $app = Get-ChildItem "ui/src-tauri/target/release/*.exe" -File | Select-Object -First 1
           if ($null -eq $app) { throw "No desktop executable was built" }
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9223"
-          $desktop = Start-Process $app.FullName -PassThru
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9223 --remote-allow-origins=*"
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:TEMP "fayd-webview2-acceptance"
+          $desktop = Start-Process -FilePath $app.FullName -WorkingDirectory $app.DirectoryName -PassThru
           try {
             $cdp = $false
-            for ($i = 0; $i -lt 90; $i++) {
+            for ($i = 0; $i -lt 60; $i++) {
               try { $null = Invoke-WebRequest "http://127.0.0.1:9223/json/version" -UseBasicParsing -TimeoutSec 2; $cdp = $true; break } catch { Start-Sleep -Seconds 1 }
             }
-            if (-not $cdp) { throw "WebView2 CDP did not answer on 9223" }
+            if (-not $cdp) {
+              $desktop.Refresh()
+              if ($desktop.HasExited) { throw "React Desktop exited with code $($desktop.ExitCode) before WebView2 CDP answered" }
+              throw "WebView2 CDP did not answer on 9223"
+            }
             node ui/scripts/ui-acceptance.mjs --port 9223 --surface desktop
             if ($LASTEXITCODE -ne 0) { throw "React Desktop UI acceptance failed" }
           } finally {
             Stop-Process -Id $desktop.Id -Force -ErrorAction SilentlyContinue
             Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
+            Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER -ErrorAction SilentlyContinue
           }
