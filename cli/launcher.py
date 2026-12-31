@@ -64,6 +64,12 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="start, report, then stop only what this launcher started",
     )
+    start.add_argument(
+        "--wait",
+        action="store_true",
+        help="wait until every started surface has evidence of readiness",
+    )
+    start.add_argument("--timeout", type=float, default=60.0, help="readiness timeout in seconds")
     start.add_argument("--json", action="store_true", help="print the report as JSON")
 
     subparsers.add_parser("surfaces", help="list the three independent interfaces")
@@ -157,7 +163,10 @@ def _selected_keys(args: argparse.Namespace) -> list[str]:
 
 def _start(args: argparse.Namespace) -> int:
     launcher = UnifiedLauncher(open_browser=not bool(args.no_browser))
-    report = launcher.start_all(_selected_keys(args))
+    selected = _selected_keys(args)
+    report = launcher.start_all(selected)
+    if args.wait:
+        report = launcher.wait_for_ready(selected, timeout=float(args.timeout))
     _print_report(report, json_output=bool(args.json))
 
     if not report.running:
@@ -189,7 +198,10 @@ def _print_report(report: LauncherReport, *, json_output: bool) -> None:
         return
     print("Fayd Al-Ruh — Unified Launcher session")
     for status in report.statuses:
-        marker = "running" if status.state == STATE_RUNNING else status.state
+        if status.state == STATE_RUNNING:
+            marker = "ready" if status.ready else "running (not ready)"
+        else:
+            marker = status.state
         print(f"  {status.title:<20} {marker:<12} {status.detail}")
         if status.url:
             print(f"  {'':<20} {status.url}")

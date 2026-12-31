@@ -174,6 +174,13 @@ def run_react_desktop(argv: Sequence[str] = ()) -> int:
     return react_desktop_main(list(argv))
 
 
+def run_three_surface(argv: Sequence[str] = ()) -> int:
+    """Prove the three surfaces run concurrently and independently."""
+    from cli.three_surface import main as three_surface_main
+
+    return three_surface_main(list(argv))
+
+
 def run_voice(argv: Sequence[str] = ()) -> int:
     """Run one voice turn through the assistant (transcript in, WAV out)."""
     return _run_module("ai.voice", argv)
@@ -664,6 +671,11 @@ MENU: tuple[tuple[str, Action, Sequence[str]], ...] = (
         "React Desktop: check Windows readiness and prove the native window",
         run_react_desktop,
         ("status",),
+    ),
+    (
+        "Three-surface acceptance: prove Tkinter, React Web, and React Desktop run together",
+        run_three_surface,
+        ("--timeout", "120"),
     ),
     ("Local API: status, start/stop, configuration, and token lifecycle", run_api, ("status",)),
     ("One voice turn", run_voice, ("--write-wav", "voice-turn.wav", "water")),
@@ -1195,6 +1207,7 @@ __all__ = [
     "run_selfcheck",
     "run_shared_models",
     "run_tashkeel",
+    "run_three_surface",
     "run_train",
     "run_ultron",
     "run_ultron_chat",

@@ -54,6 +54,14 @@ class LauncherService:
     def stop_all(self) -> tuple[str, ...]:
         return self._launcher.stop_all()
 
+    def wait_for_ready(
+        self,
+        keys: list[str] | None = None,
+        *,
+        timeout: float = 30.0,
+    ) -> LauncherReport:
+        return self._launcher.wait_for_ready(keys, timeout=timeout)
+
     def shutdown(self) -> None:
         self._launcher.shutdown()
 
@@ -67,6 +75,8 @@ class LauncherService:
                 "available": status.available,
                 "owned": status.owned,
                 "url": status.url,
+                "ready": status.ready,
+                "evidence": status.evidence,
             }
             for status in self.statuses().statuses
         ]

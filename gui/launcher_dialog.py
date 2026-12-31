@@ -260,6 +260,7 @@ class LauncherDialog:
             report = None
             with best_effort("start the launcher surfaces"):
                 report = self.service.start_all(list(keys))
+                report = self.service.wait_for_ready(list(keys))
             self._post(lambda: self._after_action(report))
 
         threading.Thread(target=work, name="fayd-launcher-start", daemon=True).start()
@@ -333,8 +334,11 @@ class LauncherDialog:
             card = self._cards.get(status.key)
             if card is None:
                 continue
+            label = _STATE_TITLES.get(status.state, status.state)
+            if status.running:
+                label = "Ready" if status.ready else "Running (not ready)"
             card["state"].configure(
-                text=_STATE_TITLES.get(status.state, status.state),
+                text=label,
                 fg=self._state_colour(status.state),
             )
             detail = status.detail
