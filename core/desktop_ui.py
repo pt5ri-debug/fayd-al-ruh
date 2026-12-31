@@ -74,6 +74,9 @@ from core.desktop_runtime import DesktopRuntime
 DEFAULT_HOST = "127.0.0.1"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 WILDCARD_HOSTS = frozenset({"0.0.0.0", "::", ""})
+#: ``BaseServer.shutdown()`` waits for ``serve_forever`` to notice the request.
+#: The stdlib default poll interval is 0.5 s, which made every stop take ~502 ms.
+SERVER_POLL_INTERVAL = 0.05
 #: The preview binds loopback like every other local service. A container or a
 #: forwarded port passes ``--host 0.0.0.0`` explicitly; nothing widens by default.
 PREVIEW_HOST = DEFAULT_HOST
@@ -684,6 +687,7 @@ class DesktopUiServer:
         self._httpd.daemon_threads = True
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
+            kwargs={"poll_interval": SERVER_POLL_INTERVAL},
             name="fayd-desktop-ui",
             daemon=True,
         )
