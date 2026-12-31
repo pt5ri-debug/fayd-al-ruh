@@ -5,7 +5,10 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -150,6 +153,105 @@ def test_the_launcher_serves_only_the_built_files_on_loopback(tmp_path: Path) ->
         connection.close()
     finally:
         server.stop()
+
+
+def test_stopping_releases_the_port_and_leaves_no_owned_thread(tmp_path: Path) -> None:
+    server = DesktopUiServer(ui_assets(ui_dir=_source(tmp_path)), port=0)
+    server.start()
+    port = server.port
+    try:
+        with urllib.request.urlopen(server.url, timeout=5) as response:
+            assert response.status == 200
+    finally:
+        server.stop()
+
+    assert server.running is False
+    assert not any(thread.name == "fayd-desktop-ui" for thread in threading.enumerate())
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        probe.bind(("127.0.0.1", port))
+    finally:
+        probe.close()
+
+
+def test_stop_is_idempotent_and_closes_a_server_that_never_started(tmp_path: Path) -> None:
+    assets = ui_assets(ui_dir=_source(tmp_path))
+    server = DesktopUiServer(assets, port=0)
+    server.stop()
+    server.stop()
+    assert server.running is False
+
+    failed = DesktopUiServer(assets, port=0)
+
+    def fail_to_start() -> None:
+        raise RuntimeError("thread start failed")
+
+    failed._thread.start = fail_to_start  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="thread start failed"):
+        failed.start()
+    failed.stop()
+    failed.stop()
+    assert failed.running is False
+
+
+def test_stop_does_not_wait_for_the_stdlib_half_second_poll(tmp_path: Path) -> None:
+    """The old 0.5 s serve_forever poll made every stop take about 502 ms."""
+    server = DesktopUiServer(ui_assets(ui_dir=_source(tmp_path)), port=0)
+    server.start()
+    try:
+        started = time.perf_counter()
+        server.stop()
+        elapsed = time.perf_counter() - started
+    finally:
+        server.stop()
+
+    assert desktop_ui.SERVER_POLL_INTERVAL < 0.5
+    assert elapsed < 0.3, f"stop still waited {elapsed * 1000:.1f} ms"
+
+
+def test_stopping_one_server_does_not_close_an_unrelated_listener(tmp_path: Path) -> None:
+    other = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    other.bind(("127.0.0.1", 0))
+    other.listen(1)
+    other_port = other.getsockname()[1]
+    server = DesktopUiServer(ui_assets(ui_dir=_source(tmp_path)), port=0)
+    try:
+        server.start()
+        server.stop()
+        connection = socket.create_connection(("127.0.0.1", other_port), timeout=2)
+        connection.close()
+    finally:
+        server.stop()
+        other.close()
+
+
+def test_ctrl_c_stops_the_launch_and_returns_cleanly(tmp_path: Path, monkeypatch) -> None:
+    from cli import desktop_ui as cli_ui
+
+    class _Assets:
+        dist_dir = tmp_path
+        asset_count = 1
+
+    class _Server:
+        def wait(self) -> None:
+            raise KeyboardInterrupt
+
+    class _Launch:
+        assets = _Assets()
+        url = "http://127.0.0.1:8765/#/home"
+        browser_opened = False
+        server = _Server()
+        stopped = False
+
+        def stop(self) -> None:
+            self.stopped = True
+
+    launch = _Launch()
+    monkeypatch.setattr(cli_ui, "launch_ui", lambda **options: launch)
+    assert cli_ui.main(["open", "--no-local-api"]) == 0
+    assert launch.stopped is True
 
 
 def test_only_loopback_bind_hosts_are_accepted(tmp_path: Path) -> None:
