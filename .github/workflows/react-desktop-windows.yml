@@ -89,7 +89,7 @@ jobs:
 
       - name: Build the desktop app (no installers)
         working-directory: ui
-        run: npm run tauri:build -- --no-bundle
+        run: npm run tauri:build -- --no-bundle --config ./src-tauri/tauri.acceptance.conf.json
 
       - name: Show the built executable
         shell: pwsh
@@ -156,8 +156,6 @@ jobs:
         run: |
           $app = Get-ChildItem "ui/src-tauri/target/release/*.exe" -File | Select-Object -First 1
           if ($null -eq $app) { throw "No desktop executable was built" }
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9223 --remote-allow-origins=*"
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:TEMP "fayd-webview2-acceptance"
           $desktop = Start-Process -FilePath $app.FullName -WorkingDirectory $app.DirectoryName -PassThru
           try {
             $cdp = $false
@@ -173,6 +171,4 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "React Desktop UI acceptance failed" }
           } finally {
             Stop-Process -Id $desktop.Id -Force -ErrorAction SilentlyContinue
-            Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
-            Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER -ErrorAction SilentlyContinue
           }
