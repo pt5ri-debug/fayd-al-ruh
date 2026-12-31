@@ -8928,24 +8928,32 @@ regression monitor each can refuse a change.
   `three-surface`/`three-surface-acceptance`) and
   `python -m core.three_surface_acceptance`. `core/native_window_acceptance.py`
   extends the native proof from "the window opened" to "the window behaves":
-  resize, minimize, restore, maximize, restore, take focus, and close with
-  `WM_CLOSE` and exit 0; keyboard/Tab traversal is reported `NOT VERIFIED`
-  because no approved in-app automation channel exists. `core/desktop_native.py`
+  resize, minimize, restore, maximize, restore, and close with `WM_CLOSE` and
+  exit 0; keyboard/Tab traversal and native focus are reported `NOT VERIFIED`
+  because no approved in-app automation channel exists and a hosted runner has
+  no interactive foreground (the attempt and reason are recorded, and focus is
+  not counted as a structural pass). `core/desktop_native.py`
   gained `WindowRect`/`window_rect`/`resize_window`/`minimize_window`/
   `maximize_window`/`restore_window`/`window_is_minimized`/`window_is_maximized`/
   `focus_window`/`foreground_window`. The Windows workflow
   (`.github/workflows/react-desktop-windows.yml`) now installs Python runtime
   dependencies and runs the three-surface acceptance, the native-window
   behaviour proof, and a real-browser UI acceptance in **both** React Web
-  (Microsoft Edge headless + CDP) and React Desktop (WebView2 CDP via a
-  test-only runtime argument): `ui/scripts/ui-acceptance.mjs` opens all seven
-  workspaces, asserts each design-system root and its content, switches to
-  Arabic RTL and back, and checks light/dark/system themes with zero JavaScript
-  errors. The same script passed locally against React Web in real Chromium
-  (seven workspaces, RTL/LTR, light/dark/system, zero console errors). Boundaries
-  are unchanged: no Tauri command, only `core:default`, the same CSP, no Local
-  API start/provision, `knowledge.search` still excluded, D-07 still mandatory,
-  and no Natasha data read. Reports:
+  (Microsoft Edge headless + CDP) and React Desktop (WebView2 CDP via the
+  test-only `ui/src-tauri/tauri.acceptance.conf.json` overlay, because Wry sets
+  its own `AdditionalBrowserArguments` and ignores the environment variable):
+  `ui/scripts/ui-acceptance.mjs` opens all seven workspaces, asserts each
+  design-system root and its content, switches to Arabic RTL and back, and checks
+  light/dark/system themes with zero JavaScript errors. Windows run
+  [52914018165](https://github.com/pt5ri-debug/fayd-al-ruh/actions/runs/52914018165)
+  passed the whole job in 5m 5s: three-surface `ok: true`, native-window
+  `ok: true`, React Web `ok: true`, and React Desktop `ok: true` (seven English
+  and seven Arabic workspaces, RTL/LTR, themes, `errors: []`). The same script
+  passed locally against React Web in real Chromium. Boundaries are unchanged: no
+  Tauri command, only `core:default`, the same CSP, no Local API
+  start/provision, `knowledge.search` still excluded, D-07 still mandatory, and
+  no Natasha data read. Gates: pytest 8882 passed / 557 skipped, ruff clean,
+  mypy 1284 files OK, evaluation PASS (`overall` 0.9918 unchanged). Reports:
   `docs/ui/R8_A0_06_THREE_SURFACE_CONCURRENT_RUNTIME.md`,
   `docs/ui/R8_A0_06_UI_ACCEPTANCE_REPORT.md`, and
   `docs/ui/R8_A0_06_WINDOWS_VERIFICATION_EVIDENCE.md`.

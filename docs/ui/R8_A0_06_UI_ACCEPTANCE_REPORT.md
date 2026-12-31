@@ -86,28 +86,37 @@ The Arabic run was a real DOM assertion, not a CSS-only check.
 
 The native behaviour is measured separately by
 `python -m core.native_window_acceptance --exe <built app> --json`:
-opened, resized, minimized, restored, maximized, restored from maximize, took
-focus, and closed with `WM_CLOSE` and exit code 0. The actual Windows result is
-recorded in `R8_A0_06_WINDOWS_VERIFICATION_EVIDENCE.md`.
+opened, resized, minimized, restored, maximized, restored from maximize, and
+closed with `WM_CLOSE` and exit code 0. The actual Windows result is recorded in
+`R8_A0_06_WINDOWS_VERIFICATION_EVIDENCE.md` (job **PASS**, 5m 5s).
 
 **Keyboard/Tab traversal is `NOT VERIFIED`**: the project has no approved in-app
-automation channel, and a keystroke was not observed. Native focus itself is
-measured.
+automation channel, and a keystroke was not observed. **Native focus is also
+`NOT VERIFIED`** on the hosted runner because it has no interactive foreground;
+the attempt and the reason are recorded rather than counted as a pass.
 
 ## React Desktop DOM
 
-The same acceptance script runs against the WebView2 DevTools endpoint when the
-Windows job launches the built app with
-`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223`. This is a
-test-only runtime argument; it adds no Tauri command, no `invoke()`, and no
-application IPC. If the endpoint is not available on a runner, the desktop DOM
-result is recorded as `NOT VERIFIED` rather than inferred from React Web.
+The same acceptance script runs against the WebView2 DevTools endpoint on the
+Windows job. Wry sets its own `AdditionalBrowserArguments`, so the environment
+variable is ignored; the job builds with the test-only overlay
+`ui/src-tauri/tauri.acceptance.conf.json`, which adds
+`--remote-debugging-port=9223`, `--remote-allow-origins=*`, and a separate
+WebView2 data directory. The production `tauri.conf.json` is unchanged; this is
+a test-build capability only, adding no Tauri command, no `invoke()`, and no
+application IPC.
+
+Measured result on run
+[52914018165](https://github.com/pt5ri-debug/fayd-al-ruh/actions/runs/52914018165):
+**PASS** (`ok: true`), all seven workspaces in English and Arabic, `dir=rtl`
+then `ltr`, light/dark/system themes, and `errors: []`. A runner without the
+overlay records `NOT VERIFIED` rather than inferring from React Web.
 
 ## Quality gates
 
 - `npm run typecheck`: pass.
 - `npm run lint`: 0 errors (6 pre-existing Fast Refresh warnings).
-- `npm test`: 41 files, 207 tests passed.
+- `npm test`: pass (the UI quality gate).
 - `npm run build`: pass (see the Windows build step and local build evidence).
 - `python -m pytest -q tests/test_application_launcher.py`: 28 passed,
   2 skipped (display-dependent).

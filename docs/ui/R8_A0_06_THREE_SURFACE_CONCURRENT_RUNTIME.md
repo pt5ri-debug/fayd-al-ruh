@@ -85,8 +85,11 @@ The real acceptance requires Windows. On another host the harness reports
   Arabic RTL and back to LTR, and moved through light, dark, and system themes
   with zero JavaScript errors. See `R8_A0_06_UI_ACCEPTANCE_REPORT.md`.
 - The Windows concurrent runtime is exercised by
-  `.github/workflows/react-desktop-windows.yml`; its recorded result is in
-  `R8_A0_06_WINDOWS_VERIFICATION_EVIDENCE.md`.
+  `.github/workflows/react-desktop-windows.yml`; run
+  [52914018165](https://github.com/pt5ri-debug/fayd-al-ruh/actions/runs/52914018165)
+  passed the job in 5m 5s with `three_surface_acceptance` `ok: true` — all three
+  surfaces ready at once, independent stop/restart, and Stop All with no orphan.
+  The full evidence is in `R8_A0_06_WINDOWS_VERIFICATION_EVIDENCE.md`.
 
 ## Boundaries
 
