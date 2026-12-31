@@ -1,0 +1,97 @@
+name: React Desktop (Windows native)
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "ui/**"
+      - "core/react_desktop.py"
+      - "core/desktop_native.py"
+      - "cli/react_desktop.py"
+      - "tests/test_react_desktop.py"
+      - ".github/workflows/react-desktop-windows.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "ui/**"
+      - "core/react_desktop.py"
+      - "core/desktop_native.py"
+      - "cli/react_desktop.py"
+      - "tests/test_react_desktop.py"
+      - ".github/workflows/react-desktop-windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: react-desktop-windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  native-window:
+    name: Build and prove the native Windows window
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "ui/src-tauri -> target"
+
+      - name: Install UI dependencies (locked)
+        working-directory: ui
+        run: npm ci
+
+      - name: Type-check the UI
+        working-directory: ui
+        run: npm run typecheck
+
+      - name: Test the UI
+        working-directory: ui
+        run: npm test
+
+      - name: Build the desktop app (no installers)
+        working-directory: ui
+        run: npm run tauri:build -- --no-bundle
+
+      - name: Show the built executable
+        shell: pwsh
+        run: |
+          $apps = @(Get-ChildItem "ui/src-tauri/target/release/*.exe" -File)
+          if ($apps.Count -eq 0) { throw "No desktop executable was built in ui/src-tauri/target/release" }
+          $apps | Format-List FullName,Length,LastWriteTime
+
+      - name: Check the real Windows readiness
+        run: python -m core.react_desktop check --json
+
+      - name: Prove the native window opens, works, and closes
+        shell: pwsh
+        run: |
+          $app = Get-ChildItem "ui/src-tauri/target/release/*.exe" -File | Select-Object -First 1
+          if ($null -eq $app) { throw "No desktop executable was built" }
+          python -m core.desktop_native --exe $app.FullName --timeout 120 --json
+
+      - name: Prove the Unified Launcher manages the native app
+        run: python -m core.react_desktop manage --timeout 120 --json
