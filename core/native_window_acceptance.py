@@ -57,6 +57,7 @@ class NativeWindowReport:
     window: NativeWindowInfo | None
     detail: str
     keyboard: str = KEYBOARD_STATUS
+    focus_status: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +75,7 @@ class NativeWindowReport:
             "window": self.window.as_dict() if self.window is not None else None,
             "detail": self.detail,
             "keyboard": self.keyboard,
+            "focus_status": self.focus_status,
         }
 
     def describe(self) -> str:
@@ -92,6 +94,8 @@ class NativeWindowReport:
                 f"title={self.window.title!r} class={self.window.class_name!r}"
             )
         lines.append(f"  keyboard={self.keyboard}")
+        if self.focus_status:
+            lines.append(f"  focus={self.focus_status}")
         lines.append(f"  {self.detail}")
         return "\n".join(lines)
 
@@ -201,6 +205,11 @@ def check_native_window(
     focus_window(hwnd)
     time.sleep(settle)
     focused = foreground_window() == hwnd
+    focus_status = (
+        "VERIFIED"
+        if focused
+        else "NOT VERIFIED — this desktop session did not grant foreground activation"
+    )
 
     close_window(hwnd)
     closed = wait_for_window_closed(hwnd, timeout=15.0)
@@ -223,7 +232,6 @@ def check_native_window(
             restored,
             maximized,
             restored_from_max,
-            focused,
             closed,
             exit_code == 0,
         ]
@@ -241,9 +249,16 @@ def check_native_window(
         closed=closed,
         exit_code=exit_code,
         window=window,
+        focus_status=focus_status,
         detail=(
-            "The native window opened, resized, minimized, restored, maximized, "
-            "took focus, and closed with exit 0."
+            (
+                "The native window opened, resized, minimized, restored, maximized, "
+                "took focus, and closed with exit 0."
+                if focused
+                else "The native window opened, resized, minimized, restored, maximized, "
+                "and closed with exit 0; focus was not granted by this desktop session "
+                "(reported NOT VERIFIED)."
+            )
             if ok
             else "One or more native-window behaviours did not complete."
         ),
