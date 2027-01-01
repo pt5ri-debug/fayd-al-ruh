@@ -12,7 +12,7 @@ export interface PageHeaderProps {
 
 export function PageHeader({ eyebrow, title, description, actions, className }: PageHeaderProps) {
   return (
-    <header className={cn('flex flex-col gap-4 border-b border-border/70 pb-6 md:flex-row md:items-end md:justify-between', className)}>
+    <header data-slot="page-header" className={cn('flex flex-col gap-4 border-b border-border/70 pb-6 md:flex-row md:items-end md:justify-between', className)}>
       <div className="max-w-3xl space-y-2">
         {eyebrow ? (
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{eyebrow}</p>

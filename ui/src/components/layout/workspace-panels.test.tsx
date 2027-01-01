@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   BoundaryList,
+  CardGrid,
   InsetPanel,
   NumberedSteps,
   SelectableTile,
@@ -14,6 +15,21 @@ import {
 import { SelectField } from '@/components/ui/select-field'
 
 describe('design-system primitives', () => {
+  it('renders the one responsive card grid with its column rule', () => {
+    render(
+      <CardGrid columns={3}>
+        <p>One</p>
+        <p>Two</p>
+      </CardGrid>,
+    )
+
+    const grid = document.querySelector('[data-slot="card-grid"]')
+    expect(grid).not.toBeNull()
+    expect(grid?.className).toContain('xl:grid-cols-3')
+    expect(screen.getByText('One')).toBeInTheDocument()
+    expect(screen.getByText('Two')).toBeInTheDocument()
+  })
+
   it('renders a stat grid with labelled figures and an optional hint', () => {
     render(
       <StatGrid columns={2}>

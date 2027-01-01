@@ -12,8 +12,9 @@ import { useMemo, useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
-import { PageHeader } from '@/components/layout/page-header'
+import { WorkspacePage } from '@/components/layout/workspace-page'
 import {
+  CardGrid,
   InsetPanel,
   NumberedSteps,
   SelectableTile,
@@ -372,21 +373,26 @@ export function LearningWorkspace() {
   )
 
   return (
-    <div className="space-y-8" data-workspace="learning">
-      <PageHeader
-        eyebrow={t('learning.eyebrow')}
-        title={t('learning.title')}
-        description={t('learning.description')}
-        actions={<Badge variant="warning">{t('learning.notConnectedBadge')}</Badge>}
-      />
-
-      <LearningStatusPanel />
-      <CurriculumBrowser />
-      <UnavailableState
-        title={t('learning.unavailable.title')}
-        description={t('learning.unavailable.description')}
-        details={UNAVAILABLE_DETAILS.map((key) => t(key))}
-      />
+    <WorkspacePage
+      id="learning"
+      eyebrow={t('learning.eyebrow')}
+      title={t('learning.title')}
+      description={t('learning.description')}
+      actions={<Badge variant="warning">{t('learning.notConnectedBadge')}</Badge>}
+    >
+      <WorkspaceSection title={t('section.status')}>
+        <LearningStatusPanel />
+      </WorkspaceSection>
+      <WorkspaceSection title={t('section.curriculum')}>
+        <CurriculumBrowser />
+      </WorkspaceSection>
+      <WorkspaceSection title={t('section.availability')}>
+        <UnavailableState
+          title={t('learning.unavailable.title')}
+          description={t('learning.unavailable.description')}
+          details={UNAVAILABLE_DETAILS.map((key) => t(key))}
+        />
+      </WorkspaceSection>
 
       <WorkspaceSection
         title={t('learning.capabilities.title')}
@@ -407,7 +413,7 @@ export function LearningWorkspace() {
             { value: 'autonomy', label: t('learning.filter.autonomy'), count: countCategory('autonomy') },
           ]}
         />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <CardGrid columns={3}>
           {visibleCapabilities.map((capability) => (
             <WorkspaceCard
               key={capability.key}
@@ -418,7 +424,7 @@ export function LearningWorkspace() {
               badgeVariant="outline"
             />
           ))}
-        </div>
+        </CardGrid>
       </WorkspaceSection>
 
       <WorkspaceSection
@@ -434,9 +440,11 @@ export function LearningWorkspace() {
         />
       </WorkspaceSection>
 
-      <InsetPanel tone="primary" icon={ShieldCheck}>
-        <p className="text-muted-foreground">{t('learning.boundary')}</p>
-      </InsetPanel>
-    </div>
+      <WorkspaceSection title={t('section.boundaries')}>
+        <InsetPanel tone="primary" icon={ShieldCheck}>
+          <p className="text-muted-foreground">{t('learning.boundary')}</p>
+        </InsetPanel>
+      </WorkspaceSection>
+    </WorkspacePage>
   )
 }

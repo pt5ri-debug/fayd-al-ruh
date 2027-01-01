@@ -42,6 +42,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <Component
         ref={ref}
+        data-slot="button"
         className={cn(buttonVariants({ variant, size }), className)}
         {...props}
       />

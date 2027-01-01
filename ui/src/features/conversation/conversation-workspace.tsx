@@ -12,7 +12,7 @@ import {
 import { useMemo, useState } from 'react'
 
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
-import { PageHeader } from '@/components/layout/page-header'
+import { WorkspacePage } from '@/components/layout/workspace-page'
 import { BoundaryList } from '@/components/layout/workspace-panels'
 import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
@@ -156,17 +156,19 @@ export function ConversationWorkspace() {
   }, [direction, locale, query, scopedModes, sortKey, t])
 
   return (
-    <div className="space-y-8" data-workspace="conversation">
-      <PageHeader
-        eyebrow={t('conversation.eyebrow')}
-        title={t('conversation.title')}
-        description={t('conversation.description')}
-        actions={<Badge variant="warning">{t('conversation.notConnectedBadge')}</Badge>}
-      />
+    <WorkspacePage
+      id="conversation"
+      eyebrow={t('conversation.eyebrow')}
+      title={t('conversation.title')}
+      description={t('conversation.description')}
+      actions={<Badge variant="warning">{t('conversation.notConnectedBadge')}</Badge>}
+    >
+      <WorkspaceSection title={t('section.status')}>
+        <ConversationStatusPanel />
+      </WorkspaceSection>
 
-      <ConversationStatusPanel />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
+      <WorkspaceSection title={t('section.overview')}>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -270,7 +272,8 @@ export function ConversationWorkspace() {
             </ul>
           </CardContent>
         </Card>
-      </div>
+        </div>
+      </WorkspaceSection>
 
       <WorkspaceSection
         title={t('conversation.boundaries.title')}
@@ -278,6 +281,6 @@ export function ConversationWorkspace() {
       >
         <BoundaryList items={BOUNDARIES.map((key) => t(key))} columns="one" />
       </WorkspaceSection>
-    </div>
+    </WorkspacePage>
   )
 }

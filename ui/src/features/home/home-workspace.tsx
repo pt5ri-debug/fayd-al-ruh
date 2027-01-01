@@ -6,7 +6,6 @@ import {
   MonitorSmartphone,
   PlugZap,
   Settings2,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -16,8 +15,8 @@ import { BackendHealthPanel } from '@/components/backend-health'
 import { BackendReadinessPanel } from '@/components/backend-readiness'
 import { CapabilityOverview } from '@/components/capability-status'
 import { ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
-import { PageHeader } from '@/components/layout/page-header'
-import { BoundaryList, StatGrid, StatTile } from '@/components/layout/workspace-panels'
+import { WorkspacePage } from '@/components/layout/workspace-page'
+import { BoundaryList, CardGrid, StatGrid, StatTile } from '@/components/layout/workspace-panels'
 import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceLinkCard } from '@/components/layout/workspace-link-card'
 import { Badge } from '@/components/ui/badge'
@@ -180,24 +179,24 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
   const desktopShell = isTauriRuntime()
 
   return (
-    <div id="home" className="space-y-8" data-workspace="home">
-      <PageHeader
-        eyebrow={t('home.eyebrow')}
-        title={t('home.title')}
-        description={t('home.description')}
-        actions={
-          <>
-            <Button type="button" variant="outline" onClick={onOpenPreferences}>
-              <Settings2 aria-hidden="true" />
-              {t('menu.preferences')}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setIntegrationOpen(true)}>
-              <PlugZap aria-hidden="true" />
-              {t('home.header.integration')}
-            </Button>
-          </>
-        }
-      />
+    <WorkspacePage
+      id="home"
+      eyebrow={t('home.eyebrow')}
+      title={t('home.title')}
+      description={t('home.description')}
+      actions={
+        <>
+          <Button type="button" variant="outline" onClick={onOpenPreferences}>
+            <Settings2 aria-hidden="true" />
+            {t('menu.preferences')}
+          </Button>
+          <Button type="button" variant="outline" onClick={() => setIntegrationOpen(true)}>
+            <PlugZap aria-hidden="true" />
+            {t('home.header.integration')}
+          </Button>
+        </>
+      }
+    >
 
       <Card className="overflow-hidden border-primary/20">
         <div className="fayd-grid fayd-hero-glow relative p-5 sm:p-8">
@@ -245,7 +244,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <CardGrid columns={3}>
           <Card className="flex h-full flex-col">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -295,7 +294,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
               {t('home.status.local.detail')}
             </CardContent>
           </Card>
-        </div>
+        </CardGrid>
       </WorkspaceSection>
 
       <WorkspaceSection
@@ -316,7 +315,7 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
         title={t('home.workspaces.title')}
         description={t('home.workspaces.description')}
       >
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <CardGrid columns={3}>
           {WORKSPACE_SHORTCUTS.map((workspace) => (
             <WorkspaceLinkCard
               key={workspace.id}
@@ -328,23 +327,21 @@ export function HomeWorkspace({ onOpenPreferences, onNavigate = () => {} }: Home
               onClick={() => onNavigate(workspace.id)}
             />
           ))}
-        </div>
+        </CardGrid>
       </WorkspaceSection>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-            <CardTitle>{t('home.boundaries.title')}</CardTitle>
-          </div>
-          <CardDescription>{t('home.boundaries.description')}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <BoundaryList items={BOUNDARIES.map((key) => t(key))} icon={LockKeyhole} />
-        </CardContent>
-      </Card>
+      <WorkspaceSection
+        title={t('section.boundaries')}
+        description={t('home.boundaries.description')}
+      >
+        <Card>
+          <CardContent className="pt-5">
+            <BoundaryList items={BOUNDARIES.map((key) => t(key))} icon={LockKeyhole} />
+          </CardContent>
+        </Card>
+      </WorkspaceSection>
 
       <IntegrationDialog open={integrationOpen} onOpenChange={setIntegrationOpen} />
-    </div>
+    </WorkspacePage>
   )
 }

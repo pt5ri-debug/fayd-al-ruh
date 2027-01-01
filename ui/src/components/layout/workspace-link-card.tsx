@@ -29,6 +29,7 @@ export function WorkspaceLinkCard({
         event.preventDefault()
         onClick()
       }}
+      data-slot="workspace-link-card"
       className={cn(
         'group flex h-full flex-col gap-4 rounded-xl border bg-card p-5 text-start shadow-sm transition-colors hover:border-primary/30 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         className,

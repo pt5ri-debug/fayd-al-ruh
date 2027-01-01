@@ -32,12 +32,12 @@ design system can be audited in a DOM test rather than by reading class strings.
 | Workspace | Root marker | Shared primitives now used |
 |-----------|-------------|----------------------------|
 | Home | `home` | `WorkspaceSection` (status, capabilities, shortcuts), `StatGrid`/`StatTile` (read-model summaries), `BoundaryList` (application boundaries) |
-| Conversation | `conversation` | `WorkspaceSection` (boundaries), `BoundaryList`, shared `EmptyState` |
+| Conversation | `conversation` | `WorkspaceSection` (status, overview, boundaries), `BoundaryList`, shared `EmptyState` |
 | Memory & knowledge | `memory` | `InsetPanel` (storage/knowledge/access, D-C exclusion note), `WorkspaceSection` (stores, isolation), `BoundaryList` |
 | Learning | `learning` | `InsetPanel` (read-model tiles, boundary note), `WorkspaceSection` (capabilities, loop), `StatGrid`/`StatTile` (selected course), `SelectableTile` (course catalog), `NumberedSteps` (learning loop) |
 | Characters | `characters` | `InsetPanel` (D-07 block), `WorkspaceSection` + `BoundaryList` (isolation rules) |
 | Studios | `studios` | `WorkspaceSection` (catalogue), `InsetPanel` (launch boundary) |
-| Settings | `settings` | `WorkspaceSection` (capability map); the Runtime and Preferences tabs keep their card layouts |
+| Settings | `settings` | `WorkspaceSection` on every tab (Preferences, Runtime, Capabilities, About) and the boundaries footer |
 
 The catalogue and filter toolbars were **not** re-implemented: `WorkspaceToolbar`
 still owns search, sort, and direction, and now draws its sort control through
@@ -99,3 +99,72 @@ R8-A0.04 may start only when this evidence is green **and** the seven workspaces
 still show no functional or security regression. The two new DOM tests plus the
 existing `App.workspaces`, `App.owner`, `App.interactions`, and
 `App.error-boundary` suites cover that condition on the real application shell.
+
+## 7. Completion pass (R8-A0.03-F, 2026-12-30)
+
+The first pass established the primitives but left three structural gaps: each
+workspace still owned its own root `<div>` and page header, Conversation, Memory,
+Learning, Characters, Studios, and every Settings tab still had top-level cards
+outside a section, and the stable `data-slot` audit stopped at the section
+scaffold. This pass closes those gaps without changing any operation, route,
+token, schema, or boundary.
+
+### 7.1 New shared primitives
+
+| Primitive | File | Purpose |
+|-----------|------|---------|
+| `WorkspacePage` | `ui/src/components/layout/workspace-page.tsx` | The one page root: `data-workspace`, `data-slot="workspace-page"`, the shared `PageHeader`, and the `space-y-8` rhythm |
+| `CardGrid` | `ui/src/components/layout/workspace-panels.tsx` | The one responsive card/tile grid (`2`/`3`/`4` columns), replacing hand-written `grid gap-4 …` strings |
+
+`PageHeader`, `Card`/`CardHeader`/`CardTitle`/`CardDescription`/`CardContent`/
+`CardFooter`, `Badge`, `Button`, `Tabs`/`TabsTrigger`/`TabsContent`,
+`StatusIndicator`, `ReadModelCard`, `WorkspaceCard`, `WorkspaceLinkCard`, and
+`FilterBar` now all carry a stable `data-slot`, so the DOM audit checks the real
+primitives rather than only the section wrapper.
+
+### 7.2 Every workspace now builds the same page
+
+| Workspace | Page root | Sections |
+|-----------|-----------|----------|
+| Home | `WorkspacePage id="home"` | status, capabilities, shortcuts, boundaries |
+| Conversation | `WorkspacePage id="conversation"` | service status, workspace overview, boundaries |
+| Memory & knowledge | `WorkspacePage id="memory"` | service status, availability, stores, architecture, isolation |
+| Learning | `WorkspacePage id="learning"` | service status, courses and concepts, availability, capabilities, learning loop, boundaries |
+| Characters | `WorkspacePage id="characters"` | catalog and selection, isolation policy |
+| Studios | `WorkspacePage id="studios"` | service status, availability, catalogue, details |
+| Settings | `WorkspacePage id="settings"` | Preferences, Runtime, Capabilities, About, boundaries |
+
+No workspace root is a hand-written `div` any more, and no top-level card sits
+outside a `WorkspaceSection`. The four Settings tabs are now sections too, so
+switching tabs never changes the page rhythm or the heading structure.
+
+### 7.3 Verification evidence (this pass)
+
+| Check | Command | Result |
+|-------|---------|--------|
+| TypeScript | `cd ui && npm run typecheck` | pass |
+| Lint | `cd ui && npm run lint` | 0 errors, 6 pre-existing fast-refresh warnings |
+| UI tests | `cd ui && npm run test` | **42 files, 209 tests passed** |
+| Production build | `cd ui && npm run build` | pass (`dist/` produced) |
+| Browser smoke | `python -m cli ui open --no-browser --no-local-api --port 12001`, then all seven workspaces in English and Arabic RTL | pass; headings, sections, cards, and navigation rendered; no failed route or blank workspace |
+| Python desktop UI + guard | `python -m pytest tests/test_desktop_ui.py tests/test_ui_components_guard.py -q` | pass |
+
+New tests:
+
+- `ui/src/components/layout/workspace-page.test.tsx` — the page root, id,
+  `data-workspace`, `data-slot`, page header, heading level, actions, and child
+  content.
+- `ui/src/components/layout/workspace-panels.test.tsx` — `CardGrid` and its
+  column rule.
+- `ui/src/app/App.design-system.test.tsx` — every one of the seven workspaces
+  exposes `data-slot="workspace-page"`, a shared page header, at least one
+  `WorkspaceSection`, and a shared card surface; Arabic RTL keeps the same
+  scaffolding.
+
+### 7.4 Boundaries preserved
+
+This pass touched **UI source, translations, tests, and documentation only**.
+D-07, D-C, the Local API, the browser bridge allowlist, the token handling, the
+Tauri IPC surface, Python core, memory schema, database, and migrations are all
+unchanged. The preview server started for the browser smoke was left running
+only for this verification and no process owned by another task was stopped.

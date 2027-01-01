@@ -14,18 +14,31 @@ const WORKSPACES = [
   { nav: 'Settings', id: 'settings' },
 ] as const
 
+const ARABIC_WORKSPACES = [
+  { nav: 'المحادثة', id: 'conversation' },
+  { nav: 'الذاكرة والمعرفة', id: 'memory' },
+  { nav: 'التعلّم', id: 'learning' },
+  { nav: 'الشخصيات', id: 'characters' },
+  { nav: 'الاستوديوهات', id: 'studios' },
+  { nav: 'الإعدادات', id: 'settings' },
+] as const
+
 describe('design-system integration', () => {
   beforeEach(() => {
     installBackendFixture()
   })
 
-  it('marks the home workspace with the shared design-system root', async () => {
+  it('marks the home workspace with the shared page scaffold', async () => {
     render(<App />)
 
     const home = await screen.findByRole('heading', { level: 1 })
     expect(home).toBeInTheDocument()
-    expect(document.querySelector('[data-workspace="home"]')).not.toBeNull()
-    expect(document.querySelectorAll('[data-slot="workspace-section"]').length).toBeGreaterThan(0)
+    const root = document.querySelector('[data-workspace="home"]')
+    expect(root).not.toBeNull()
+    expect(root).toHaveAttribute('data-slot', 'workspace-page')
+    expect(root?.querySelector('[data-slot="page-header"]')).not.toBeNull()
+    expect(root?.querySelectorAll('[data-slot="workspace-section"]').length).toBeGreaterThan(0)
+    expect(root?.querySelector('[data-slot="card"]')).not.toBeNull()
   })
 
   it('uses the shared section scaffold on every implemented workspace', async () => {
@@ -46,23 +59,47 @@ describe('design-system integration', () => {
       )
 
       const root = document.querySelector(`[data-workspace="${workspace.id}"]`)
+      expect(root, `${workspace.id} must expose its workspace root`).toHaveAttribute(
+        'data-slot',
+        'workspace-page',
+      )
+      expect(
+        root?.querySelector('[data-slot="page-header"]'),
+        `${workspace.id} must use the shared PageHeader`,
+      ).not.toBeNull()
       expect(
         root?.querySelectorAll('[data-slot="workspace-section"]').length,
         `${workspace.id} must build its sections from WorkspaceSection`,
       ).toBeGreaterThan(0)
+      expect(
+        root?.querySelector(
+          '[data-slot="card"], [data-slot="read-model-card"], [data-slot="workspace-card"]',
+        ),
+        `${workspace.id} must build its surfaces from the shared Card`,
+      ).not.toBeNull()
     }
   })
 
-  it('keeps the shared scaffolds in Arabic RTL', async () => {
+  it('keeps the shared scaffolds on all seven workspaces in Arabic RTL', async () => {
     const user = userEvent.setup()
     render(<App />)
 
     await user.click(screen.getByRole('button', { name: 'العربية' }))
-    await user.click(screen.getByRole('button', { name: 'الذاكرة والمعرفة' }))
-
     expect(document.documentElement.dir).toBe('rtl')
-    await waitFor(() => expect(document.querySelector('[data-workspace="memory"]')).not.toBeNull())
-    const root = document.querySelector('[data-workspace="memory"]')
-    expect(root?.querySelectorAll('[data-slot="workspace-section"]').length).toBeGreaterThan(0)
+    expect(document.querySelector('[data-workspace="home"]')).toHaveAttribute(
+      'data-slot',
+      'workspace-page',
+    )
+
+    for (const workspace of ARABIC_WORKSPACES) {
+      await user.click(screen.getByRole('button', { name: workspace.nav }))
+      await waitFor(() =>
+        expect(document.querySelector(`[data-workspace="${workspace.id}"]`)).not.toBeNull(),
+      )
+      const root = document.querySelector(`[data-workspace="${workspace.id}"]`)
+      expect(root).toHaveAttribute('data-slot', 'workspace-page')
+      expect(root?.querySelector('[data-slot="page-header"]')).not.toBeNull()
+      expect(root?.querySelectorAll('[data-slot="workspace-section"]').length).toBeGreaterThan(0)
+    }
   })
 })

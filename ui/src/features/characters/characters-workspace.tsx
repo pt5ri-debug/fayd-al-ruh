@@ -15,8 +15,8 @@ import type { WorkspaceId } from '@/app/workspaces'
 
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
-import { PageHeader } from '@/components/layout/page-header'
-import { BoundaryList, InsetPanel } from '@/components/layout/workspace-panels'
+import { WorkspacePage } from '@/components/layout/workspace-page'
+import { BoundaryList, CardGrid, InsetPanel } from '@/components/layout/workspace-panels'
 import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
@@ -144,20 +144,20 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
   const selected = rows.find((character) => character.key === selectedKey) ?? null
 
   return (
-    <div className="space-y-8" data-workspace="characters">
-      <PageHeader
-        eyebrow={t('characters.eyebrow')}
-        title={t('characters.title')}
-        description={t('characters.description')}
-        actions={
-          <Badge variant="info">
-            {resource.data
-              ? formatMessage(t('characters.catalog.count'), { count: rows.length })
-              : t('characters.catalog.loadingBadge')}
-          </Badge>
-        }
-      />
-
+    <WorkspacePage
+      id="characters"
+      eyebrow={t('characters.eyebrow')}
+      title={t('characters.title')}
+      description={t('characters.description')}
+      actions={
+        <Badge variant="info">
+          {resource.data
+            ? formatMessage(t('characters.catalog.count'), { count: rows.length })
+            : t('characters.catalog.loadingBadge')}
+        </Badge>
+      }
+    >
+      <WorkspaceSection title={t('section.catalog')}>
       <ReadModelCard
         title={t('characters.catalog.title')}
         description={t('characters.catalog.description')}
@@ -222,7 +222,7 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
               />
             ) : null}
 
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <CardGrid columns={4}>
               {visibleCharacters.map((character) => {
                 const meta = CHARACTER_META[character.key]
                 if (!meta) return null
@@ -261,7 +261,7 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
                   />
                 )
               })}
-            </div>
+            </CardGrid>
 
             {selected ? (
               <Card>
@@ -306,6 +306,7 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
           </div>
         ) : null}
       </ReadModelCard>
+      </WorkspaceSection>
 
       <WorkspaceSection
         title={t('characters.isolation.title')}
@@ -314,6 +315,6 @@ export function CharactersWorkspace({ onNavigate = () => {} }: CharactersWorkspa
       >
         <BoundaryList items={ISOLATION_RULES.map((key) => t(key))} icon={ShieldCheck} />
       </WorkspaceSection>
-    </div>
+    </WorkspacePage>
   )
 }

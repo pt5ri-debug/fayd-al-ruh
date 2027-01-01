@@ -8,7 +8,7 @@ import { PreferencesForm } from '@/components/preferences-form'
 import { RuntimeDiagnosticsCard } from '@/components/runtime-diagnostics'
 import { RuntimeModeCard } from '@/components/runtime-mode'
 import { WITHHELD_OPERATIONS } from '@/lib/runtime/approved'
-import { PageHeader } from '@/components/layout/page-header'
+import { WorkspacePage } from '@/components/layout/workspace-page'
 import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
@@ -138,19 +138,18 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
   const [tab, setTab] = useState<SettingsTab>('preferences')
 
   return (
-    <div className="space-y-8" data-workspace="settings">
-      <PageHeader
-        eyebrow={t('settings.eyebrow')}
-        title={t('settings.title')}
-        description={t('settings.description')}
-        actions={
-          <Button type="button" variant="outline" onClick={onOpenAbout}>
-            <Info aria-hidden="true" />
-            {t('settings.aboutAction')}
-          </Button>
-        }
-      />
-
+    <WorkspacePage
+      id="settings"
+      eyebrow={t('settings.eyebrow')}
+      title={t('settings.title')}
+      description={t('settings.description')}
+      actions={
+        <Button type="button" variant="outline" onClick={onOpenAbout}>
+          <Info aria-hidden="true" />
+          {t('settings.aboutAction')}
+        </Button>
+      }
+    >
       <Tabs
         label={t('settings.tabs.label')}
         value={tab}
@@ -173,6 +172,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         }
       >
         <TabsContent value="preferences">
+          <WorkspaceSection title={t('section.preferences')}>
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
             <Card>
               <CardHeader>
@@ -207,9 +207,11 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
               </CardContent>
             </Card>
           </div>
+          </WorkspaceSection>
         </TabsContent>
 
         <TabsContent value="runtime">
+          <WorkspaceSection title={t('section.runtime')}>
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
             <div className="space-y-6">
               <RuntimeModeCard />
@@ -222,6 +224,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
               <RuntimeFeaturesPanel />
             </div>
           </div>
+          </WorkspaceSection>
         </TabsContent>
 
         <TabsContent value="capabilities">
@@ -254,6 +257,7 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
         </TabsContent>
 
         <TabsContent value="about">
+          <WorkspaceSection title={t('section.about')}>
           <Card>
             <CardHeader>
               <CardTitle>{t('settings.frontend.title')}</CardTitle>
@@ -270,17 +274,23 @@ export function SettingsWorkspace({ onOpenAbout }: SettingsWorkspaceProps) {
               </div>
             </CardContent>
           </Card>
+          </WorkspaceSection>
         </TabsContent>
       </Tabs>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <ReadModelBadge label={t('settings.boundaries.title')} tone="outline" />
-          </div>
-          <CardDescription>{t('footer.note')}</CardDescription>
-        </CardHeader>
-      </Card>
-    </div>
+      <WorkspaceSection
+        title={t('section.boundaries')}
+        description={t('settings.boundaries.description')}
+      >
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <ReadModelBadge label={t('settings.boundaries.title')} tone="outline" />
+            </div>
+            <CardDescription>{t('footer.note')}</CardDescription>
+          </CardHeader>
+        </Card>
+      </WorkspaceSection>
+    </WorkspacePage>
   )
 }

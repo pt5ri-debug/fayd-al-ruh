@@ -115,7 +115,7 @@ export function ReadModelCard({
   const lastRead = lastSuccessAt ?? checkedAt
 
   return (
-    <Card className={cn('border-primary/20', className)} data-read-model="">
+    <Card className={cn('border-primary/20', className)} data-read-model="" data-slot="read-model-card">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle>{title}</CardTitle>
