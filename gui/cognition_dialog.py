@@ -133,6 +133,11 @@ class CognitionDialog(ThemedDialog):
         self._learn_version_var = tk.StringVar(value="1")
         self._command_var = tk.StringVar(value="")
         self._study_count_var = tk.StringVar(value="200")
+        self._concept_query_var = tk.StringVar(value="")
+        self._concept_label_var = tk.StringVar(value="")
+        self._causal_source_var = tk.StringVar(value="")
+        self._causal_target_var = tk.StringVar(value="")
+        self._grounded_question_var = tk.StringVar(value="")
 
         self.window = tk.Toplevel(parent)
         self.window.title(f"{TITLE} — Fayd Al-Ruh")
@@ -307,6 +312,7 @@ class CognitionDialog(ThemedDialog):
         self._build_mind_section(column)
         self._build_study_section(column)
         self._build_depth_section(column)
+        self._build_knowledge_section(column)
         self._build_metacognition_section(column)
         self._build_learning_section(column)
         self._build_learning_p3_section(column)
@@ -353,6 +359,38 @@ class CognitionDialog(ThemedDialog):
         self._cap_button(section, "harvest", self._on_harvest)
         self._cap_button(section, "bridges", self._on_bridges)
         self._cap_button(section, "arabic", self._on_arabic)
+
+    def _knowledge_entry(self, section: tk.Frame, label: str, variable: tk.StringVar) -> None:
+        """One labelled text field for a knowledge operation."""
+        frame = tk.Frame(section, bg=self.theme.surface)
+        frame.pack(fill="x", padx=12, pady=(2, 0))
+        tk.Label(
+            frame, text=label, bg=self.theme.surface, fg=self.theme.text_secondary,
+            font=self._type.font("2xs"), anchor="w",
+        ).pack(fill="x")
+        tk.Entry(
+            frame, textvariable=variable, bg=self.theme.base, fg=self.theme.foreground,
+            relief="flat", highlightthickness=1,
+            highlightbackground=self.theme.border_subtle,
+            highlightcolor=self.theme.primary, insertbackground=self.theme.foreground,
+            font=self._type.font("xs"),
+        ).pack(fill="x", ipady=4, pady=(0, 2))
+
+    def _build_knowledge_section(self, column: SidebarColumn) -> None:
+        """Search the graph, read a concept, walk a relation or a cause, and ask."""
+        section = column.add("knowledge", "Knowledge (concepts, relations, causes)", icon="🔎")
+        self._section_note(section, "knowledge")
+        self._knowledge_entry(section, "Search concepts", self._concept_query_var)
+        self._cap_button(section, "concepts", self._on_concepts)
+        self._knowledge_entry(section, "Concept label", self._concept_label_var)
+        self._cap_button(section, "concept", self._on_concept)
+        self._cap_button(section, "relations", self._on_relations)
+        self._knowledge_entry(section, "Cause", self._causal_source_var)
+        self._knowledge_entry(section, "Effect", self._causal_target_var)
+        self._cap_button(section, "causal", self._on_causal)
+        self._cap_button(section, "connect", self._on_connection)
+        self._knowledge_entry(section, "Question for the project's sources", self._grounded_question_var)
+        self._cap_button(section, "ask", self._on_grounded_answer)
 
     def _build_metacognition_section(self, column: SidebarColumn) -> None:
         section = column.add("metacognition", "Metacognition (self-model)", icon="🪞")
@@ -791,6 +829,96 @@ class CognitionDialog(ThemedDialog):
 
     def _on_arabic(self) -> None:
         self._start_work(self.service.arabic, self._finish_report)
+
+    # -- knowledge surface -------------------------------------------------
+
+    def _on_concepts(self) -> None:
+        query = self._concept_query_var.get().strip()
+        if not query:
+            self._add_message("note", "Type a concept name or part of one.")
+            return
+
+        def job() -> tuple[Any, ...]:
+            return self.service.concepts(query, limit=12)
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._add_message("error", f"Could not search the graph: {error}")
+                return
+            rows = tuple(result)
+            if not rows:
+                self._add_message(
+                    "note",
+                    f"No concept matches {query!r}. The graph never invents a concept.",
+                )
+                return
+            self._report("assistant", f"Concepts matching {query!r}", tuple(row.describe() for row in rows))
+
+        self._start_work(job, finish)
+
+    def _on_concept(self) -> None:
+        label = self._concept_label_var.get().strip()
+        if not label:
+            self._add_message("note", "Type the label of a concept.")
+            return
+        self._start_work(lambda: self.service.concept(label), self._finish_report)
+
+    def _on_relations(self) -> None:
+        label = self._concept_label_var.get().strip()
+        if not label:
+            self._add_message("note", "Type the label of a concept.")
+            return
+
+        def job() -> tuple[Any, ...]:
+            return self.service.relations(label, limit=80)
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._add_message("error", f"Could not read the relations: {error}")
+                return
+            rows = tuple(result)
+            if not rows:
+                self._add_message(
+                    "note",
+                    f"No typed relation touches {label!r} — the graph states none here.",
+                )
+                return
+            self._report("assistant", f"Relations around {label!r}", tuple(row.describe() for row in rows))
+
+        self._start_work(job, finish)
+
+    def _on_causal(self) -> None:
+        source = self._causal_source_var.get().strip()
+        target = self._causal_target_var.get().strip()
+        if not source or not target:
+            self._add_message("note", "Type both a cause and an effect.")
+            return
+        self._start_work(lambda: self.service.causal(source, target), self._finish_report)
+
+    def _on_connection(self) -> None:
+        source = self._causal_source_var.get().strip()
+        target = self._causal_target_var.get().strip()
+        if not source or not target:
+            self._add_message("note", "Type both concepts to connect.")
+            return
+        self._start_work(lambda: self.service.connection(source, target), self._finish_report)
+
+    def _on_grounded_answer(self) -> None:
+        question = self._grounded_question_var.get().strip()
+        if not question:
+            self._add_message("note", "Type a question for the project's own sources.")
+            return
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._add_message("error", f"The grounded answer failed: {error}")
+                return
+            if not result.ok:
+                self._add_message("error", result.describe())
+                return
+            self._add_message("assistant", f"{result.title}\n\n{result.detail}")
+
+        self._start_work(lambda: self.service.grounded_answer(question), finish)
 
     # -- the capability catalogue -----------------------------------------
 

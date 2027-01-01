@@ -1120,6 +1120,17 @@ class ChatService:
         Speech is suppressed -- the Studio reads text.
         """
         turn = self.mode.handle(question, require_wake=False, speak=False)
+        # A real Jarvis turn carries its citations, graph blocks, and provenance;
+        # render the whole turn so a grounded answer is cited rather than bare.
+        # A lightweight stand-in turn (a test's namespace) has no ``routed`` field,
+        # so the plain answer remains the honest fallback.
+        if hasattr(turn, "routed"):
+            from core.best_effort import best_effort
+
+            with best_effort("render a grounded Doc's Studio answer"):
+                from ai.chat import format_turn
+
+                return format_turn(turn)
         return turn.answer_text or turn.response
 
     def _presentation_ask(self, question: str) -> str:

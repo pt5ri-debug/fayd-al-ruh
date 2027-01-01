@@ -9,6 +9,8 @@
     python -m cli docs pages report.pdf          # which pages need the vision model
     python -m cli docs ask report.pdf "what is the porosity on page 3?"
     python -m cli docs ask scan.pdf "summarise this" --pages 1-3
+    python -m cli docs summary report.pdf       # the local vision model's summary
+    python -m cli docs grounded report.pdf "what is porosity?"  # cited project answer
 
 This is the headless twin of the window (``＋ → Doc's Studio``): it drives the
 *same* :class:`gui.docs_studio.DocsStudioService`, so the CLI and the window share
@@ -75,6 +77,21 @@ def _build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--pages", default="", help="Restrict to pages, e.g. 1-3 or 2,5,7.")
     ask.add_argument("--no-render", action="store_true", help="Do not render page images.")
     ask.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+
+    summary = sub.add_parser(
+        "summary", help="Summarise a document with the local vision model."
+    )
+    summary.add_argument("document", help="Path to the document.")
+    summary.add_argument("--no-render", action="store_true", help="Do not render page images.")
+    summary.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+
+    grounded = sub.add_parser(
+        "grounded", help="Answer from the project's own cited assistant."
+    )
+    grounded.add_argument("document", help="Path to the document.")
+    grounded.add_argument("question", help="The question to ask the project's sources.")
+    grounded.add_argument("--no-render", action="store_true", help="Do not render page images.")
+    grounded.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
 
     return parser
 
@@ -295,6 +312,73 @@ def run_ask(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _grounded_text(question: str) -> str:
+    """Answer through the project's own grounded assistant, with citations."""
+    from core.assistant import build_default_assistant
+
+    answer = build_default_assistant(web_enabled=False).ask(question)
+    text = getattr(answer, "text", "") or str(answer)
+    citations = tuple(getattr(answer, "citations", ()) or ())
+    if citations:
+        text += "\n\nSources:\n" + "\n".join(f"  - {item}" for item in citations)
+    return text
+
+
+def run_summary(args: argparse.Namespace) -> int:
+    loaded = _load(args)
+    if isinstance(loaded, int):
+        return loaded
+    service, key = loaded
+    answer = service.summarize(key)
+    if args.json:
+        import json
+
+        print(json.dumps(
+            {
+                "ok": answer.ok,
+                "header": answer.header,
+                "text": answer.text,
+                "pages_used": list(answer.pages_used),
+                "message": answer.message,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ))
+        return EXIT_OK if answer.ok else EXIT_DOCUMENT
+    print(answer.summary())
+    return EXIT_OK if answer.ok else EXIT_DOCUMENT
+
+
+def run_grounded(args: argparse.Namespace) -> int:
+    loaded = _load(args)
+    if isinstance(loaded, int):
+        return loaded
+    service, key = loaded
+    service.set_ask(_grounded_text)
+    answer = service.ask_grounded(key, args.question)
+    if args.json:
+        import json
+
+        print(json.dumps(
+            {
+                "ok": answer.ok,
+                "header": answer.header,
+                "question": answer.question,
+                "text": answer.text,
+                "message": answer.message,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ))
+        return EXIT_OK if answer.ok else EXIT_DOCUMENT
+    if not answer.ok:
+        print(f"Cannot answer: {answer.message}")
+        return EXIT_DOCUMENT
+    print(answer.header)
+    print(answer.text)
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else sys.argv[1:])
     handlers = {
@@ -306,6 +390,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "read": run_read,
         "pages": run_pages,
         "ask": run_ask,
+        "summary": run_summary,
+        "grounded": run_grounded,
     }
     handler = handlers.get(args.command)
     if handler is None:

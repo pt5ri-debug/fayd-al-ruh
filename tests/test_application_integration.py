@@ -89,13 +89,39 @@ def test_docs_studio_reads_a_real_document() -> None:
     assert cast(int, result.data["characters"]) > 0
 
 
-def test_presentation_workflow_uses_a_temporary_store() -> None:
+def test_presentation_workflow_builds_and_exports_in_a_temporary_store() -> None:
     with TemporaryDirectory() as folder:
         root = Path(folder)
         result = _service(root).run_workflow("studio.presentation")
         assert not (root / "presentations").exists()
     assert result.status == STATUS_READY
-    assert result.data["state"] == "DISCUSSION"
+    assert result.data["written"] is True
+    assert cast(int, result.data["slides"]) >= 2
+    assert cast(int, result.data["drafted"]) >= 2
+    assert result.data["engine"] in {"pptx", "stdlib"}
+
+
+def test_docs_workflow_answers_with_citations() -> None:
+    with TemporaryDirectory() as folder:
+        result = _service(folder).run_workflow("studio.docs.answer")
+    assert result.status == STATUS_READY
+    assert result.data["cited"] is True
+    assert cast(int, result.data["characters"]) > 0
+
+
+def test_romance_workflow_reads_the_real_model_state() -> None:
+    with TemporaryDirectory() as folder:
+        result = _service(folder).run_workflow("studio.romance.model")
+    assert result.status in {STATUS_READY, "degraded"}
+    assert "key" in result.data
+
+
+def test_cognition_workflow_searches_and_walks_the_graph() -> None:
+    with TemporaryDirectory() as folder:
+        result = _service(folder).run_workflow("cognition.knowledge")
+    assert result.status == STATUS_READY
+    assert cast(int, result.data["concepts"]) >= 1
+    assert result.data["causal"] is True
 
 
 def test_privacy_workflow_refuses_every_private_owner() -> None:

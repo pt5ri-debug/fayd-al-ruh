@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 CATEGORY_MIND = "mind"
 CATEGORY_STUDY = "study"
 CATEGORY_DEPTH = "depth"
+CATEGORY_KNOWLEDGE = "knowledge"
 CATEGORY_METACOGNITION = "metacognition"
 CATEGORY_LEARNING = "learning"
 CATEGORY_CONSOLIDATION = "consolidation"
@@ -47,6 +48,7 @@ CATEGORIES: tuple[str, ...] = (
     CATEGORY_MIND,
     CATEGORY_STUDY,
     CATEGORY_DEPTH,
+    CATEGORY_KNOWLEDGE,
     CATEGORY_METACOGNITION,
     CATEGORY_LEARNING,
     CATEGORY_LEARNING_P3,
@@ -72,6 +74,7 @@ CATEGORY_TITLES: dict[str, str] = {
     CATEGORY_MIND: "Proactive Mind",
     CATEGORY_STUDY: "Self-Study (ask & learn)",
     CATEGORY_DEPTH: "Knowledge Depth (widest reach)",
+    CATEGORY_KNOWLEDGE: "Knowledge (concepts, relations, causes)",
     CATEGORY_METACOGNITION: "Metacognition (self-model)",
     CATEGORY_LEARNING: "Cognitive Learning",
     CATEGORY_LEARNING_P3: "Learning & Experience (governed)",
@@ -88,6 +91,7 @@ CATEGORY_ARABIC: dict[str, str] = {
     CATEGORY_MIND: "العقل الاستباقي",
     CATEGORY_STUDY: "الدراسة الذاتية (اسأل وتعلّم)",
     CATEGORY_DEPTH: "عمق المعرفة (أوسع مدى)",
+    CATEGORY_KNOWLEDGE: "المعرفة (المفاهيم والعلاقات والأسباب)",
     CATEGORY_METACOGNITION: "التفكير الفوقي (نموذج الذات)",
     CATEGORY_LEARNING: "التعلّم الإدراكي",
     CATEGORY_LEARNING_P3: "التعلّم والخبرة (مُحكَم)",
@@ -109,6 +113,10 @@ CATEGORY_SUMMARIES: dict[str, str] = {
     CATEGORY_DEPTH: "Widen the reach of the graph: measure how much of the project's "
     "knowledge it holds, harvest relations from ingested text, and bridge "
     "disciplines.",
+    CATEGORY_KNOWLEDGE: "Read the graph itself: search its concepts, inspect a "
+    "concept's typed relations, walk the shortest chain between two concepts, "
+    "state a directed causal path, and answer a question through the project's "
+    "own cited assistant.",
     CATEGORY_METACOGNITION: "The mind's model of its own thinking: which strategies "
     "pay off, where it stagnates, and how it will search next.",
     CATEGORY_LEARNING: "Six memories and the operations over them: learn a fact, "
@@ -138,6 +146,9 @@ CATEGORY_SUMMARIES_AR: dict[str, str] = {
     "ثم يعرض الفائدة التي قاسها فعلًا.",
     CATEGORY_DEPTH: "توسيع مدى الرسم: قياس ما يحمله المشروع من معرفة، وحصاد العلاقات "
     "من النصوص المستوعَبة، والجسور بين التخصصات.",
+    CATEGORY_KNOWLEDGE: "قراءة الرسم نفسه: البحث في مفاهيمه، وفحص علاقات المفهوم "
+    "المصنّفة، وسلوك أقصر سلسلة بين مفهومين، وإظهار مسار سببي موجّه، والإجابة عن "
+    "سؤال عبر مساعد المشروع المستشهَد.",
     CATEGORY_METACOGNITION: "نموذج العقل لتفكيره: أيّ استراتيجية أثمرت، وأين يركد، "
     "وكيف سيبحث في المرة القادمة.",
     CATEGORY_LEARNING: "ستّ ذاكرات وعملياتها: تعلّم حقيقة، واسترجع من كل ذاكرة، "
@@ -408,6 +419,95 @@ CAPABILITIES: tuple[Capability, ...] = (
         arabic_summary="يعرض مدى وصول المشروع بالعربية: كم مفهومًا يحمل مرادفًا عربيًا، "
         "وكم سؤالًا من البنك عربي، وأيّ تسميات ما زالت بلا مصطلح.",
         category=CATEGORY_DEPTH,
+    ),
+    # -- knowledge surface -------------------------------------------------
+    Capability(
+        key="concepts",
+        title="Search the graph's concepts",
+        summary="Searches every concept label and alias in the project's own "
+        "ontology, so an English or Arabic term reaches the concepts it names. A "
+        "blank query returns nothing rather than the whole graph.",
+        outcome="One row per matching concept: its label, aliases, how many typed "
+        "relations touch it, and their average confidence.",
+        governed=False,
+        cli='python -m cli cognition concepts "<query>" --limit 10',
+        arabic_title="ابحث في مفاهيم الرسم",
+        arabic_summary="يبحث في كل تسمية واسم بديل في أنطولوجيا المشروع، فيصل المصطلح "
+        "العربي أو الإنجليزي إلى المفاهيم التي يسمّيها. الاستعلام الفارغ لا يعرض "
+        "الرسم كله.",
+        category=CATEGORY_KNOWLEDGE,
+    ),
+    Capability(
+        key="concept",
+        title="Read one concept",
+        summary="Reads a single concept the graph holds: its aliases, every typed "
+        "relation touching it in either direction, and the confidence of each.",
+        outcome="The concept's aliases and relation count, then one line per typed "
+        "relation with its direction and confidence.",
+        governed=False,
+        cli='python -m cli cognition concept "<label>"',
+        arabic_title="اقرأ مفهومًا واحدًا",
+        arabic_summary="يقرأ مفهومًا واحدًا يحمله الرسم: أسماءه البديلة، وكل علاقة "
+        "مصنّفة تمسّه في أي اتجاه، وثقة كل منها.",
+        category=CATEGORY_KNOWLEDGE,
+    ),
+    Capability(
+        key="relations",
+        title="Inspect a concept's relations",
+        summary="Lists every typed edge around a concept, incoming and outgoing, so "
+        "a reader sees what measures it, what it affects, and what contains it.",
+        outcome="One line per relation: the endpoints, the relation type, the "
+        "direction, and the confidence.",
+        governed=False,
+        cli='python -m cli cognition relations "<label>" --limit 50',
+        arabic_title="افحص علاقات المفهوم",
+        arabic_summary="يسرد كل حافة مصنّفة حول مفهوم، داخلة وخارجة، ليرى القارئ ما "
+        "يقيسه وما يؤثّر فيه وما يحتويه.",
+        category=CATEGORY_KNOWLEDGE,
+    ),
+    Capability(
+        key="causal",
+        title="Walk a directed causal chain",
+        summary="Walks the strongest directed causal chain the graph states between "
+        "two concepts. An association such as measures or contains is never read as "
+        "a cause, and a reverse edge is never invented.",
+        outcome="The rendered mechanism, the concept path, and the chain's "
+        "confidence and link count -- or an honest 'no causal path here'.",
+        governed=False,
+        cli='python -m cli cognition causal "<cause>" "<effect>" --max-depth 3',
+        arabic_title="اسلك سلسلة سببية موجّهة",
+        arabic_summary="يسلك أقوى سلسلة سببية موجّهة يذكرها الرسم بين مفهومين. العلاقة "
+        "الارتباطية مثل يقيس أو يحتوي لا تُقرأ سببًا، ولا تُختلق حافة معاكسة.",
+        category=CATEGORY_KNOWLEDGE,
+    ),
+    Capability(
+        key="connect",
+        title="Connect two concepts",
+        summary="Finds the shortest typed chain that connects two concepts, walking "
+        "each edge in both directions and recording which way it was walked, so a "
+        "multi-hop conclusion is never mistaken for a stored edge.",
+        outcome="Each step with its direction, the hop count, and the product "
+        "confidence -- or an honest 'no connection within the bound'.",
+        governed=False,
+        cli='python -m cli cognition connect "<source>" "<target>" --max-hops 3',
+        arabic_title="اربط مفهومين",
+        arabic_summary="يجد أقصر سلسلة مصنّفة تربط مفهومين، ويسلك كل حافة في الاتجاهين "
+        "ويسجّل اتجاه السير، فلا يُفهم استنتاج متعدد الخطوات كحافة مخزّنة.",
+        category=CATEGORY_KNOWLEDGE,
+    ),
+    Capability(
+        key="ask",
+        title="Ask the project's own sources",
+        summary="Answers a question through the project's grounded assistant, whose "
+        "reply carries its citations. The mind never re-writes the answer and never "
+        "substitutes a guess when no evidence exists.",
+        outcome="The cited answer, with its sources and its honest confidence note.",
+        governed=False,
+        cli='python -m cli cognition ask "<question>"',
+        arabic_title="اسأل مصادر المشروع",
+        arabic_summary="يجيب عن سؤال عبر مساعد المشروع المستشهَد، فتحمل إجابته "
+        "مراجعها. لا يعيد العقل كتابة الإجابة ولا يستبدلها بتخمين عند غياب الدليل.",
+        category=CATEGORY_KNOWLEDGE,
     ),
     # -- metacognition -----------------------------------------------------
     Capability(
@@ -979,6 +1079,12 @@ WINDOW_BUTTONS: frozenset[str] = frozenset(
         "harvest",
         "bridges",
         "arabic",
+        "concepts",
+        "concept",
+        "relations",
+        "causal",
+        "connect",
+        "ask",
         "metacognition",
         "plan",
         "consolidate",
@@ -1175,6 +1281,7 @@ __all__ = [
     "CATEGORY_CONSOLIDATION",
     "CATEGORY_DEPTH",
     "CATEGORY_INDICATORS",
+    "CATEGORY_KNOWLEDGE",
     "CATEGORY_LEARNING",
     "CATEGORY_METACOGNITION",
     "CATEGORY_MIND",

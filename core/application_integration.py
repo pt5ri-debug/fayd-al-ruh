@@ -65,7 +65,10 @@ WORKFLOW_KEYS: tuple[str, ...] = (
     "conversation.context",
     "conversation.answer",
     "studio.docs",
+    "studio.docs.answer",
     "studio.presentation",
+    "studio.romance.model",
+    "cognition.knowledge",
     "models.routing",
     "privacy.boundaries",
     "surfaces.independent",
@@ -416,18 +419,25 @@ class ApplicationIntegrationService:
 
     # ------------------------------------------------------------ workflows
 
-    def workflows(self) -> tuple[WorkflowResult, ...]:
-        """Run the real application workflows, each independently."""
-        runners = {
+    def _workflow_runners(self) -> dict[str, Callable[[], WorkflowResult]]:
+        """The one workflow table, so the batch and single-key paths cannot drift."""
+        return {
             "characters.catalog": self._workflow_character_catalog,
             "conversation.context": self._workflow_conversation_context,
             "conversation.answer": self._workflow_conversation_answer,
             "studio.docs": self._workflow_docs_studio,
+            "studio.docs.answer": self._workflow_docs_answer,
             "studio.presentation": self._workflow_presentation,
+            "studio.romance.model": self._workflow_romance_model,
+            "cognition.knowledge": self._workflow_cognition_knowledge,
             "models.routing": self._workflow_model_routing,
             "privacy.boundaries": self._workflow_privacy,
             "surfaces.independent": self._workflow_surfaces,
         }
+
+    def workflows(self) -> tuple[WorkflowResult, ...]:
+        """Run the real application workflows, each independently."""
+        runners = self._workflow_runners()
         results: list[WorkflowResult] = []
         for key in WORKFLOW_KEYS:
             try:
@@ -445,17 +455,7 @@ class ApplicationIntegrationService:
 
     def run_workflow(self, key: str) -> WorkflowResult:
         """Run one workflow by key; an unknown key is a ``KeyError``."""
-        runners = {
-            "characters.catalog": self._workflow_character_catalog,
-            "conversation.context": self._workflow_conversation_context,
-            "conversation.answer": self._workflow_conversation_answer,
-            "studio.docs": self._workflow_docs_studio,
-            "studio.presentation": self._workflow_presentation,
-            "models.routing": self._workflow_model_routing,
-            "privacy.boundaries": self._workflow_privacy,
-            "surfaces.independent": self._workflow_surfaces,
-        }
-        return runners[key]()
+        return self._workflow_runners()[key]()
 
     # ------------------------------------------------------------ checks
 
@@ -764,6 +764,22 @@ class ApplicationIntegrationService:
             },
         )
 
+    def _grounded_text(self, question: str) -> str:
+        """Normalise an assistant answer into text with its sources.
+
+        The injected ``ask`` may return a string or the project's own answer
+        object; either way the grounded path gets the same readable text, and
+        the citations are carried rather than dropped.
+        """
+        answer = (self._ask or self.assistant.ask)(question)
+        if isinstance(answer, str):
+            return answer
+        text = str(getattr(answer, "text", "") or "")
+        citations = tuple(getattr(answer, "citations", ()) or ())
+        if citations:
+            text += "\n\nSources:\n" + "\n".join(f"  - {item}" for item in citations)
+        return text
+
     def _workflow_docs_studio(self) -> WorkflowResult:
         path = self._document_for_studio()
         if path is None:
@@ -792,20 +808,149 @@ class ApplicationIntegrationService:
         )
 
     def _workflow_presentation(self) -> WorkflowResult:
+        """Build, approve, and export a real deck in an isolated temporary store."""
         with TemporaryDirectory(prefix="fayd-integration-") as folder:
             from gui.presentation import PresentationService
 
             service = PresentationService(root=folder)
-            project = service.new_project("Integration check")
-            status = service.status(project.project_id)
-            ids = service.list_ids()
+            schedule = (
+                "Day 1 — Porosity\n- Definition and measurement\n"
+                "Day 2 — Permeability\n- Darcy's law and measurement"
+            )
+            build = service.build_from_schedule(
+                "Integration deck",
+                schedule,
+                text=(
+                    "Porosity is the fraction of bulk volume that is void. "
+                    "Permeability is the rock's ability to transmit a fluid, "
+                    "described by Darcy's law."
+                ),
+            )
+            service.approve_slides(build.project_id)
+            service.approve_content(build.project_id)
+            exported = service.export(
+                build.project_id, path=Path(folder) / "integration-deck.pptx"
+            )
+            written = bool(exported.ok and exported.path and Path(exported.path).is_file())
         return _workflow(
             "studio.presentation",
-            "Presentation Studio project",
-            STATUS_READY if project.project_id in ids else STATUS_DEGRADED,
-            f"Created and re-read a temporary project ({status.state}).",
-            evidence=f"{len(ids)} project id(s) in the temporary store",
-            data={"project_id": project.project_id, "state": status.state},
+            "Presentation Studio build and export",
+            STATUS_READY if written else STATUS_DEGRADED,
+            (
+                f"Drafted {build.drafted} slide(s) from {build.topic_count} schedule "
+                f"topic(s), approved them, and exported a {exported.engine or 'deck'} "
+                f"file ({exported.slide_count} slide(s))."
+            ),
+            evidence=f"{exported.filename or 'deck'} · {exported.size_bytes} bytes",
+            data={
+                "project_id": build.project_id,
+                "drafted": build.drafted,
+                "topics": build.topic_count,
+                "slides": exported.slide_count,
+                "engine": exported.engine,
+                "written": written,
+            },
+        )
+
+    def _workflow_docs_answer(self) -> WorkflowResult:
+        """Ask the grounded assistant a question and keep its citations."""
+        path = self._document_for_studio()
+        if path is None:
+            return _workflow(
+                "studio.docs.answer",
+                "Doc's Studio grounded answer",
+                STATUS_UNAVAILABLE,
+                "No readable text file was found for the studio check.",
+            )
+        opened = self.docs_studio.open_document(path)
+        self.docs_studio.set_ask(self._grounded_text)
+        answer = self.docs_studio.ask_grounded(opened.key, "What is porosity?")
+        if not answer.ok or not answer.text.strip():
+            return _workflow(
+                "studio.docs.answer",
+                "Doc's Studio grounded answer",
+                STATUS_DEGRADED,
+                answer.message or "The grounded assistant returned no text.",
+            )
+        cited = "Sources:" in answer.text or "[" in answer.text
+        return _workflow(
+            "studio.docs.answer",
+            "Doc's Studio grounded answer",
+            STATUS_READY if cited else STATUS_DEGRADED,
+            f"Answered with {len(answer.text)} character(s){' and citations' if cited else ''}.",
+            evidence=answer.text.splitlines()[0][:160],
+            data={
+                "file": path.name,
+                "characters": len(answer.text),
+                "cited": cited,
+                "header": answer.header,
+            },
+        )
+
+    def _workflow_romance_model(self) -> WorkflowResult:
+        """Create a companion in an isolated store and read its model's live state."""
+        with TemporaryDirectory(prefix="fayd-integration-romance-") as folder:
+            from gui.romance import RomanceStudioService
+
+            from core.romance.routing import CompanionModelRouter
+
+            router = CompanionModelRouter(self.model_manager)
+            service = RomanceStudioService(root=folder, router=router)
+            service.create_character("Integration check", fictional_age=30)
+            health = service.model_health()
+        if health is None:
+            return _workflow(
+                "studio.romance.model",
+                "Romance Studio model readiness",
+                STATUS_UNAVAILABLE,
+                "The model subsystem is not available on this build.",
+            )
+        return _workflow(
+            "studio.romance.model",
+            "Romance Studio model readiness",
+            STATUS_READY if health.ready else STATUS_DEGRADED,
+            health.describe(),
+            evidence=health.key or "no model installed",
+            data={
+                "key": health.key,
+                "ready": health.ready,
+                "loaded": health.loaded,
+                "runtime": health.runtime,
+                "detail": health.detail,
+            },
+        )
+
+    def _workflow_cognition_knowledge(self) -> WorkflowResult:
+        """Search the graph, read a concept, and walk a causal chain."""
+        with TemporaryDirectory(prefix="fayd-integration-cognition-") as folder:
+            from gui.cognition import CognitiveService
+
+            service = CognitiveService(data_root=Path(folder))
+            rows = service.concepts("porosity", limit=3)
+            detail = service.concept(rows[0].label) if rows else None
+            causal = service.causal("waterflood", "production", max_depth=3)
+        if not rows:
+            return _workflow(
+                "cognition.knowledge",
+                "Cognition knowledge surface",
+                STATUS_UNAVAILABLE,
+                "The concept search returned nothing for porosity.",
+            )
+        return _workflow(
+            "cognition.knowledge",
+            "Cognition knowledge surface",
+            STATUS_READY if detail is not None and detail.ok else STATUS_DEGRADED,
+            (
+                f"Found {len(rows)} concept(s); read {rows[0].label} with "
+                f"{rows[0].relation_count} relation(s); "
+                f"{'walked a causal chain' if causal.ok else 'reported no causal chain'}."
+            ),
+            evidence=detail.title if detail is not None else rows[0].describe(),
+            data={
+                "concepts": len(rows),
+                "first": rows[0].to_primitive(),
+                "causal": bool(causal.ok),
+            },
         )
 
     def _workflow_model_routing(self) -> WorkflowResult:

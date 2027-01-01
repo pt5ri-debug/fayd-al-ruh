@@ -202,6 +202,45 @@ def _parser() -> argparse.ArgumentParser:
     bridges.add_argument("--limit", type=int, default=5, help="how many bridges to show")
 
     sub.add_parser("arabic", help="how far the project reaches in Arabic", parents=[common])
+
+    # -- the knowledge surface: concepts, relations, causes, grounded answers --
+    concepts = sub.add_parser(
+        "concepts", help="search the graph's concepts by label or alias", parents=[common]
+    )
+    concepts.add_argument("query")
+    concepts.add_argument("--limit", type=int, default=10)
+
+    concept = sub.add_parser(
+        "concept", help="one concept, its aliases, and its typed relations", parents=[common]
+    )
+    concept.add_argument("label")
+
+    relations = sub.add_parser(
+        "relations", help="every typed edge around a concept", parents=[common]
+    )
+    relations.add_argument("label")
+    relations.add_argument("--limit", type=int, default=50)
+
+    causal = sub.add_parser(
+        "causal", help="the directed causal chain the graph states", parents=[common]
+    )
+    causal.add_argument("source")
+    causal.add_argument("target")
+    causal.add_argument("--max-depth", type=int, default=3)
+
+    connect = sub.add_parser(
+        "connect", help="the shortest typed chain between two concepts", parents=[common]
+    )
+    connect.add_argument("source")
+    connect.add_argument("target")
+    connect.add_argument("--max-hops", type=int, default=3)
+
+    ask = sub.add_parser(
+        "ask", help="answer a question through the project's own cited assistant",
+        parents=[common],
+    )
+    ask.add_argument("question")
+
     sub.add_parser(
         "catalog", help="what every cognition control does, and its command", parents=[common]
     )
@@ -929,6 +968,93 @@ def _cmd_arabic(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _knowledge_service():
+    """The one service the knowledge commands drive (the CLI's own controller)."""
+    from gui.cognition import CognitiveService
+
+    return CognitiveService(controller=_controller())
+
+
+def _grounded_text(question: str) -> str:
+    """Answer through the project's own grounded assistant, with citations."""
+    from core.assistant import build_default_assistant
+
+    answer = build_default_assistant(web_enabled=False).ask(question)
+    text = getattr(answer, "text", "") or str(answer)
+    citations = tuple(getattr(answer, "citations", ()) or ())
+    if citations:
+        text += "\n\nSources:\n" + "\n".join(f"  - {item}" for item in citations)
+    return text
+
+
+def _cmd_concepts(args: argparse.Namespace) -> int:
+    rows = _knowledge_service().concepts(args.query, limit=args.limit)
+    if args.json:
+        print(json.dumps([row.to_primitive() for row in rows], ensure_ascii=False, indent=2))
+        return EXIT_OK
+    if not rows:
+        print(f"No concept matches {args.query!r}.")
+        return EXIT_OK
+    for row in rows:
+        print(row.describe())
+    return EXIT_OK
+
+
+def _cmd_concept(args: argparse.Namespace) -> int:
+    report = _knowledge_service().concept(args.label)
+    if args.json:
+        print(json.dumps(report.to_primitive(), ensure_ascii=False, indent=2))
+        return EXIT_OK if report.ok else EXIT_GATE
+    print(report.describe())
+    return EXIT_OK if report.ok else EXIT_GATE
+
+
+def _cmd_relations(args: argparse.Namespace) -> int:
+    rows = _knowledge_service().relations(args.label, limit=args.limit)
+    if args.json:
+        print(json.dumps([row.to_primitive() for row in rows], ensure_ascii=False, indent=2))
+        return EXIT_OK
+    if not rows:
+        print(f"No typed relation touches {args.label!r}.")
+        return EXIT_OK
+    for row in rows:
+        print(row.describe())
+    return EXIT_OK
+
+
+def _cmd_causal(args: argparse.Namespace) -> int:
+    report = _knowledge_service().causal(args.source, args.target, max_depth=args.max_depth)
+    if args.json:
+        print(json.dumps(report.to_primitive(), ensure_ascii=False, indent=2))
+        return EXIT_OK if report.ok else EXIT_GATE
+    print(report.describe())
+    return EXIT_OK if report.ok else EXIT_GATE
+
+
+def _cmd_connect(args: argparse.Namespace) -> int:
+    report = _knowledge_service().connection(
+        args.source, args.target, max_hops=args.max_hops
+    )
+    if args.json:
+        print(json.dumps(report.to_primitive(), ensure_ascii=False, indent=2))
+        return EXIT_OK if report.ok else EXIT_GATE
+    print(report.describe())
+    return EXIT_OK if report.ok else EXIT_GATE
+
+
+def _cmd_ask(args: argparse.Namespace) -> int:
+    from gui.cognition import CognitiveService
+
+    report = CognitiveService(controller=_controller(), ask=_grounded_text).grounded_answer(
+        args.question
+    )
+    if args.json:
+        print(json.dumps(report.to_primitive(), ensure_ascii=False, indent=2))
+        return EXIT_OK if report.ok else EXIT_GATE
+    print(report.describe())
+    return EXIT_OK if report.ok else EXIT_GATE
+
+
 def _cmd_catalog(args: argparse.Namespace) -> int:
     """What every cognition control does, with its headless command."""
     from core.cognition_catalog import CAPABILITIES, capability_groups
@@ -1000,6 +1126,12 @@ _HANDLERS.update(
         "harvest": _cmd_harvest,
         "bridges": _cmd_bridges,
         "arabic": _cmd_arabic,
+        "concepts": _cmd_concepts,
+        "concept": _cmd_concept,
+        "relations": _cmd_relations,
+        "causal": _cmd_causal,
+        "connect": _cmd_connect,
+        "ask": _cmd_ask,
         "catalog": _cmd_catalog,
     }
 )

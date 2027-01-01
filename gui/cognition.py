@@ -80,6 +80,7 @@ class OperationReport:
     title: str
     lines: tuple[str, ...] = ()
     detail: str = ""
+    data: dict[str, Any] = field(default_factory=dict)
 
     def describe(self) -> str:
         body = "\n".join(f"  {line}" for line in self.lines)
@@ -87,6 +88,70 @@ class OperationReport:
         if self.detail:
             text += f"\n\n{self.detail}"
         return text
+
+    def to_primitive(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "title": self.title,
+            "lines": list(self.lines),
+            "detail": self.detail,
+            "data": dict(self.data),
+        }
+
+
+@dataclass(frozen=True)
+class ConceptRow:
+    """One concept the graph holds, as a search result."""
+
+    label: str
+    concept_id: str
+    aliases: tuple[str, ...] = ()
+    relation_count: int = 0
+    confidence: float = 0.0
+
+    def describe(self) -> str:
+        aliases = f" ({', '.join(self.aliases)})" if self.aliases else ""
+        return f"{self.label}{aliases} — {self.relation_count} relation(s), confidence {self.confidence:.2f}"
+
+    def to_primitive(self) -> dict[str, Any]:
+        return {
+            "label": self.label,
+            "id": self.concept_id,
+            "aliases": list(self.aliases),
+            "relations": self.relation_count,
+            "confidence": self.confidence,
+        }
+
+
+@dataclass(frozen=True)
+class RelationRow:
+    """One typed edge around a concept."""
+
+    source: str
+    relation_type: str
+    target: str
+    confidence: float
+    direction: str = ""
+
+    def describe(self) -> str:
+        if self.direction == "incoming":
+            return (
+                f"{self.target} ← {self.source} "
+                f"({self.relation_type}, confidence {self.confidence:.2f})"
+            )
+        return (
+            f"{self.source} → {self.target} "
+            f"({self.relation_type}, confidence {self.confidence:.2f})"
+        )
+
+    def to_primitive(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "relation": self.relation_type,
+            "target": self.target,
+            "confidence": self.confidence,
+            "direction": self.direction,
+        }
 
 
 @dataclass
@@ -186,12 +251,14 @@ class CognitiveService:
         trainer: IncrementalTrainer | None = None,
         evaluator: Any | None = None,
         character_evaluator: CharacterEvaluator | None = None,
+        ask: Callable[[str], str] | None = None,
     ) -> None:
         self._data_root = data_root
         self._controller = controller
         self._trainer = trainer
         self._evaluator = evaluator
         self._character_evaluator = character_evaluator
+        self._ask = ask
         self._learning_coordinator = None
 
     # -- lazily built engines ----------------------------------------------
@@ -760,6 +827,234 @@ class CognitiveService:
             ok=True,
             title="Arabic reach",
             lines=tuple(reach.describe().splitlines()[1:]),
+        )
+
+    # -- the knowledge surface (concepts, relations, causes, grounded answers) --
+
+    def _concept(self, label: str) -> Any:
+        """Resolve a concept by label first, then by any known term."""
+        ontology = self.controller.ontology
+        concept = ontology.concept_for_label(label.strip())
+        if concept is not None:
+            return concept
+        found = ontology.find_concepts(label.strip())
+        return found[0] if found else None
+
+    def _concept_row(self, concept: Any) -> ConceptRow:
+        relations = self.controller.ontology.relations.values()
+        touching = [
+            relation
+            for relation in relations
+            if relation.source_id == concept.id or relation.target_id == concept.id
+        ]
+        confidence = (
+            sum(relation.confidence for relation in touching) / len(touching)
+            if touching
+            else 0.0
+        )
+        return ConceptRow(
+            label=concept.label,
+            concept_id=concept.id,
+            aliases=tuple(
+                sorted(alias for alias in concept.aliases if alias.casefold() != concept.label.casefold())
+            ),
+            relation_count=len(touching),
+            confidence=round(confidence, 6),
+        )
+
+    def concepts(self, query: str, *, limit: int = 10) -> tuple[ConceptRow, ...]:
+        """Search the graph's concepts by label or alias.
+
+        A blank query returns nothing rather than every concept, so a mis-typed
+        search never dumps the whole graph. The order is exact-label first, then
+        the best-connected concept, then label.
+        """
+        from core.tokenize import normalize_phrase
+
+        if not query.strip() or limit < 1:
+            return ()
+        needle = normalize_phrase(query.replace("_", " "))
+        if not needle:
+            return ()
+        ontology = self.controller.ontology
+        rows: list[ConceptRow] = []
+        for concept in ontology.concepts.values():
+            haystack = " ".join((concept.label.replace("_", " "), *sorted(concept.aliases)))
+            if needle not in normalize_phrase(haystack):
+                continue
+            rows.append(self._concept_row(concept))
+        wanted = normalize_phrase(query.replace("_", " "))
+        rows.sort(
+            key=lambda row: (
+                normalize_phrase(row.label.replace("_", " ")) != wanted,
+                -row.relation_count,
+                row.label.casefold(),
+            )
+        )
+        return tuple(rows[:limit])
+
+    def concept(self, label: str) -> OperationReport:
+        """One concept: its aliases, its typed relations, and their confidence."""
+        concept = self._concept(label)
+        if concept is None:
+            return OperationReport(
+                ok=False,
+                title=f"No concept named {label!r}",
+                detail="Search the graph with `concepts`; nothing is invented.",
+            )
+        row = self._concept_row(concept)
+        relations = self.relations(concept.label, limit=100)
+        lines = tuple(item.describe() for item in relations) or ("(no typed relation touches it)",)
+        aliases = ", ".join(row.aliases) or "none"
+        return OperationReport(
+            ok=True,
+            title=f"{row.label} — {row.relation_count} relation(s)",
+            lines=lines,
+            detail=f"aliases: {aliases}   confidence: {row.confidence:.2f}",
+            data={
+                "concept": row.to_primitive(),
+                "relations": [item.to_primitive() for item in relations],
+            },
+        )
+
+    def relations(self, label: str, *, limit: int = 50) -> tuple[RelationRow, ...]:
+        """Every typed edge touching a concept, with its direction and confidence."""
+        if limit < 1:
+            return ()
+        concept = self._concept(label)
+        if concept is None:
+            return ()
+        ontology = self.controller.ontology
+        labels = {item.id: item.label for item in ontology.concepts.values()}
+        rows: list[RelationRow] = []
+        for relation in ontology.relations.values():
+            if relation.source_id == concept.id:
+                direction = "outgoing"
+                source = concept.label
+                target = labels.get(relation.target_id, relation.target_id)
+            elif relation.target_id == concept.id:
+                direction = "incoming"
+                source = labels.get(relation.source_id, relation.source_id)
+                target = concept.label
+            else:
+                continue
+            rows.append(
+                RelationRow(
+                    source=source,
+                    relation_type=relation.relation_type,
+                    target=target,
+                    confidence=relation.confidence,
+                    direction=direction,
+                )
+            )
+        rows.sort(key=lambda item: (item.direction, item.relation_type, item.source, item.target))
+        return tuple(rows[:limit])
+
+    def causal(self, source: str, target: str, *, max_depth: int = 3) -> OperationReport:
+        """The strongest directed causal chain the graph states between two concepts."""
+        start = self._concept(source)
+        end = self._concept(target)
+        if start is None or end is None:
+            missing = source if start is None else target
+            return OperationReport(
+                ok=False,
+                title=f"No concept named {missing!r}",
+                detail="A causal path needs two concepts the graph actually holds.",
+            )
+        from core.causal_paths import causal_graph_from_ontology
+        from core.causal_reasoner import CausalReasoner
+
+        graph = causal_graph_from_ontology(self.controller.ontology)
+        chain = CausalReasoner().explain(
+            graph, start.label, end.label, max_depth=max(1, max_depth)
+        )
+        if chain is None:
+            return OperationReport(
+                ok=False,
+                title=f"No directed causal chain: {start.label} → {end.label}",
+                detail=(
+                    "The graph states no forward causal path here. An association "
+                    "(measures, contains, is_a) is never reported as a cause."
+                ),
+                data={"source": start.label, "target": end.label, "hops": 0},
+            )
+        reasoner = CausalReasoner()
+        sentence = reasoner.explain_chain(chain)
+        return OperationReport(
+            ok=True,
+            title=f"Causal chain: {start.label} → {end.label}",
+            lines=(sentence, " → ".join(chain.nodes)),
+            detail=f"confidence {chain.confidence:.2f} over {len(chain.links)} link(s)",
+            data={
+                "source": start.label,
+                "target": end.label,
+                "hops": len(chain.links),
+                "confidence": chain.confidence,
+                "nodes": list(chain.nodes),
+            },
+        )
+
+    def connection(self, source: str, target: str, *, max_hops: int = 3) -> OperationReport:
+        """The shortest typed chain connecting two concepts (walked, not stored)."""
+        from core.relation_paths import find_connection
+
+        path = find_connection(
+            self.controller.ontology, source, target, max_hops=max(1, max_hops)
+        )
+        if path is None:
+            return OperationReport(
+                ok=False,
+                title=f"No connection found: {source} ↔ {target}",
+                detail="No typed chain within the hop bound connects these concepts.",
+                data={"source": source, "target": target, "hops": 0},
+            )
+        return OperationReport(
+            ok=True,
+            title=f"Connection: {source} ↔ {target}",
+            lines=tuple(step.describe() for step in path.steps) or ("(same concept)",),
+            detail=f"{path.hops} hop(s), confidence {path.confidence:.2f}",
+            data={
+                "source": source,
+                "target": target,
+                "hops": path.hops,
+                "confidence": path.confidence,
+                "steps": [step.describe() for step in path.steps],
+            },
+        )
+
+    def grounded_answer(self, question: str) -> OperationReport:
+        """Answer a question through the project's own grounded assistant.
+
+        The answer is the assistant's, with its citations; the Studio never
+        re-writes it. When no assistant was supplied the report says so plainly
+        instead of substituting a guess.
+        """
+        if not question.strip():
+            return OperationReport(ok=False, title="Ask a question first.")
+        if self._ask is None:
+            return OperationReport(
+                ok=False,
+                title="No grounded assistant is wired here.",
+                detail=(
+                    "Open the Cognition window from the chat window, or run "
+                    "`python -m cli cognition ask` to use the project's own assistant."
+                ),
+            )
+        try:
+            text = self._ask(question).strip()
+        except Exception as error:
+            return OperationReport(
+                ok=False,
+                title="The grounded answer failed",
+                detail=f"{type(error).__name__}: {error}",
+            )
+        if not text:
+            return OperationReport(ok=False, title="The grounded answer was empty.")
+        return OperationReport(
+            ok=True,
+            title="Grounded answer (cited)",
+            detail=text,
+            data={"question": question, "characters": len(text)},
         )
 
     # -- the capability catalogue (what each control does) -------------------

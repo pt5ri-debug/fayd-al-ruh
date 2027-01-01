@@ -121,6 +121,16 @@ def _build_parser() -> argparse.ArgumentParser:
     _sub(sub, "status", help="What the Studio holds right now.")
     _sub(sub, "modes", help="The conversation modes.")
 
+    model = _sub(
+        sub, "model",
+        help="Check, load, test, or unload the companion's local language model.",
+    )
+    model.add_argument("--key", default="", help="The model key (default: the Studio's choice).")
+    model.add_argument("--check", action="store_true", help="Read the model's live state (default).")
+    model.add_argument("--load", action="store_true", help="Load it through the Model Manager.")
+    model.add_argument("--test", action="store_true", help="Ask it a trivial question.")
+    model.add_argument("--unload", action="store_true", help="Unload it.")
+
     _sub(sub, "personas", help="The user's own personas (who you speak as).")
     persona_new = _sub(sub, "new-persona", help="Create a persona for the user.")
     persona_new.add_argument("name")
@@ -1075,6 +1085,43 @@ def _coerce(text: str) -> Any:
         return text
 
 
+def run_model(args: argparse.Namespace) -> int:
+    """Drive the companion model through the same router the window uses."""
+    service = _service(args)
+    action = "unload" if args.unload else "test" if args.test else "load" if args.load else "check"
+    if action == "load":
+        result = service.load_model(args.key)
+        payload = {"action": action, "ok": bool(result.ok), "detail": result.describe()}
+        _emit(args, payload, f"load: {result.describe()}")
+        return EXIT_OK if result.ok else EXIT_REFUSED
+    if action == "test":
+        result = service.test_model(args.key)
+        payload = {"action": action, "ok": bool(result.ok), "detail": result.describe()}
+        _emit(args, payload, f"test: {result.describe()}")
+        return EXIT_OK if result.ok else EXIT_REFUSED
+    if action == "unload":
+        result = service.unload_model(args.key)
+        payload = {"action": action, "ok": bool(result.ok), "detail": result.describe()}
+        _emit(args, payload, f"unload: {result.describe()}")
+        return EXIT_OK if result.ok else EXIT_REFUSED
+    health = service.model_health(args.key)
+    if health is None:
+        payload = {"action": action, "available": False, "detail": "no model subsystem"}
+        _emit(args, payload, "The model subsystem is not available on this build.")
+        return EXIT_REFUSED
+    payload = {
+        "action": action,
+        "key": health.key,
+        "ready": health.ready,
+        "loaded": health.loaded,
+        "runtime": health.runtime,
+        "detail": health.detail,
+        "hint": health.hint,
+    }
+    _emit(args, payload, health.describe())
+    return EXIT_OK if health.ready else EXIT_REFUSED
+
+
 def run_show(args: argparse.Namespace) -> int:
     service = _service(args)
     bundle = service.character(args.character_id)
@@ -1649,6 +1696,7 @@ def run_recall_facts(args: argparse.Namespace) -> int:
 _HANDLERS = {
     "status": run_status,
     "modes": run_modes,
+    "model": run_model,
     "personas": run_personas,
     "new-persona": run_new_persona,
     "use-persona": run_use_persona,

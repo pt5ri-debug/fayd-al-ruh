@@ -290,6 +290,40 @@ class RomanceStudioService:
 
     # -- memory reader ----------------------------------------------------
 
+    def model_health(self, key: str = "") -> Any:
+        """Whether the chosen companion model can answer right now.
+
+        Read from the project's own Model Manager through the router, so the
+        Studio never guesses: a missing file, a model that is installed but not
+        loaded, and a model that is loaded are three different answers. ``None``
+        means the model subsystem itself is unavailable on this build.
+        """
+        router = self.model_router()
+        if router is None:
+            return None
+        return router.health(key)
+
+    def load_model(self, key: str = "") -> Any:
+        """Load the chosen model through the manager (an OperationResult)."""
+        router = self.model_router()
+        if router is None:
+            raise RuntimeError("the model subsystem is not available")
+        return router.load(key)
+
+    def unload_model(self, key: str = "") -> Any:
+        """Unload the chosen model, or every loaded model when no key is given."""
+        router = self.model_router()
+        if router is None:
+            raise RuntimeError("the model subsystem is not available")
+        return router.unload(key)
+
+    def test_model(self, key: str = "", *, prompt: str = "") -> Any:
+        """Ask the chosen model a trivial question, so a user can prove it answers."""
+        router = self.model_router()
+        if router is None:
+            raise RuntimeError("the model subsystem is not available")
+        return router.test(key, prompt=prompt)
+
     def model_router(self) -> CompanionModelRouter | None:
         """The Studio's model router, built lazily on the project's Model Manager.
 
