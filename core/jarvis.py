@@ -146,6 +146,30 @@ def _analogy_lines(analogy: object) -> tuple[str, ...]:
     return tuple(lines)
 
 
+def _assistant_accepts_context(assistant: Any) -> bool:
+    """Whether an assistant's own ``ask`` accepts an explicit context block.
+
+    A character wrapper is transparent, so its wrapped mouth decides. A mouth
+    that does not accept the parameter is still given the context through a
+    temporary ``CONTEXT`` turn by :meth:`JarvisMode._ask`.
+    """
+    if assistant is None:
+        return False
+    if type(assistant).__name__ == "CharacterMouth":
+        inner = getattr(assistant, "assistant", None)
+        if inner is not None:
+            return _assistant_accepts_context(inner)
+    ask = getattr(assistant, "ask", None)
+    if not callable(ask):
+        return False
+    try:
+        from inspect import signature
+
+        return "context" in signature(ask).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 @dataclass
 class JarvisTurn:
     """The full record of one Jarvis exchange."""
@@ -237,6 +261,12 @@ class JarvisTurn:
     (``core.reasoning_report``). Rendered under a heading that says it is the
     reasoning, so a reader sees the steps rather than taking the answer on trust.
     Empty when no answer was produced or the answer carried no trace."""
+    memory_context: tuple[str, ...] = field(default_factory=tuple)
+    """The authorized memories this turn actually put in front of the answer."""
+    learning_context: tuple[str, ...] = field(default_factory=tuple)
+    """The learned procedures/lessons this turn actually put in front of the answer."""
+    context_status: str = ""
+    """A content-free status line for the two optional context sources."""
     spoken: AudioClip | None = None
     playback_error: str = ""
     conversation_id: str = ""
@@ -265,6 +295,7 @@ class JarvisMode:
         on_preference=None,
         web_verifier_factory=None,
         polish: bool = True,
+        context_service=None,
     ) -> None:
         self.assistant = assistant
         self.router = router
@@ -295,6 +326,11 @@ class JarvisMode:
         #: until the user actually turns it on -- and it is built lazily, on the
         #: first ``web on``, rather than at startup.
         self._web_verifier_factory = web_verifier_factory
+        #: Optional authorized Memory + Learning context for this conversation.
+        #: It is read before each answer; ``None`` keeps the old behaviour exactly.
+        self.context_service = context_service
+        self.last_context = None
+        self._last_context_error = ""
         self._conversation: Conversation | None = None
         # The last answer's reasoning trace, kept so the ``why`` control can repeat
         # it on demand. Held as text (not the whole answer) so nothing else is kept
@@ -384,7 +420,8 @@ class JarvisMode:
             )
 
         conversation = self.conversation
-        answer = self.assistant.ask(text, conversation=conversation)
+        context = self._build_context(text, conversation)
+        answer = self._ask(text, conversation, context)
         response = answer.text
         used_web = bool(getattr(answer, "used_web", False))
         learned = bool(getattr(answer, "learned", False))
@@ -465,11 +502,60 @@ class JarvisMode:
             answer_model=provenance.model_label,
             provenance=provenance.describe(include_sources=False),
             reasoning_trace=reasoning_trace,
+            memory_context=tuple(
+                item.line() for item in (getattr(context, "memory_items", ()) or ())
+            ),
+            learning_context=tuple(
+                item.line() for item in (getattr(context, "learning_items", ()) or ())
+            ),
+            context_status=(context.describe() if context is not None else self._last_context_error),
             spoken=self._speak(response, speak),
             conversation_id=conversation.id,
             used_web=used_web,
             learned=learned,
         )
+
+    def _build_context(self, question: str, conversation: Conversation):
+        """Build the optional authorized Memory + Learning context for one turn.
+
+        A context failure is recorded as a type-only status and never breaks the
+        answer: memory and learning are optional sources, not prerequisites for a
+        conversation. ``last_context`` is kept so a caller (or a test) can inspect
+        what the turn actually used.
+        """
+        service = self.context_service
+        if service is None:
+            self._last_context_error = ""
+            self.last_context = None
+            return None
+        try:
+            context = service.build(question, conversation=conversation)
+        except Exception as error:  # optional source: never fail the conversation
+            self._last_context_error = f"context unavailable: {type(error).__name__}"
+            self.last_context = None
+            return None
+        self._last_context_error = ""
+        self.last_context = context
+        return context
+
+    def _ask(self, question: str, conversation: Conversation, context) -> Any:
+        """Ask the current assistant, carrying the context the turn may use.
+
+        The grounded assistant accepts an explicit ``context`` block, which is
+        added to its model request. A mouth that does not expose that parameter
+        reads a ``CONTEXT`` turn instead (Ultron, Vision, Banner, and Cloud already
+        do); the turn is removed afterwards so it never becomes permanent history.
+        """
+        block = context.prompt_block() if context is not None else ""
+        if not block.strip():
+            return self.assistant.ask(question, conversation=conversation)
+        if _assistant_accepts_context(self.assistant):
+            return self.assistant.ask(question, conversation=conversation, context=block)
+        turn = conversation.add_context(block)
+        try:
+            return self.assistant.ask(question, conversation=conversation)
+        finally:
+            conversation.remove_context(turn)
 
     def _polish(self, text: str, question: str) -> str:
         """Run one answer body through the shared linguistic polisher.
@@ -660,15 +746,44 @@ class JarvisMode:
         # graph the next time the program starts.
         self._learn_relation(statement)
         self._record_exchange(utterance, statement)
+        learning_note = self._record_context_feedback(
+            question, answer, confirmed=confirmed, correction=correction
+        )
+        suffix = f" {learning_note}" if learning_note else ""
         outcome = step.update
         if outcome is not None and outcome.action in {"added", "reinforced"}:
-            return f"Thank you -- I recorded that ({outcome.action}). I will use it next time."
+            return (
+                f"Thank you -- I recorded that ({outcome.action}). I will use it next time."
+                f"{suffix}"
+            )
         if outcome is not None and outcome.action == "rejected":
             return (
                 "Thank you -- I recorded your verdict, but I did not add the "
-                f"statement ({outcome.reason})."
+                f"statement ({outcome.reason}).{suffix}"
             )
-        return "Thank you -- I recorded your feedback."
+        return f"Thank you -- I recorded your feedback.{suffix}"
+
+    def _record_context_feedback(
+        self, question: str, answer: str, *, confirmed: bool, correction: str = ""
+    ) -> str:
+        """Record explicit feedback in the authorized learning context, if wired.
+
+        This is deliberately separate from the conversation result: the exchange
+        has already been recorded, and a learning-store failure is reported as a
+        note rather than turning a successful feedback turn into a failure.
+        """
+        service = self.context_service
+        if service is None:
+            return ""
+        report = service.record_feedback(
+            question=question,
+            answer=answer,
+            confirmed=confirmed,
+            correction=correction,
+        )
+        if report.ok:
+            return ""
+        return f"(Learning context: {report.error})"
 
     def _handle_remember(self, fact: str) -> str:
         """Teach the answering character one durable fact, and say so honestly.
@@ -684,7 +799,13 @@ class JarvisMode:
             return "Tell me what to remember, like 'remember that the field is in the north.'"
         remember = getattr(self.assistant, "remember_fact", None)
         if remember is None:
-            return "This session's assistant has no memory to store that in."
+            service = self.context_service
+            if service is None:
+                return "This session's assistant has no memory to store that in."
+            report = service.remember_explicit(text)
+            if report.ok:
+                return f"Remembered: {text}" if report.changed else f"I already had that: {text}"
+            return f"Could not remember that: {report.error}"
         try:
             stored = bool(remember(text))
         except (ValueError, OSError) as error:

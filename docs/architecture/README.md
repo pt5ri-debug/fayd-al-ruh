@@ -274,6 +274,12 @@ Each delivered phase has its own implementation report beside these documents:
   authorized**: `characters.catalog` stays **NOT AUTHORIZED** because D-B is still
   pending, and every removal in the table remains a *future* act under its own L2
   record.
+- [`R8_A0_09_04_MEMORY_LEARNING_CONVERSATION_INTEGRATION.md`](R8_A0_09_04_MEMORY_LEARNING_CONVERSATION_INTEGRATION.md)
+  — **R8-A0.09.04**: the Memory + Learning + Conversation execution path. It
+  records the new `ConversationContextService` read view over
+  `MemorySession`/`LearningCoordinator`, the explicit-only writes, the
+  `GroundedAssistant`/`JarvisMode` wiring, the `system_shared` read-only rule,
+  the exact D-07-deferred private-memory operation, and the focused tests.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

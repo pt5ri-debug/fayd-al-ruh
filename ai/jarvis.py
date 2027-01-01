@@ -95,6 +95,20 @@ def _learned_store():
         return None
 
 
+def _context_service():
+    """Build the authorized Memory + Learning context for the chat, or ``None``.
+
+    The main model's own memory session and learning coordinator are the two
+    existing services this integration reads. Both are optional: a read-only data
+    folder (or a failed open) leaves the conversation working with an honest
+    unavailable context rather than refusing to start.
+    """
+    from core.conversation_context import ConversationContextService
+    from core.learning_isolation import MAIN_MODEL_OWNER
+
+    return ConversationContextService.for_owner(MAIN_MODEL_OWNER)
+
+
 def build_session(
     *,
     root: Path | None = None,
@@ -107,6 +121,7 @@ def build_session(
     tts: str = "auto",
     play: bool = False,
     text_only: bool = False,
+    context_integration: bool = True,
 ) -> JarvisMode:
     """Assemble a fully-wired Jarvis session from explicit options.
 
@@ -192,6 +207,7 @@ def build_session(
         help_text=TEXT_HELP_TEXT if text_only else HELP_TEXT,
         on_preference=remember,
         web_verifier_factory=build_verifier,
+        context_service=_context_service() if context_integration else None,
     )
     if web_enabled:
         mode.set_web(True)

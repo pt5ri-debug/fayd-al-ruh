@@ -298,6 +298,7 @@ class GroundedAssistant:
         limit: int = 4,
         temperature: float = 0.7,
         seed: int | None = None,
+        context: str = "",
     ) -> AssistantAnswer:
         if not question.strip():
             raise ValueError("Question cannot be empty.")
@@ -343,7 +344,13 @@ class GroundedAssistant:
 
         if self.model is not None and passages:
             text, used_model = self._generate(
-                question, conversation, passages, temperature, seed, lead=lead_text
+                question,
+                conversation,
+                passages,
+                temperature,
+                seed,
+                lead=lead_text,
+                context=context,
             )
         else:
             text = _extractive_answer(question, passages, lead=lead_text)
@@ -562,14 +569,19 @@ class GroundedAssistant:
         seed: int | None,
         *,
         lead: str = "",
+        context: str = "",
     ) -> tuple[str, bool]:
-        context = tuple(
+        evidence = tuple(
             f"{passage.citation}\n{passage.text}" for passage in passages
         )
         request = ModelRequest(
             inputs=(),
             system_instruction=self.system_instruction,
-            context=(*context, conversation.render()),
+            context=(
+                *evidence,
+                *([context] if context.strip() else []),
+                conversation.render(),
+            ),
         )
         try:
             response = self.model.generate(request)  # type: ignore[union-attr]
