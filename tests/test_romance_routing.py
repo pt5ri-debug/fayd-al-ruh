@@ -174,6 +174,20 @@ def test_load_and_unload(tmp_path: Path):
     assert adapter.loaded_path() is None
 
 
+def test_repeated_resolution_reuses_the_manager_record(tmp_path: Path):
+    ready = _gguf(tmp_path)
+    router, _ = _router(
+        tmp_path, (FakeModel("natasha-default", path=ready, available=True),)
+    )
+
+    assert router.load("natasha-default").ok is True
+    assert router.load("natasha-default").ok is True
+
+    records = router.manager.list_models(include_catalog=False)
+    assert len(records) == 1
+    assert Path(records[0].record.path) == ready
+
+
 def test_load_without_a_file_is_refused(tmp_path: Path):
     router, _ = _router(tmp_path, (FakeModel("natasha-default", available=False),))
     with pytest.raises(CompanionModelError):
