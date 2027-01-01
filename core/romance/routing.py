@@ -236,6 +236,13 @@ class CompanionModelRouter:
         """
         if resolved.path is None:
             raise CompanionModelError(f"{resolved.key or 'the model'} has no local file to load")
+        # Reuse the manager's existing record for this file. Registering again
+        # created a second record for the same checkpoint (a different generated
+        # id), so the Model Manager reported two registered models and the
+        # operation log grew on every status/generate call.
+        existing = self._find_record(resolved)
+        if existing is not None:
+            return existing
         entry = self.manager.register(
             resolved.path,
             display_name=resolved.title or resolved.key,

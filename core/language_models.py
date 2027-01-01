@@ -383,9 +383,17 @@ def _trained_model() -> LanguageModel:
         engines=(MOUTH_MODEL,),
         summary="The small in-project language model trained on the project's own corpus.",
         available=present,
+        # A present checkpoint is ready; only an absent one names the next step.
+        # Keeping the missing-path text on a present model made a caller that reads
+        # ``detail`` (the Studio status) report "no checkpoint" for a model that was
+        # actually on disk and runnable.
         detail=(
-            "train one with `python -m cli training-center lm-train` — "
-            f"no checkpoint was found at {checkpoint}."
+            ""
+            if present
+            else (
+                "train one with `python -m cli training-center lm-train` — "
+                f"no checkpoint was found at {checkpoint}."
+            )
         ),
         path=checkpoint if present else None,
         catalog_key=TRAINED_KEY,

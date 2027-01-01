@@ -469,12 +469,24 @@ class RomanceStudioService:
             return False, "", "no model manager is available in this session"
         try:
             resolved = router.resolve()
+            health = router.status(resolved.key)
         except Exception as error:
             return False, "", str(error)
-        # A model is "ready" only when it is marked available **and** a real file
-        # is on disk -- a catalog entry that needs training is not a runnable model.
-        ready = bool(resolved.available and resolved.path is not None)
-        return ready, resolved.key, resolved.detail or resolved.describe()
+        # The router's own health is authoritative: it checks the runtime and the
+        # manager's registry, not just the catalog's file flag. A ready model reads
+        # "ready"; an unavailable one names the real next step rather than carrying
+        # a stale catalog detail.
+        ready = bool(getattr(health, "ready", False))
+        if ready:
+            note = getattr(health, "detail", "") or "ready"
+        else:
+            note = (
+                getattr(health, "detail", "")
+                or getattr(health, "hint", "")
+                or resolved.detail
+                or resolved.describe()
+            )
+        return ready, resolved.key, note
 
     def _voice_status(self) -> tuple[bool, str]:
         try:
