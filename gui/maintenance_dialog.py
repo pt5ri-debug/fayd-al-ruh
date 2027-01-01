@@ -174,6 +174,20 @@ class MaintenanceDialog(ThemedDialog):
             fill="x", padx=12, pady=(2, 8)
         )
 
+        integration = column.add("integration", "Application integration", icon="🔗", open=True)
+        tk.Label(
+            integration,
+            text="Check that the services and the real workflows are wired together.",
+            bg=theme.surface, fg=theme.text_dim,
+            font=self._type.font("2xs"), anchor="w", justify="left", wraplength=280,
+        ).pack(fill="x", padx=14, pady=(4, 2))
+        self._button(
+            integration, "🔗   Check services and workflows", self._on_integration
+        ).pack(fill="x", padx=12, pady=2)
+        self._button(
+            integration, "🩺   Service status only", self._on_integration_status
+        ).pack(fill="x", padx=12, pady=(2, 8))
+
         shortcuts = column.add("shortcuts", "Keyboard shortcuts", icon="⌨", open=False)
         self._shortcuts_label = tk.Label(
             shortcuts, text="", bg=theme.surface, fg=theme.text_secondary,
@@ -323,6 +337,30 @@ class MaintenanceDialog(ThemedDialog):
         level = "Backup" if report.ok else "Problem"
         self._add_note(report.describe(), title=level)
         self._reload()
+
+    def _on_integration(self) -> None:
+        if self._busy:
+            return
+        self._run_background(
+            "Checking the application integration…",
+            self.service.integration_report,
+            self._finish_integration,
+        )
+
+    def _on_integration_status(self) -> None:
+        if self._busy:
+            return
+        self._run_background(
+            "Reading the application service status…",
+            lambda: self.service.integration_report(verify=False),
+            self._finish_integration,
+        )
+
+    def _finish_integration(self, report: Any, error: Exception | None) -> None:
+        if error is not None:
+            self._add_note(f"Could not check the integration: {error}", title="Problem")
+            return
+        self._add_note(report.describe(), title="Application integration")
 
     def _on_diagnostics(self) -> None:
         if self._busy:

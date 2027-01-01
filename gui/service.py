@@ -78,6 +78,32 @@ class ChatReply:
     """The whole provenance block (the answering model, and the sources when the
     turn renderer did not already draw them). Rendered under the answer so a
     reader always knows what answered and what it rested on."""
+    memory_context: tuple[str, ...] = ()
+    """The authorized memories the turn actually used (already bounded by the
+    context service). Empty when none were recalled."""
+    learning_context: tuple[str, ...] = ()
+    """The learned procedures/lessons the turn actually used."""
+    context_status: str = ""
+    """A content-free status line naming which context sources were available."""
+
+    def context_note(self) -> str:
+        """A short, human-readable note for the transcript, or ``""``.
+
+        Only a turn that really used a context source (or that could not read one
+        while the other worked) earns a note, so an ordinary answer stays clean.
+        """
+        parts: list[str] = []
+        if self.memory_context:
+            parts.append(f"{len(self.memory_context)} memory item(s)")
+        if self.learning_context:
+            parts.append(f"{len(self.learning_context)} learned item(s)")
+        if parts:
+            return "Context used: " + ", ".join(parts) + "."
+        if self.context_status and (
+            "unavailable" in self.context_status or "partial" in self.context_status
+        ):
+            return f"Context: {self.context_status}"
+        return ""
 
 
 @dataclass(frozen=True)
@@ -167,8 +193,10 @@ class ChatService:
         asr_engine: str = "auto",
         record_seconds: float = 120.0,
     ) -> None:
+        self._data_root = Path(data_root) if data_root is not None else data_dir()
         self.mode = mode or build_session(
             root=root,
+            data_root=self._data_root,
             read_write=read_write,
             no_web=no_web,
             web=web,
@@ -230,6 +258,7 @@ class ChatService:
             ),
             characters=True,
             character_root=data_root,
+            context_service_factory=self._context_for_owner,
         )
         self.session = session
         if session and not self.mode.resume_session(session):
@@ -253,7 +282,6 @@ class ChatService:
 
         # The operating mode. The *real* router is kept so Jarvics Mode can run
         # tools; AI Mode swaps in an answer-only router that never plans one.
-        self._data_root = data_root if data_root is not None else data_dir()
         self._tool_router = getattr(self.mode, "router", None)
         self._answer_router = (
             AnswerOnlyRouter(self._tool_router.sandbox) if self._tool_router is not None else None
@@ -265,23 +293,28 @@ class ChatService:
         # The Knowledge Import Center: the window's ＋ control imports files and
         # folders through the existing ingestion pipeline, writing to the same
         # on-disk knowledge store the CLI's `ingest add` writes to.
-        self._importer = KnowledgeImporter(store_dir=import_store_dir)
+        store_dir = Path(import_store_dir) if import_store_dir is not None else self._data_root / "knowledge_base"
+        self._importer = KnowledgeImporter(store_dir=store_dir)
         # The SQL Database Import screen drives the same resumable SQL ingestion
         # service the CLI's `ingest sql-import` command uses, writing to the same
         # store and the same `<store>/ingest/jobs-sql` job files.
-        self._sql_import = SqlImportService(store_dir=import_store_dir)
+        self._sql_import = SqlImportService(store_dir=store_dir)
         # The optional text-to-image page. The default backend renders a PNG with
         # only the standard library, under the data folder; no model is required.
-        self._image_gen = ImageGenerationService(root=image_store_dir)
+        media_root = Path(image_store_dir) if image_store_dir is not None else self._data_root / "images"
+        self._image_gen = ImageGenerationService(root=media_root)
         # The optional "edit an uploaded image from text" page. It reuses the same
         # storage folder and needs no model: the default editor is a deterministic
         # keyword interpreter (see core/imageedit.py).
-        self._image_edit = ImageEditService(root=image_store_dir)
+        self._image_edit = ImageEditService(root=media_root)
         # Presentation Studio: build a .pptx from a discussion, slide by slide. It
         # drives the *same* service the CLI uses and asks the *existing* assistant
         # (this session's own loop), so no second AI is introduced.
         self._presentation = PresentationService(
-            ask=self._presentation_ask, on_progress=self._on_presentation_progress
+            root=self._data_root,
+            output_dir=self._data_root / "presentations",
+            ask=self._presentation_ask,
+            on_progress=self._on_presentation_progress,
         )
         # The Studio's own authoring model (an optional Qwen3 GGUF) is built lazily
         # on first use, so constructing the window never loads a multi-gigabyte
@@ -290,14 +323,13 @@ class ChatService:
         # fallback to the assistant is not retried (and re-attempted) on every draft.
         self._presentation_author: Any = None
         self._presentation_author_loaded = False
-        self._presentation_model_root: Path | None = None
+        self._presentation_model_root: Path | None = self._data_root / "presentation"
         # Doc's Studio: read any document -- including a scanned PDF or an image --
         # with its own local vision model (a Qwen3-VL GGUF loaded in-process), then
         # ask about it. It borrows *this* session's assistant for the grounded path
         # (see ``docs_assistant_answer``), so no second AI is introduced.
-        # ``None`` means the model folder is the default ``data/docs``.
-        self._docs_model_root: Path | None = None
-        self._docs = DocsStudioService(model_root=self._docs_model_root)
+        self._docs_model_root: Path | None = self._data_root / "docs"
+        self._docs = DocsStudioService(root=self._data_root, model_root=self._docs_model_root)
         # The Scene Studio: build, pose, and render a 3D figure locally with the
         # project's own CPU software rasteriser. It needs no model, no extra, and
         # no network -- the figures and props are generated in code -- so it is
@@ -497,6 +529,23 @@ class ChatService:
             raise ValueError(f"Unknown mouth {mouth!r}.")
         return self.switcher.mouth
 
+    def use_character(self, key: str) -> Any:
+        """Make the character named by either vocabulary answer this conversation.
+
+        The Characters window and the CLI speak *owner* keys (``jarvis``,
+        ``fayd_al_ruh``) while the chat speaks *mouth* keys (``sources``,
+        ``model``). This is the one bridge: it resolves the identity through
+        :mod:`core.character_identity` and activates that character's mouth, so a
+        character chosen in the window really answers the next turn. The identity
+        is returned for the caller to name the character honestly; the mouth's own
+        availability error propagates, exactly as a header switch does.
+        """
+        from core.character_identity import identity_for
+
+        identity = identity_for(key)
+        self.activate_mouth(identity.mouth)
+        return identity
+
     def describe_mouth_model(self, mouth: str) -> str:
         """An honest one-line description of the model a mouth will answer with."""
         return mouths_module.describe_mouth_model(mouth, self._mouth_models.get(mouth, ""))
@@ -695,6 +744,20 @@ class ChatService:
         if self.web_enabled():
             return "Internet lookups are on: weak answers are searched, compared, and learned."
         return "Internet lookups are off: answers come only from what the project already knows."
+
+    # ------------------------------------------------- authorized conversation context
+
+    def _context_for_owner(self, owner: str):
+        """Build the authorized Memory + Learning context for the active character.
+
+        The switcher calls this when a mouth becomes active, so the answer path
+        consults the character's own store rather than the project model's. The
+        isolation policy still runs first: a private owner (Natasha) yields an
+        unavailable context, never another owner's records.
+        """
+        from core.conversation_context import ConversationContextService
+
+        return ConversationContextService.for_owner(owner, data_root=self._data_root)
 
     # ------------------------------------------------- the learner-asks-teacher loop
 
@@ -1441,6 +1504,9 @@ class ChatService:
             steps=steps,
             answer_model=turn.answer_model,
             provenance=turn.provenance,
+            memory_context=tuple(turn.memory_context),
+            learning_context=tuple(turn.learning_context),
+            context_status=turn.context_status,
         )
 
 

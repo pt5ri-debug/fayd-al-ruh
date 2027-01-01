@@ -8849,6 +8849,42 @@ regression monitor each can refuse a change.
   `ui/src/components/layout/workspace-panels.test.tsx`. Report:
   `docs/ui/R8_A0_03_F_DESIGN_SYSTEM_COMPLETION.md`.
 
+- **R8-A0.09.05 — full application functional integration.** One
+  composition, `core/application_integration.py`'s `ApplicationIntegrationService`,
+  answers *which services are actually wired together* and runs eight real
+  workflows: the character registry (8 owners), the authorized Memory + Learning
+  context, a grounded answer with citations, Doc's Studio reading a real
+  document, a temporary Presentation Studio project, task-based model routing,
+  the private-owner refusal, and the three independent surfaces. Eleven service
+  checks cover the Python core, conversation, characters, memory, learning,
+  models, studios, knowledge, the three surfaces, the Browser Bridge (exactly
+  **12** routes, with `knowledge.search` still excluded by D-C), and D-07
+  (`deferred`, never a failure). `status()` writes nothing; `verify()` lets the
+  context service create the main model's own stores, and the Presentation check
+  writes only to a temporary folder. `python -m cli integration
+  status|services|workflows|verify|matrix|run|characters|context|ask|docs|
+  presentation|models|privacy|surfaces` is the headless twin, and the
+  Maintenance window gained an **Application integration** section driving the
+  same engine. Character selection is now functional: `ChatService.use_character`
+  bridges owner keys (`jarvis`, `fayd_al_ruh`) to mouth keys (`sources`, `model`),
+  the Characters window's **Talk in the chat** makes the chosen character answer,
+  `python -m ai.chat --character <key>` does the same headless, and
+  `ModelSwitcher` swaps the authorized context to that character's own Memory +
+  Learning store (Natasha yields an unavailable context, never another owner's
+  records). `ChatReply` carries a short `context_note()` the window shows. The
+  service's Presentation/knowledge/image/Doc's/authoring-model folders and the
+  main window's per-mouth, Character Manager, Cognitive, and Model Manager
+  services now share the service's data root. Two real defects were fixed: the
+  CLI's `--root` given before a subcommand was silently overwritten, and the
+  knowledge check looked for an invented index filename instead of the real
+  `index.sqlite`. Boundaries unchanged: no D-07, D-C, Local API, Tauri, Browser
+  Bridge route, schema, migration, token, or private-owner change. Report:
+  `docs/architecture/R8_A0_09_05_APPLICATION_INTEGRATION.md` (evidence in
+  `R8_A0_09_05_INTEGRATION_EVIDENCE.json`); UI note:
+  `docs/ui/R8_A0_09_05_FUNCTIONAL_INTEGRATION.md`. Tests:
+  `tests/test_application_integration.py` (18), plus the chat/character/context
+  suites.
+
 - **R8-A0.04 — the Unified Application Launcher.** One lifecycle entry point now
   runs the project's three interfaces side by side while keeping each one
   independent: **Tkinter Desktop** (`python -m cli gui`), **React Web** (the

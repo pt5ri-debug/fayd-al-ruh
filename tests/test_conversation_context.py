@@ -388,3 +388,16 @@ def test_grounded_assistant_puts_context_into_the_model_request() -> None:
     assistant.ask("What is porosity?", conversation=conversation, context="MEMORY-MARKER")
     assert model.request is not None
     assert any("MEMORY-MARKER" in part for part in model.request.context)
+
+
+def test_build_session_data_root_isolates_memory_and_context(tmp_path) -> None:
+    """A session built for one data folder must not read or write the global one."""
+    from ai.jarvis import build_session
+
+    mode = build_session(data_root=tmp_path, text_only=True)
+    assert mode.context_service is not None
+    turn = mode.handle("what is porosity?", speak=False)
+    assert turn.routed == "answer"
+    assert mode.save_session().startswith("Saved")
+    assert (tmp_path / "jarvis").exists()
+    assert (tmp_path / "memory").exists()

@@ -1,0 +1,248 @@
+{
+  "ok": true,
+  "blocked": false,
+  "generated_at": "captured from `python -m cli integration verify --json` (run on this checkout)",
+  "services": [
+    {
+      "key": "python-core",
+      "title": "Python core",
+      "component": "core",
+      "status": "ready",
+      "detail": "The project's core imports and reports version 2.3.0.",
+      "next_step": "",
+      "evidence": "core.version.__version__ = 2.3.0",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "conversation",
+      "title": "Conversation and grounded answers",
+      "component": "ai",
+      "status": "ready",
+      "detail": "Jarvis: the project's own knowledge corpus (retrieval, no model).",
+      "next_step": "",
+      "evidence": "the assistant's own describe()",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "characters",
+      "title": "Character system",
+      "component": "characters",
+      "status": "ready",
+      "detail": "8 owner(s): 7 shareable and 1 private.",
+      "next_step": "",
+      "evidence": "core.character_registry.CharacterRegistry.keys()",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "memory",
+      "title": "Long-term memory",
+      "component": "memory",
+      "status": "ready",
+      "detail": "The main model's memory database is present.",
+      "next_step": "",
+      "evidence": "StorageRegistry.memory_path(MAIN_MODEL_OWNER)",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "learning",
+      "title": "Learning coordinator",
+      "component": "learning",
+      "status": "ready",
+      "detail": "The main model's learning store is present.",
+      "next_step": "",
+      "evidence": "StorageRegistry.learning_path(MAIN_MODEL_OWNER)",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "models",
+      "title": "Model catalog and routing",
+      "component": "models",
+      "status": "ready",
+      "detail": "5 of 38 distinct catalog models are present on disk.",
+      "next_step": "",
+      "evidence": "core.language_models.all_language_models()",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "studios",
+      "title": "Studios",
+      "component": "studios",
+      "status": "ready",
+      "detail": "1 of 5 studio runtimes are ready.",
+      "next_step": "",
+      "evidence": "docs: missing, pptx: available, presentation: missing, coder: missing, training: missing",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "knowledge",
+      "title": "Knowledge base",
+      "component": "knowledge",
+      "status": "degraded",
+      "detail": "No bulk knowledge base is present; the seeded corpus still answers.",
+      "next_step": "Build it with `python -m cli knowledge build` when needed.",
+      "evidence": "",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "surfaces",
+      "title": "Three independent interfaces",
+      "component": "interfaces",
+      "status": "degraded",
+      "detail": "1 of 3 interfaces can start here; 0 report readiness evidence.",
+      "next_step": "",
+      "evidence": "tkinter=unavailable, react-web=stopped, react-desktop=unavailable",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "browser-bridge",
+      "title": "React Web Browser Bridge",
+      "component": "interfaces",
+      "status": "ready",
+      "detail": "12 approved same-origin read routes; 1 excluded route(s) remain unreachable.",
+      "next_step": "",
+      "evidence": "api.desktop_routes.BRIDGE_ROUTES",
+      "blocked_by": "",
+      "dependencies": []
+    },
+    {
+      "key": "governance",
+      "title": "D-07 owner authorization",
+      "component": "governance",
+      "status": "deferred",
+      "detail": "D-07 remains DESIGN PROPOSED — ACCEPTANCE PENDING; owner-scoped writes and private memory stay deferred.",
+      "next_step": "The owner decides D-07 separately; this build does not bypass it.",
+      "evidence": "",
+      "blocked_by": "D-07",
+      "dependencies": []
+    }
+  ],
+  "workflows": [
+    {
+      "key": "characters.catalog",
+      "title": "Character discovery",
+      "status": "ready",
+      "detail": "Discovered 8 owners and read each one's public name.",
+      "evidence": "Jarvis, Ultron, Vision, Banner, Natasha, Hakeem, Cloud, Fayd Al-Ruh Model",
+      "data": {
+        "keys": [
+          "jarvis",
+          "ultron",
+          "vision",
+          "banner",
+          "natasha",
+          "hakeem",
+          "cloud",
+          "fayd_al_ruh"
+        ],
+        "count": 8
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "conversation.context",
+      "title": "Memory and learning context",
+      "status": "ready",
+      "detail": "Built a context with 0 memory item(s) and 0 learning item(s).",
+      "evidence": "conversation context for fayd_al_ruh: memory 0 item(s); learning 0 item(s); deferred: memory.recall(owner='natasha') deferred: D-07 owner authorization is not implemented or bypassed",
+      "data": {
+        "memory_available": true,
+        "learning_available": true,
+        "memory_items": 0,
+        "learning_items": 0,
+        "deferred": [
+          "memory.recall(owner='natasha') deferred: D-07 owner authorization is not implemented or bypassed"
+        ]
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "conversation.answer",
+      "title": "Grounded answer",
+      "status": "ready",
+      "detail": "Answered with 4 citation(s).",
+      "evidence": "Here is what the available sources say about porosity.",
+      "data": {
+        "characters": 569,
+        "citations": 4,
+        "confidence": 0.982529
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "studio.docs",
+      "title": "Doc's Studio document reader",
+      "status": "ready",
+      "detail": "Opened README.md and read 134668 character(s).",
+      "evidence": "README.md: 134668 characters",
+      "data": {
+        "file": "README.md",
+        "characters": 134668
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "studio.presentation",
+      "title": "Presentation Studio project",
+      "status": "ready",
+      "detail": "Created and re-read a temporary project (DISCUSSION).",
+      "evidence": "1 project id(s) in the temporary store",
+      "data": {
+        "project_id": "PRS-001",
+        "state": "DISCUSSION"
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "models.routing",
+      "title": "Model routing",
+      "status": "ready",
+      "detail": "Selected Fayd Al-Ruh (trained) for the chat task.",
+      "evidence": "",
+      "data": {
+        "model": "fayd-llm-98539295",
+        "engine": "model"
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "privacy.boundaries",
+      "title": "Privacy boundaries",
+      "status": "ready",
+      "detail": "1 private owner(s) are refused before any store is opened.",
+      "evidence": "KnowledgeSharing.can_read() is false for every private owner",
+      "data": {
+        "private_owners": [
+          "natasha"
+        ],
+        "refused": [
+          "natasha"
+        ]
+      },
+      "blocked_by": ""
+    },
+    {
+      "key": "surfaces.independent",
+      "title": "Independent surfaces",
+      "status": "ready",
+      "detail": "The launcher reports Tkinter, React Web, and React Desktop independently.",
+      "evidence": "tkinter=unavailable, react-web=stopped, react-desktop=unavailable",
+      "data": {
+        "surfaces": [
+          "tkinter",
+          "react-web",
+          "react-desktop"
+        ]
+      },
+      "blocked_by": ""
+    }
+  ]
+}
