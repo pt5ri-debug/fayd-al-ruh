@@ -87,7 +87,7 @@ which is reported as deferred.
 
 ## Tests
 
-`tests/test_conversation_context.py` (15 tests) covers:
+`tests/test_conversation_context.py` (16 tests) covers:
 
 - authorized memory + learning context in one turn;
 - empty memory distinguished from unavailable memory;

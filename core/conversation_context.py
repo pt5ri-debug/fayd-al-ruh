@@ -340,7 +340,10 @@ class ConversationContextService:
         from core.memory_api import default_session
 
         resolved = owner_for(actor)
-        session = default_session(resolved, data_root=data_root)
+        try:
+            session = default_session(resolved, data_root=data_root)
+        except (LearningAccessError, OSError, ValueError):
+            session = None
         coordinator = None
         if session is not None:
             try:

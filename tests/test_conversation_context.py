@@ -333,6 +333,14 @@ def test_for_owner_builds_a_working_service(tmp_path) -> None:
     assert context.learning_available is True
 
 
+def test_for_owner_fails_closed_for_a_private_actor(tmp_path) -> None:
+    service = ConversationContextService.for_owner("natasha", data_root=tmp_path)
+    assert service.memory_session is None
+    context = service.build("porosity")
+    assert context.memory_available is False
+    assert "no authorized memory session" in context.memory_error
+
+
 def test_build_session_wires_context_by_default_and_can_turn_it_off() -> None:
     from ai.jarvis import build_session
 
