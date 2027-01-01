@@ -98,7 +98,7 @@ export interface ConversationStatusResult {
   }[]
   readonly boundaries: {
     readonly token_in_react: false
-    readonly history_exposed: false
+    readonly history_exposed: boolean
     readonly owner_selected: false
   }
 }
@@ -435,12 +435,14 @@ function parseConversationStatus(value: unknown): ConversationStatusResult | nul
     })
   }
   if (!exactKeys(value.boundaries, CONVERSATION_BOUNDARY_KEYS)) return null
-  if (Object.values(value.boundaries).some((item) => item !== false)) return null
+  if (value.boundaries.token_in_react !== false) return null
+  if (value.boundaries.owner_selected !== false) return null
+  if (!isBool(value.boundaries.history_exposed)) return null
   return {
     services,
     boundaries: {
       token_in_react: false,
-      history_exposed: false,
+      history_exposed: value.boundaries.history_exposed,
       owner_selected: false,
     },
   }

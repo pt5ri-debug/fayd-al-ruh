@@ -192,6 +192,7 @@ class ChatService:
         tts_engine: str = "auto",
         asr_engine: str = "auto",
         record_seconds: float = 120.0,
+        start_model: bool = True,
     ) -> None:
         self._data_root = Path(data_root) if data_root is not None else data_dir()
         self.mode = mode or build_session(
@@ -263,13 +264,16 @@ class ChatService:
         self.session = session
         if session and not self.mode.resume_session(session):
             self.session = None
-        # The window opens on the project's own model -- the **Fayd Al-Ruh Model**
-        # -- so the default chat answers from the trained model, and Jarvis
+        # The desktop window opens on the project's own model -- the **Fayd Al-Ruh
+        # Model** -- so the default chat answers from the trained model, and Jarvis
         # (sources + web) is one selection away in the model selector. A mouth
         # that cannot load (no checkpoint yet) leaves the grounded assistant in
-        # place, so the window always opens and reports the real next step.
-        with best_effort("start on the trained model"):
-            self.switcher.use_model()
+        # place, so the window always opens and reports the real next step. A
+        # headless caller that wants the grounded mouth first (the React
+        # interactive workspace) passes ``start_model=False``.
+        if start_model:
+            with best_effort("start on the trained model"):
+                self.switcher.use_model()
         # Files the user attached to this conversation, kept so they can be listed
         # in the UI and detached again. Their text is in the assistant's store
         # (see attach_file) *and* in the conversation as reference material, so

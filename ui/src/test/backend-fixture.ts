@@ -113,10 +113,10 @@ const CONVERSATION = {
     { key: 'grounded_answers', state: 'available', owner_scoped: false, blocked_by: '' },
     { key: 'local_model_answers', state: 'available', owner_scoped: false, blocked_by: '' },
     { key: 'cloud_answers', state: 'approval_required', owner_scoped: false, blocked_by: '' },
-    { key: 'message_submission', state: 'blocked', owner_scoped: true, blocked_by: 'D-07' },
-    { key: 'conversation_history', state: 'blocked', owner_scoped: true, blocked_by: 'D-07' },
+    { key: 'message_submission', state: 'available', owner_scoped: true, blocked_by: '' },
+    { key: 'conversation_history', state: 'available', owner_scoped: true, blocked_by: '' },
   ],
-  boundaries: { token_in_react: false, history_exposed: false, owner_selected: false },
+  boundaries: { token_in_react: false, history_exposed: true, owner_selected: false },
 }
 
 const CURRICULUM = {

@@ -15,6 +15,26 @@ STUDIOS_STATUS_ROUTE = "/api/studios/status"
 SETTINGS_STATUS_ROUTE = "/api/settings/status"
 LEARNING_CURRICULUM_ROUTE = "/api/learning/curriculum"
 
+#: The interactive conversation surface (R8-A0.10.01). These routes are
+#: state-changing and are authenticated by an HttpOnly session cookie, so they
+#: are deliberately separate from ``BRIDGE_ROUTES`` (the read-only, owner-free
+#: contract). The operation names are the DA-03 chat/character names.
+CHAT_NEW_SESSION_ROUTE = "/api/chat/new_session"
+CHAT_SEND_MESSAGE_ROUTE = "/api/chat/send_message"
+CHAT_GET_SESSION_ROUTE = "/api/chat/get_session"
+CHAT_LIST_SESSIONS_ROUTE = "/api/chat/list_sessions"
+CHARACTERS_LIST_AVAILABLE_ROUTE = "/api/characters/list_available"
+CHARACTERS_SELECT_ROUTE = "/api/characters/select"
+
+INTERACTIVE_ROUTES: tuple[str, ...] = (
+    CHAT_NEW_SESSION_ROUTE,
+    CHAT_SEND_MESSAGE_ROUTE,
+    CHAT_GET_SESSION_ROUTE,
+    CHAT_LIST_SESSIONS_ROUTE,
+    CHARACTERS_LIST_AVAILABLE_ROUTE,
+    CHARACTERS_SELECT_ROUTE,
+)
+
 #: Excluded by the owner's D-C decision (recorded in R7-A0.09): ``knowledge.search``
 #: is not authorized through the Browser Bridge. The path is named here so the
 #: exclusion stays traceable, and it is deliberately absent from ``BRIDGE_ROUTES``,
@@ -42,10 +62,17 @@ __all__ = [
     "APP_INFO_ROUTE",
     "BRIDGE_ROUTES",
     "CHARACTERS_CATALOG_ROUTE",
+    "CHARACTERS_LIST_AVAILABLE_ROUTE",
+    "CHARACTERS_SELECT_ROUTE",
+    "CHAT_GET_SESSION_ROUTE",
+    "CHAT_LIST_SESSIONS_ROUTE",
+    "CHAT_NEW_SESSION_ROUTE",
+    "CHAT_SEND_MESSAGE_ROUTE",
     "CONVERSATION_STATUS_ROUTE",
     "EXCLUDED_ROUTES",
     "HEALTH_ROUTE",
     "HOME_STATUS_ROUTE",
+    "INTERACTIVE_ROUTES",
     "KNOWLEDGE_SEARCH_ROUTE",
     "LEARNING_CURRICULUM_ROUTE",
     "LEARNING_STATUS_ROUTE",
