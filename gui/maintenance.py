@@ -908,6 +908,23 @@ class MaintenanceService:
         """Every keyboard shortcut the application really installs."""
         return SHORTCUTS
 
+    # -- application integration ------------------------------------------
+
+    def integration_report(self, *, verify: bool = True) -> Any:
+        """The application's service and workflow integration, read from the real services.
+
+        ``verify=True`` runs the real workflows (a grounded answer, the memory and
+        learning context, Doc's Studio reading a file, a temporary Presentation
+        project, the model router, the privacy boundary, and the three surfaces);
+        ``verify=False`` reads only the service checks. The engine is the same one
+        ``python -m cli integration`` drives, so the window and the CLI cannot
+        disagree.
+        """
+        from core.application_integration import ApplicationIntegrationService
+
+        service = ApplicationIntegrationService(self._root)
+        return service.verify() if verify else service.status()
+
     # -- memory & knowledge (read-only) ------------------------------------
 
     def memory_lines(self, owner: str, *, limit: int = 20) -> tuple[MemoryLine, ...]:

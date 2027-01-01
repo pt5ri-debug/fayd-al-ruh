@@ -176,6 +176,7 @@ class ModelSwitcher:
         hakeem_loader: Callable[[], hakeem_mouth.HakeemAssistant] | None = None,
         characters: bool = False,
         character_root: Any = None,
+        context_service_factory: Callable[[str], Any] | None = None,
     ) -> None:
         self.mode = mode
         self.grounded = mode.assistant
@@ -198,6 +199,7 @@ class ModelSwitcher:
         # ``character_root``.
         self._characters = characters
         self._character_root = character_root
+        self._context_service_factory = context_service_factory
         # Let the session name the model that answered: the answer's provenance
         # reads this switcher's mouth, so a turn states which selected model
         # produced it rather than only the assistant's generic description.
@@ -298,6 +300,27 @@ class ModelSwitcher:
         self.mode.voice.assistant = assistant
         self.mode.help_text = f"{self.grounded_help} {help_suffix}"
         self._mouth = mouth
+        self._apply_context(mouth)
+
+    def _apply_context(self, mouth: str) -> None:
+        """Give the newly active character its **own** authorized memory context.
+
+        The session is built with the project model's context. When a character
+        answers, its own memory and learning stores must be the ones consulted --
+        not the main model's -- while the isolation policy still decides what the
+        character may read. A private character (Natasha) yields an unavailable
+        context rather than another owner's records, so this never widens access.
+        """
+        factory = self._context_service_factory
+        if factory is None:
+            return
+        from core.best_effort import best_effort
+        from core.character_identity import identity_for
+
+        # Clear first: a failure must leave no *other* owner's context in force.
+        self.mode.context_service = None
+        with best_effort("switch the chat's memory context"):
+            self.mode.context_service = factory(identity_for(mouth).owner)
 
     def use_model(self) -> None:
         """Activate the trained-model mouth. Raises when the checkpoint cannot load."""
@@ -391,6 +414,7 @@ class ModelSwitcher:
         self.mode.voice.assistant = self.grounded
         self.mode.help_text = self.grounded_help
         self._mouth = MOUTH_SOURCES
+        self._apply_context(MOUTH_SOURCES)
 
 
 def format_turn(turn: JarvisTurn) -> str:
@@ -683,6 +707,17 @@ def run_loop(mode, *, as_json: bool, autosave: bool = False, switcher=None) -> i
             mode.save_session()
 
 
+def _context_service_for(owner: str):
+    """The authorized context for one character, or an unavailable one.
+
+    The chat's own context is the project model's; a character selected on the
+    command line or by a control must read its *own* memory and learning records.
+    """
+    from core.conversation_context import ConversationContextService
+
+    return ConversationContextService.for_owner(owner)
+
+
 def main(argv: list[str] | None = None) -> int:
     from core.offline import ensure_offline
 
@@ -773,6 +808,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="talk with Hakeem, the scholar of religion and history (compares the Abrahamic faiths, discusses the ancient civilisations; no citations), not from the sources",
     )
+    parser.add_argument(
+        "--character",
+        default=None,
+        help="answer as one character (owner or mouth key: jarvis, ultron, natasha, fayd_al_ruh, ...)",
+    )
     parser.add_argument("--hakeem-session", default=None, help="the scholar session id to resume or create")
     parser.add_argument("--hakeem-model", default=None, help="the local model Hakeem speaks through (default qwen3:4b)")
     args = parser.parse_args(argv)
@@ -848,7 +888,27 @@ def main(argv: list[str] | None = None) -> int:
         # same files the GUI uses, and the same files the project's own model
         # trains on). So a fact a character learns in the CLI reaches the model.
         characters=True,
+        context_service_factory=lambda owner: _context_service_for(owner),
     )
+    if args.character:
+        from core.character_identity import all_identities, identity_for
+
+        chosen = args.character.strip()
+        valid = {
+            key
+            for identity in all_identities()
+            for key in (identity.owner, identity.mouth, identity.name)
+        }
+        if chosen not in valid:
+            print(f"Unknown character {chosen!r}. Choose one of: {', '.join(sorted(valid))}.")
+            return 2
+        identity = identity_for(chosen)
+        failure = _apply_switch(switcher, identity.mouth)
+        if failure:
+            print(failure)
+            return 1
+        if not args.json:
+            print(f"Answering as {identity.name} ({identity.owner} / {identity.mouth}).")
     if args.mind:
         failure = _apply_switch(switcher, MOUTH_MODEL)
         if failure:

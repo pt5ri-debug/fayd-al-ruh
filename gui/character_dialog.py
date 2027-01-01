@@ -84,6 +84,7 @@ class CharacterManagerDialog(ThemedDialog):
         overrides: object | None = None,
         list_overrides: object | None = None,
         on_close: Callable[[], None] | None = None,
+        on_talk: Callable[[str], None] | None = None,
     ) -> None:
         self.service = service
         self.theme = theme
@@ -96,6 +97,7 @@ class CharacterManagerDialog(ThemedDialog):
             parent, ui_family=font, mono_family=mono, overrides=list_overrides
         )
         self._on_close = on_close
+        self._on_talk = on_talk
         self._closed = False
         self._busy = False
         self._pump_after: str | None = None
@@ -281,6 +283,10 @@ class CharacterManagerDialog(ThemedDialog):
 
         self._apply_button = self._button(bar, "APPLY", self._on_apply, primary=True)
         self._apply_button.pack(side="right")
+        self._talk_button = self._button(bar, "Talk in the chat", self._on_talk_clicked, small=True)
+        self._talk_button.pack(side="right", padx=(0, 8))
+        if self._on_talk is None:
+            self._talk_button.configure(state="disabled")
         self._reset_button = self._button(bar, "Reset to default", self._on_reset, small=True)
         self._reset_button.pack(side="right", padx=(0, 8))
 
@@ -805,6 +811,19 @@ class CharacterManagerDialog(ThemedDialog):
         )
 
     # -- actions ----------------------------------------------------------
+
+    def _on_talk_clicked(self) -> None:
+        """Ask the main window to make the chosen character answer the chat."""
+        if self._on_talk is None or not self._current:
+            return
+        try:
+            self._on_talk(self._current)
+        except Exception as error:  # the main window reports the real next step
+            self._status.configure(text=f"Could not switch the chat to this character: {error}")
+            return
+        self._status.configure(
+            text=f"{self.service.config(self._current).general.name} will answer the next chat turn."
+        )
 
     def _on_apply(self) -> None:
         """Validate, save, activate -- and roll back on failure."""

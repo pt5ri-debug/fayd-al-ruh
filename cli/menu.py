@@ -561,6 +561,11 @@ def run_maintenance(argv: Sequence[str] = ()) -> int:
     return _run_module("cli.maintenance", argv)
 
 
+def run_integration(argv: Sequence[str] = ()) -> int:
+    """Check the application's services and workflows end to end."""
+    return _run_module("cli.integration", argv)
+
+
 def run_train(argv: Sequence[str] = ()) -> int:
     """Controlled model-weight training (Phase 6): datasets, LoRA, promotion."""
     return _run_module("cli.train", argv)
@@ -1038,6 +1043,21 @@ MENU: tuple[tuple[str, Action, Sequence[str]], ...] = (
         ("status",),
     ),
     ("Run the evaluation suite", run_evaluation, ()),
+    (
+        "Application integration: are the services and workflows wired together?",
+        run_integration,
+        ("verify",),
+    ),
+    (
+        "Application integration: the service status table",
+        run_integration,
+        ("services",),
+    ),
+    (
+        "Application integration: run the real workflows",
+        run_integration,
+        ("workflows",),
+    ),
     ("Self-check the install", run_selfcheck, ()),
     ("Maintenance: the stores, diagnostics, and keyboard shortcuts", run_maintenance, ("status",)),
     ("Maintenance: back up the long-term memory", run_maintenance, ("backup", "memory")),
@@ -1183,6 +1203,7 @@ __all__ = [
     "run_import_center",
     "run_improve",
     "run_insight",
+    "run_integration",
     "run_internet_learner",
     "run_jarvis",
     "run_kb_manager",

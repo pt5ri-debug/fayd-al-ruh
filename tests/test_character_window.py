@@ -247,3 +247,34 @@ def test_the_window_opens_once_and_is_reused(tmp_path, monkeypatch) -> None:
         if dialog is not None:
             dialog._close()
         root.destroy()
+
+
+@pytest.mark.skipif(not _display_available(), reason="no display available")
+def test_the_window_can_make_the_chosen_character_answer_the_chat(data_root) -> None:
+    """The window's talk control calls the main window's character switch."""
+    import tkinter as tk
+
+    from gui.app import DARK_THEME
+    from gui.character_dialog import CharacterManagerDialog
+
+    root = tk.Tk()
+    chosen: list[str] = []
+    try:
+        service = _manager(data_root)
+        dialog = CharacterManagerDialog(
+            root,
+            service,
+            theme=DARK_THEME,
+            font="DejaVu Sans",
+            mono="DejaVu Sans Mono",
+            on_talk=chosen.append,
+        )
+        root.update()
+        dialog._select("vision")
+        dialog._talk_button.invoke()
+        root.update()
+        assert chosen == ["vision"]
+        assert "will answer the next chat turn" in dialog._status.cget("text")
+    finally:
+        dialog._close()
+        root.destroy()

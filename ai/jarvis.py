@@ -53,19 +53,19 @@ from core.wake_word import WakeWordDetector
 from storage.json_store import JsonStore
 
 
-def _default_sandbox_root() -> Path:
-    return data_dir() / "jarvis-sandbox"
+def _default_sandbox_root(data_root: Path | None = None) -> Path:
+    return (data_root or data_dir()) / "jarvis-sandbox"
 
 
-def _memory() -> ConversationMemory:
+def _memory(data_root: Path | None = None) -> ConversationMemory:
     """A persistent session store under the data directory, or in-memory if it fails."""
     try:
-        return ConversationMemory(JsonStore(data_dir() / "jarvis"))
+        return ConversationMemory(JsonStore((data_root or data_dir()) / "jarvis"))
     except (OSError, ValueError):
         return ConversationMemory()
 
 
-def _documents():
+def _documents(data_root: Path | None = None):
     """A persistent knowledge store under the data directory, or in-memory.
 
     Learned statements are written here (through the assistant's on-learn hook)
@@ -73,14 +73,14 @@ def _documents():
     tomorrow. On a read-only data directory it silently falls back to memory.
     """
     try:
-        documents = build_document_store(store=JsonStore(data_dir() / "documents"))
+        documents = build_document_store(store=JsonStore((data_root or data_dir()) / "documents"))
         documents.load_all()
         return documents
     except (OSError, ValueError):
         return build_document_store()
 
 
-def _learned_store():
+def _learned_store(data_root: Path | None = None):
     """A durable carry for the graph's *learned* relations, or ``None``.
 
     The relation half of the persistence: a typed relation the architecture learns
@@ -90,12 +90,14 @@ def _learned_store():
     the session behaves exactly as before.
     """
     try:
-        return LearnedKnowledgeStore(JsonStore(data_dir() / "learned-knowledge"))
+        return LearnedKnowledgeStore(
+            JsonStore((data_root or data_dir()) / "learned-knowledge")
+        )
     except (OSError, ValueError):
         return None
 
 
-def _context_service():
+def _context_service(data_root: Path | None = None):
     """Build the authorized Memory + Learning context for the chat, or ``None``.
 
     The main model's own memory session and learning coordinator are the two
@@ -106,12 +108,13 @@ def _context_service():
     from core.conversation_context import ConversationContextService
     from core.learning_isolation import MAIN_MODEL_OWNER
 
-    return ConversationContextService.for_owner(MAIN_MODEL_OWNER)
+    return ConversationContextService.for_owner(MAIN_MODEL_OWNER, data_root=data_root)
 
 
 def build_session(
     *,
     root: Path | None = None,
+    data_root: Path | None = None,
     read_write: bool = False,
     no_web: bool = False,
     web: bool | None = None,
@@ -139,10 +142,11 @@ def build_session(
     the ``web on`` control keeps it on across sessions, and a fresh install never
     reaches the network unasked.
     """
-    sandbox_root = root.expanduser() if root else _default_sandbox_root()
+    data_root = Path(data_root) if data_root is not None else None
+    sandbox_root = root.expanduser() if root else _default_sandbox_root(data_root)
     sandbox = build_sandbox(sandbox_root, read_only=not read_write)
-    documents = _documents()
-    preferences = UserPreferences(data_dir())
+    documents = _documents(data_root)
+    preferences = UserPreferences(data_root or data_dir())
     if web is None:
         # The saved preference, unless the caller explicitly disabled it.
         web_enabled = preferences.record.web and not no_web
@@ -158,7 +162,7 @@ def build_session(
         web_threshold=web_threshold if web_threshold is not None else _WEAK_EVIDENCE,
         on_learn=documents.save,
         bulk=bulk_knowledge_available(),
-        learned=_learned_store(),
+        learned=_learned_store(data_root),
     )
     learner = ContinuousLearner(KnowledgeUpdater(documents))
     router = NaturalLanguageRouter(sandbox)
@@ -200,14 +204,14 @@ def build_session(
         voice=voice,
         wake=wake,
         speaker=None if text_only else (Speaker() if play else None),
-        memory=_memory(),
+        memory=_memory(data_root),
         controls=JarvisControls(),
         learner=None if no_feedback else learner,
         mute=text_only or not preferences.record.speak,
         help_text=TEXT_HELP_TEXT if text_only else HELP_TEXT,
         on_preference=remember,
         web_verifier_factory=build_verifier,
-        context_service=_context_service() if context_integration else None,
+        context_service=_context_service(data_root) if context_integration else None,
     )
     if web_enabled:
         mode.set_web(True)

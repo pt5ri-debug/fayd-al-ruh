@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
+from typing import Any, cast
 
 from ai import chat
 from core.assistant import GroundedAssistant
@@ -130,6 +132,20 @@ def test_main_one_shot_prints_an_answer(tmp_path, monkeypatch, capsys) -> None:
     assert chat.main(["what is porosity?"]) == 0
     out = capsys.readouterr().out
     assert "Sources:" in out
+
+
+def test_main_character_selects_a_character_by_owner_key(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path))
+    assert chat.main(["--character", "jarvis", "--no-web", "what is porosity?"]) == 0
+    out = capsys.readouterr().out
+    assert "Answering as Jarvis (jarvis / sources)." in out
+    assert "sources say about porosity" in out
+
+
+def test_main_character_rejects_an_unknown_key(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("FAYD_DATA_DIR", str(tmp_path))
+    assert chat.main(["--character", "nobody", "hi"]) == 2
+    assert "Unknown character 'nobody'" in capsys.readouterr().out
 
 
 def test_main_json_one_shot(tmp_path, monkeypatch, capsys) -> None:
@@ -383,6 +399,29 @@ def test_switcher_swaps_the_mouth_and_keeps_the_grounded_one(tmp_path) -> None:
     assert mode.assistant is grounded
     assert mode.voice.assistant is grounded
     assert mode.help_text == grounded_help
+
+
+def test_switching_a_character_switches_the_context_owner(tmp_path) -> None:
+    """A character's own memory is consulted, not the project model's."""
+    mode = _mode(tmp_path)
+    owners: list[str] = []
+
+    def _factory(owner: str):
+        owners.append(owner)
+        return SimpleNamespace(actor=owner)
+
+    switcher = chat.ModelSwitcher(
+        mode,
+        loader=lambda: _FakeMindModel("model prose"),
+        ultron_loader=lambda: cast(Any, SimpleNamespace(name="ultron")),
+        context_service_factory=_factory,
+    )
+    switcher.use_ultron()
+    assert mode.context_service.actor == "ultron"
+    assert owners[-1] == "ultron"
+    switcher.use_sources()
+    assert mode.context_service.actor == "jarvis"
+    assert owners[-1] == "jarvis"
 
 
 def test_model_answer_has_no_sources_and_carries_the_header(tmp_path) -> None:

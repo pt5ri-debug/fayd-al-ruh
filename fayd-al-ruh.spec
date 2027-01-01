@@ -53,6 +53,7 @@ hiddenimports = (
         "cli.image",
         "cli.api",
         "cli.desktop_ui",
+        "cli.integration",
     ]
     + collect_submodules("api")
     + collect_submodules("ml")

@@ -280,6 +280,14 @@ Each delivered phase has its own implementation report beside these documents:
   `MemorySession`/`LearningCoordinator`, the explicit-only writes, the
   `GroundedAssistant`/`JarvisMode` wiring, the `system_shared` read-only rule,
   the exact D-07-deferred private-memory operation, and the focused tests.
+- [`R8_A0_09_05_APPLICATION_INTEGRATION.md`](R8_A0_09_05_APPLICATION_INTEGRATION.md)
+  — **R8-A0.09.05**: the full application functional integration. It records the
+  `ApplicationIntegrationService` (11 service checks and 8 real
+  workflows), the `python -m cli integration` twin, the Maintenance window
+  section, the data-root consistency fix, the measured service/workflow matrix,
+  and the explicit boundaries (D-07 deferred, D-C enforced, Local API untouched,
+  no Browser Bridge operation added). Its machine-readable capture is
+  [`R8_A0_09_05_INTEGRATION_EVIDENCE.json`](R8_A0_09_05_INTEGRATION_EVIDENCE.json).
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

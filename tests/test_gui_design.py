@@ -1891,3 +1891,34 @@ def test_reading_direction_moves_the_navigation(tmp_path) -> None:
         assert layout_direction.load_direction(tmp_path) == "rtl"
     finally:
         root.destroy()
+
+
+def test_chat_service_uses_a_character_owner_key_in_the_conversation(tmp_path) -> None:
+    """The Characters window's owner key really selects the chat mouth."""
+    service = _service(tmp_path)
+    identity = service.use_character("jarvis")
+    assert identity.owner == "jarvis"
+    assert identity.mouth == "sources"
+    assert service.source == "sources"
+    assert service.mode.context_service.actor == "jarvis"
+
+
+def test_chat_reply_carries_the_memory_and_learning_context(tmp_path) -> None:
+    """The window can show that a turn really used authorized context."""
+    from gui.service import ChatReply
+
+    reply = ChatReply(
+        text="answer",
+        memory_context=("one recalled memory",),
+        learning_context=("one learned procedure",),
+        context_status="conversation context for fayd_al_ruh: memory 1 item(s); learning 1 item(s)",
+    )
+    assert reply.context_note() == "Context used: 1 memory item(s), 1 learned item(s)."
+    assert ChatReply(text="plain").context_note() == ""
+
+
+def test_chat_service_keeps_its_studios_under_its_own_data_root(tmp_path) -> None:
+    """A service built on a test folder never writes a Studio into the real data/."""
+    service = _service(tmp_path)
+    assert service.presentation.output_dir == tmp_path / "presentations"
+    assert service._importer.store_dir == tmp_path / "knowledge_base"

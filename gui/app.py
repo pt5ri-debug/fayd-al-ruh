@@ -3605,7 +3605,7 @@ class FaydGUI:
             return factory(mouth)
         from gui.model_chat import ModelChatService
 
-        return ModelChatService(mouth, data_root=data_dir())
+        return ModelChatService(mouth, data_root=self.service.data_root)
 
     def _forget_model_chat(self, mouth: str) -> None:
         """Drop a closed model window's reference, so it is not held alive."""
@@ -3696,6 +3696,7 @@ class FaydGUI:
             overrides=self._profiles[SCOPE_WINDOWS],
             list_overrides=self._profiles[SCOPE_LISTS],
             on_close=self._forget_characters,
+            on_talk=self._talk_to_character,
         )
 
     def _open_agents(self) -> None:
@@ -3886,7 +3887,7 @@ class FaydGUI:
             return factory()
         from gui.cognition import CognitiveService
 
-        return CognitiveService(data_root=data_dir())
+        return CognitiveService(data_root=self.service.data_root)
 
     def _character_service(self):
         """The service the Characters window drives.
@@ -3900,7 +3901,7 @@ class FaydGUI:
             return factory()
         from gui.character_manager import CharacterManagerService
 
-        service = CharacterManagerService(data_root=data_dir())
+        service = CharacterManagerService(data_root=self.service.data_root)
         # Let an APPLY hot-apply a character's model settings to the mouth that is
         # already loaded, so a temperature or output-cap edit takes effect now
         # instead of only when the mouth is next built. The lookup reads the live
@@ -3962,6 +3963,25 @@ class FaydGUI:
         """Drop the closed Characters window's reference, so it is not held alive."""
         self._characters_dialog = None
 
+    def _talk_to_character(self, key: str) -> None:
+        """Make the character chosen in the Characters window answer this chat.
+
+        The window speaks owner keys (``jarvis``, ``fayd_al_ruh``); the chat speaks
+        mouth keys (``sources``, ``model``). ``ChatService.use_character`` is the
+        one bridge, so the choice really reaches the conversation instead of only
+        changing a label. A character whose model is missing raises its own honest
+        error, which the window shows as the real next step.
+        """
+        identity = self.service.use_character(key)
+        self._source_var.set(self.service.source)
+        self._source_menu_var_reset()
+        self._sync_model_buttons()
+        self._apply_mode_label()
+        self._refresh_home()
+        self._add_bubble("note", f"Now talking with {identity.name}.")
+        self.root.deiconify()
+        self.root.lift()
+
     def _open_model_manager(self) -> None:
         """Open (or focus) the Model Manager window.
 
@@ -4005,7 +4025,7 @@ class FaydGUI:
             return factory()
         from gui.model_manager import ModelManagerService
 
-        return ModelManagerService(data_dir())
+        return ModelManagerService(self.service.data_root)
 
     def _forget_model_manager(self) -> None:
         """Drop the closed Model Manager window's reference, so it is not held alive."""
@@ -4886,6 +4906,9 @@ class FaydGUI:
                 self._add_bubble("assistant", self._render_steps(payload))
             else:
                 self._add_bubble("assistant", payload.text)
+            context_note = payload.context_note()
+            if context_note:
+                self._add_bubble("note", context_note)
             if payload.hint:
                 self._add_bubble("note", payload.hint)
             if self._auto_speak.get() and payload.text.strip():
