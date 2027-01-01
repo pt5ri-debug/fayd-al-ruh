@@ -16,7 +16,7 @@ the Studio's own reading, and every answer carries
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +58,21 @@ SYSTEM_PROMPT = (
 #: The placeholder used when the model produced nothing wordbearing, so an answer
 #: is never a header with an empty body.
 DOCS_EMPTY = "The model returned no text for this question."
+
+#: The fixed instruction that asks the vision model to *summarise* a document,
+#: rather than answer a narrow question about it.
+SUMMARY_QUESTION = (
+    "Summarise this document for a careful reader: its purpose, its main findings, "
+    "and the concrete facts it states. Keep it to a short paragraph or a few "
+    "bullets, and say when a page has no readable text."
+)
+
+#: A summary is the local vision model's reading, not a cited extract, so it says so.
+SUMMARY_HEADER = "Summary by the local vision model (not cited sources)."
+
+#: The grounded path borrows the project's own assistant, whose answer carries
+#: citations; the header keeps that distinction visible beside the model's reading.
+GROUNDED_HEADER = "Grounded answer from the project's sources (cited)."
 
 
 @dataclass(frozen=True)
@@ -321,6 +336,52 @@ class DocsStudioService:
                 "window, or use the vision model instead."
             )
         return self._ask(question)
+
+    @property
+    def grounded_available(self) -> bool:
+        """True when this Studio was given the project's own assistant."""
+        return self._ask is not None
+
+    def ask_grounded(self, key: str, question: str) -> DocAnswer:
+        """Answer ``question`` with the project's own cited assistant.
+
+        The vision model reads the document; this path reads the project's
+        knowledge base. Both are real answers, and the header says which one the
+        reader is looking at, so a cited answer is never mistaken for the local
+        model's reading (or the reverse).
+        """
+        opened = self._documents.get(key)
+        if opened is None:
+            return DocAnswer(
+                ok=False, question=question, text="",
+                message=f"No document is open under {key!r}.", header=GROUNDED_HEADER,
+            )
+        if not question.strip():
+            return DocAnswer(
+                ok=False, question=question, text="", filename=opened.filename,
+                message="Ask a question about the document.", header=GROUNDED_HEADER,
+            )
+        try:
+            text = self.ask_assistant(question).strip()
+        except DocsStudioError as error:
+            return DocAnswer(
+                ok=False, question=question, text="", filename=opened.filename,
+                message=str(error), header=GROUNDED_HEADER,
+            )
+        if not text:
+            return DocAnswer(
+                ok=False, question=question, text="", filename=opened.filename,
+                message="The grounded assistant returned no text.", header=GROUNDED_HEADER,
+            )
+        return DocAnswer(
+            ok=True, question=question, text=text, filename=opened.filename,
+            header=GROUNDED_HEADER,
+        )
+
+    def summarize(self, key: str) -> DocAnswer:
+        """Summarise the open document with the local vision model."""
+        answer = self.ask(key, SUMMARY_QUESTION)
+        return replace(answer, question=SUMMARY_QUESTION, header=SUMMARY_HEADER)
 
     # --- model ----------------------------------------------------------
     def model_status(self) -> DocsModelStatus:

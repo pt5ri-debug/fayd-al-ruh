@@ -436,6 +436,22 @@ class RomanceStudioDialog(ThemedDialog):
         self._model_menu.pack(fill="x", pady=2)
         self._button(model, "Assign to the character", self._assign_model)
 
+        # The model's live readiness and the three operations that change it, so
+        # the Studio can prove the backend answers instead of only naming a file.
+        self._model_health = tk.Label(
+            model, text="", bg=theme.surface, fg=theme.text_dim,
+            font=self._type.font("2xs"), anchor="w", justify="left", wraplength=260,
+        )
+        self._model_health.pack(fill="x", pady=(4, 0))
+        model_row = tk.Frame(model, bg=theme.surface)
+        model_row.pack(fill="x", pady=(4, 0))
+        self._button(model_row, "Check", self._on_model_check)
+        self._button(model_row, "Load", self._on_model_load)
+        model_row2 = tk.Frame(model, bg=theme.surface)
+        model_row2.pack(fill="x")
+        self._button(model_row2, "Test", self._on_model_test)
+        self._button(model_row2, "Unload", self._on_model_unload)
+
         # Scenarios.
         scenarios = column.add("scenarios", "Dating Scenarios & Roleplay", icon="📖")
         self._scenario_list = self._listbox(scenarios, height=5, on_select=self._on_scenario_selected)
@@ -1030,10 +1046,13 @@ class RomanceStudioDialog(ThemedDialog):
         self._model_keys = [choice.key for choice in choices]
         self._model_labels = {choice.key: choice.label() for choice in choices}
         for choice in choices:
-            menu.add_command(label=choice.label(), command=lambda k=choice.key: self._model_var.set(k))
+            menu.add_command(label=choice.label(), command=lambda k=choice.key: self._select_model_choice(k))
         if not choices:
             self._model_note.configure(
                 text="No language model is installed. Open the Model Manager to download one."
+            )
+            self._model_health.configure(
+                text="No model is installed; the Model Manager can fetch one."
             )
             self._model_var.set("")
             return
@@ -1043,6 +1062,70 @@ class RomanceStudioDialog(ThemedDialog):
         current = self.service.model_key(self._selected_character) if self._selected_character else ""
         pick = current or next((c.key for c in choices if c.available), choices[0].key)
         self._model_var.set(self._model_labels.get(pick, pick))
+        self._refresh_model_health()
+
+    def _select_model_choice(self, key: str) -> None:
+        self._model_var.set(self._model_labels.get(key, key))
+        self._refresh_model_health()
+
+    def _refresh_model_health(self) -> None:
+        """Show whether the chosen model is installed, ready, or loaded."""
+        key = self._selected_model_key()
+        try:
+            health = self.service.model_health(key)
+        except Exception as error:
+            self._model_health.configure(text=f"Model state unavailable: {error}")
+            return
+        if health is None:
+            self._model_health.configure(text="The model subsystem is not available on this build.")
+            return
+        self._model_health.configure(text=health.describe())
+
+    def _on_model_check(self) -> None:
+        self._refresh_model_health()
+        self._set_status("Read the model's live state.")
+
+    def _on_model_load(self) -> None:
+        key = self._selected_model_key()
+        if not key:
+            self._set_status("Choose a language model first.")
+            return
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._set_status(f"Could not load the model: {error}")
+                return
+            self._refresh_model_health()
+            self._set_status(f"Model: {result.describe()}")
+
+        self._run_background("Loading the model…", lambda: self.service.load_model(key), finish)
+
+    def _on_model_test(self) -> None:
+        key = self._selected_model_key()
+        if not key:
+            self._set_status("Choose a language model first.")
+            return
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._set_status(f"The model did not answer: {error}")
+                return
+            self._refresh_model_health()
+            self._set_status(f"Model answer: {result.describe()}")
+
+        self._run_background("Asking the model a test question…", lambda: self.service.test_model(key), finish)
+
+    def _on_model_unload(self) -> None:
+        key = self._selected_model_key()
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._set_status(f"Could not unload the model: {error}")
+                return
+            self._refresh_model_health()
+            self._set_status(f"Model: {result.describe()}")
+
+        self._run_background("Unloading the model…", lambda: self.service.unload_model(key), finish)
 
     def _selected_model_key(self) -> str:
         shown = self._model_var.get()

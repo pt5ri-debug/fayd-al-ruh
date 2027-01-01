@@ -8849,6 +8849,40 @@ regression monitor each can refuse a change.
   `ui/src/components/layout/workspace-panels.test.tsx`. Report:
   `docs/ui/R8_A0_03_F_DESIGN_SYSTEM_COMPLETION.md`.
 
+- **R8-A0.09.06 — Studio & Cognitive functional completion.** The Studios and the
+  Cognitive/Knowledge surfaces now perform real work through the project's own
+  services. **Romance**: `RomanceStudioService.model_health/load_model/
+  test_model/unload_model` drive `CompanionModelRouter` → `ModelManager`; the
+  window shows the live state and offers Load/Test/Unload/Check, and the CLI is
+  `python -m cli romance model [--check|--load|--test|--unload]`. **Doc's
+  Studio**: `grounded_available`/`ask_grounded`/`summarize` (with
+  `GROUNDED_HEADER`/`SUMMARY_HEADER`) plus the window's *Summarise the
+  document* and *Ask the project's sources (cited)* buttons, and the CLI's
+  `python -m cli docs summary|grounded`;
+  `ChatService.docs_assistant_answer` now renders a real Jarvis turn through
+  `ai.chat.format_turn`, so the grounded path carries citations.
+  **Presentation**: the integration workflow now builds a deck from a schedule,
+  approves it, exports a real `.pptx` (4 slides from 2 topics measured), and
+  verifies the file. **Cognition**: `CognitiveService` gained
+  `concepts`/`concept`/`relations`/`causal`/`connection`/`grounded_answer`
+  (with `ConceptRow`/`RelationRow` and `OperationReport.data`), the window a
+  **Knowledge (concepts, relations, causes)** section, the CLI the six matching
+  commands, and the bilingual catalogue six entries (gate still 1.0000).
+  `gui/app.py` passes the session's grounded answer into the Cognition window,
+  so no second AI is created. The integration service now runs **eleven**
+  workflows through one `_workflow_runners()` table, adding
+  `studio.docs.answer`, `studio.romance.model`, and `cognition.knowledge`;
+  `verify` reports all eleven `ready`. Boundaries unchanged: D-07, D-C,
+  Local API, Tauri, Browser Bridge, schema, migration, tokens, and private
+  owners. The React design-system task R8-A0.03-F was already delivered
+  (`docs/ui/R8_A0_03_F_DESIGN_SYSTEM_COMPLETION.md`); the seven React
+  workspaces stay read-only where their operations are owner-scoped and
+  unapproved. Report:
+  `docs/architecture/R8_A0_09_06_STUDIO_COGNITIVE_FUNCTIONAL_COMPLETION.md`.
+  Tests: `tests/test_romance_model_readiness.py`,
+  `tests/test_docs_grounded.py`, `tests/test_cognition_knowledge.py`, and the
+  updated `tests/test_application_integration.py` / catalogue tests.
+
 - **R8-A0.09.05 — full application functional integration.** One
   composition, `core/application_integration.py`'s `ApplicationIntegrationService`,
   answers *which services are actually wired together* and runs eight real

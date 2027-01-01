@@ -256,6 +256,16 @@ class DocsDialog(ThemedDialog):
         )
         self._save_text_button.pack(fill="x", padx=12, pady=(0, 4))
         self._save_text_button.configure(state="disabled")
+        self._summarise_button = self._button(
+            text_actions, "Summarise the document", self._on_summarise
+        )
+        self._summarise_button.pack(fill="x", padx=12, pady=(0, 4))
+        self._summarise_button.configure(state="disabled")
+        self._grounded_button = self._button(
+            text_actions, "Ask the project's sources (cited)", self._on_ask_grounded
+        )
+        self._grounded_button.pack(fill="x", padx=12, pady=(0, 4))
+        self._grounded_button.configure(state="disabled")
 
         model_box = column.add("model", "Model", icon="🧠")
         model_inner = tk.Frame(model_box, bg=theme.surface)
@@ -538,6 +548,15 @@ class DocsDialog(ThemedDialog):
             extra=extra,
         ).describe()
 
+    def _grounded_provenance(self, result: Any) -> str:
+        """The grounded path is the project's own assistant, not the vision model."""
+        return AnswerProvenance(
+            model_label="Project sources (grounded, cited).",
+            mouth="docs",
+            language=detect_language(getattr(result, "question", "")),
+            retrieval_only=True,
+        ).describe()
+
     def _fit_height(self, widget: tk.Text) -> None:
         widget.update_idletasks()
         measured = widget.count("1.0", "end", "displaylines")
@@ -786,6 +805,57 @@ class DocsDialog(ThemedDialog):
 
         self._run_background("Reading the document…", job, finish)
 
+    def _on_summarise(self) -> None:
+        """Summarise the open document with the local vision model."""
+        key = self._current_key
+        if not key:
+            return
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._add_message("note", f"Could not summarise: {error}", title="Problem")
+                return
+            if not result.ok:
+                self._add_message("note", result.message, title="Cannot summarise")
+                return
+            self._add_message(
+                "docs", f"{result.header}\n\n{result.text}", title="Summary",
+                provenance=self._provenance_line(result),
+            )
+
+        self._run_background("Summarising the document…", lambda: self.service.summarize(key), finish)
+
+    def _on_ask_grounded(self) -> None:
+        """Ask the project's own assistant, so the answer carries its citations."""
+        key = self._current_key
+        question = self._question_var.get().strip()
+        if not key:
+            return
+        if not question:
+            self._set_status("Type a question first.")
+            return
+        self._add_message("user", question, title="You")
+
+        def finish(result: Any, error: Exception | None) -> None:
+            if error is not None:
+                self._add_message("note", f"Could not answer: {error}", title="Problem")
+                return
+            if not result.ok:
+                self._add_message("note", result.message, title="Cannot answer")
+                return
+            self._add_message(
+                "docs", f"{result.header}\n\n{result.text}",
+                title="Project sources — cited answer",
+                provenance=self._grounded_provenance(result),
+            )
+
+        self._run_background(
+            "Asking the project's sources…",
+            lambda: self.service.ask_grounded(key, question),
+            finish,
+        )
+        self._question_var.set("")
+
     def _refresh_documents(self) -> None:
         self._document_list.delete(0, "end")
         self._document_keys = []
@@ -800,6 +870,8 @@ class DocsDialog(ThemedDialog):
         self._close_button.configure(state=state)
         self._save_text_button.configure(state=state)
         self._read_button.configure(state=state)
+        self._summarise_button.configure(state=state)
+        self._grounded_button.configure(state=state)
 
     def _on_select_document(self, _event: tk.Event | None = None) -> None:
         selection = self._document_list.curselection()

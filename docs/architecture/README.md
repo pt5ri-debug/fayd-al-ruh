@@ -280,6 +280,11 @@ Each delivered phase has its own implementation report beside these documents:
   `MemorySession`/`LearningCoordinator`, the explicit-only writes, the
   `GroundedAssistant`/`JarvisMode` wiring, the `system_shared` read-only rule,
   the exact D-07-deferred private-memory operation, and the focused tests.
+- [`R8_A0_09_06_STUDIO_COGNITIVE_FUNCTIONAL_COMPLETION.md`](R8_A0_09_06_STUDIO_COGNITIVE_FUNCTIONAL_COMPLETION.md)
+  — **R8-A0.09.06**: the Studios and Cognitive/Knowledge surfaces do real work
+  (Romance model readiness, Doc's grounded answers and summaries, Presentation
+  build/approve/export, and a graph knowledge surface), with eleven integration
+  workflows and no D-07, D-C, Local API, or Browser Bridge change.
 - [`R8_A0_09_05_APPLICATION_INTEGRATION.md`](R8_A0_09_05_APPLICATION_INTEGRATION.md)
   — **R8-A0.09.05**: the full application functional integration. It records the
   `ApplicationIntegrationService` (11 service checks and 8 real

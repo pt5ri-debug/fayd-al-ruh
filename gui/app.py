@@ -3887,7 +3887,12 @@ class FaydGUI:
             return factory()
         from gui.cognition import CognitiveService
 
-        return CognitiveService(data_root=self.service.data_root)
+        # The window borrows *this* session's grounded assistant for the knowledge
+        # section's "ask the sources" action, so no second AI is introduced.
+        return CognitiveService(
+            data_root=self.service.data_root,
+            ask=self.service.docs_assistant_answer,
+        )
 
     def _character_service(self):
         """The service the Characters window drives.
