@@ -22,6 +22,7 @@ export function FilterBar<T extends string>({
 }: FilterBarProps<T>) {
   return (
     <div
+      data-slot="filter-bar"
       className={cn(
         'flex flex-col gap-3 rounded-xl border bg-surface-1/70 p-3 sm:flex-row sm:items-center sm:justify-between',
         className,

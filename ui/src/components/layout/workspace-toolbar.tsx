@@ -59,6 +59,7 @@ export function WorkspaceToolbar<T extends string>({
 
   return (
     <div
+      data-slot="workspace-toolbar"
       className={cn(
         'flex flex-col gap-3 rounded-xl border bg-surface-1/70 p-3 lg:flex-row lg:items-end lg:justify-between',
         className,

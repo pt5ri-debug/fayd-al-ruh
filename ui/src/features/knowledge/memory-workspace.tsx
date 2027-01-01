@@ -13,8 +13,8 @@ import {
 import { useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
-import { PageHeader } from '@/components/layout/page-header'
-import { BoundaryList, InsetPanel } from '@/components/layout/workspace-panels'
+import { WorkspacePage } from '@/components/layout/workspace-page'
+import { BoundaryList, CardGrid, InsetPanel } from '@/components/layout/workspace-panels'
 import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
@@ -140,23 +140,25 @@ export function MemoryWorkspace() {
   const visibleStores = MEMORY_STORES.filter((store) => filter === 'all' || store.scope === filter)
 
   return (
-    <div className="space-y-8" data-workspace="memory">
-      <PageHeader
-        eyebrow={t('memory.eyebrow')}
-        title={t('memory.title')}
-        description={t('memory.description')}
-        actions={<Badge variant="info">{t('memory.pythonCoreBadge')}</Badge>}
-      />
+    <WorkspacePage
+      id="memory"
+      eyebrow={t('memory.eyebrow')}
+      title={t('memory.title')}
+      description={t('memory.description')}
+      actions={<Badge variant="info">{t('memory.pythonCoreBadge')}</Badge>}
+    >
+      <WorkspaceSection title={t('section.status')}>
+        <MemoryStatusPanel />
+      </WorkspaceSection>
 
-      <MemoryStatusPanel />
-
-      <KnowledgeSearchClosedNote />
-
-      <UnavailableState
-        title={t('memory.unavailable.title')}
-        description={t('memory.unavailable.description')}
-        details={UNAVAILABLE_DETAILS.map((key) => t(key))}
-      />
+      <WorkspaceSection title={t('section.availability')}>
+        <KnowledgeSearchClosedNote />
+        <UnavailableState
+          title={t('memory.unavailable.title')}
+          description={t('memory.unavailable.description')}
+          details={UNAVAILABLE_DETAILS.map((key) => t(key))}
+        />
+      </WorkspaceSection>
 
       <WorkspaceSection
         title={t('memory.stores.title')}
@@ -186,7 +188,8 @@ export function MemoryWorkspace() {
         </div>
       </WorkspaceSection>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <WorkspaceSection title={t('section.architecture')}>
+        <CardGrid columns={2}>
         <WorkspaceCard
           icon={BrainCircuit}
           title={t('memory.graph.title')}
@@ -232,7 +235,8 @@ export function MemoryWorkspace() {
             </li>
           </ul>
         </WorkspaceCard>
-      </div>
+        </CardGrid>
+      </WorkspaceSection>
 
       <WorkspaceSection
         title={t('memory.isolation.title')}
@@ -240,6 +244,6 @@ export function MemoryWorkspace() {
       >
         <BoundaryList items={ISOLATION_RULES.map((key) => t(key))} icon={LockKeyhole} />
       </WorkspaceSection>
-    </div>
+    </WorkspacePage>
   )
 }

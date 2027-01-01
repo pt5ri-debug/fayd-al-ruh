@@ -51,7 +51,7 @@ export function Tabs({ value, onValueChange, list, children, className, label }:
 
   return (
     <TabsContext.Provider value={context}>
-      <div className={cn('space-y-6', className)} data-tabs={baseId}>
+      <div className={cn('space-y-6', className)} data-tabs={baseId} data-slot="tabs">
         <div
           role="tablist"
           aria-label={label}
@@ -98,6 +98,7 @@ export function TabsTrigger({ value, children, icon }: TabsTriggerProps) {
     <button
       type="button"
       role="tab"
+      data-slot="tab-trigger"
       id={`${tabs.baseId}-tab-${value}`}
       data-tab-value={value}
       aria-selected={selected}
@@ -130,6 +131,7 @@ export function TabsContent({ value, children, className }: TabsContentProps) {
   return (
     <div
       role="tabpanel"
+      data-slot="tab-panel"
       id={`${tabs.baseId}-panel-${value}`}
       aria-labelledby={`${tabs.baseId}-tab-${value}`}
       tabIndex={0}

@@ -13,8 +13,8 @@ import { useMemo, useState } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspaceToolbar } from '@/components/layout/workspace-toolbar'
-import { PageHeader } from '@/components/layout/page-header'
-import { InsetPanel } from '@/components/layout/workspace-panels'
+import { WorkspacePage } from '@/components/layout/workspace-page'
+import { CardGrid, InsetPanel } from '@/components/layout/workspace-panels'
 import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard } from '@/components/workspace-read-model'
@@ -107,14 +107,14 @@ export function StudiosWorkspace() {
   const selectedState = selectedStudio ? states.get(selectedStudio.key) : undefined
 
   return (
-    <div className="space-y-8" data-workspace="studios">
-      <PageHeader
-        eyebrow={t('studios.eyebrow')}
-        title={t('studios.title')}
-        description={t('studios.description')}
-        actions={<Badge variant="info">{t('studios.pythonWorkflowsBadge')}</Badge>}
-      />
-
+    <WorkspacePage
+      id="studios"
+      eyebrow={t('studios.eyebrow')}
+      title={t('studios.title')}
+      description={t('studios.description')}
+      actions={<Badge variant="info">{t('studios.pythonWorkflowsBadge')}</Badge>}
+    >
+      <WorkspaceSection title={t('section.status')}>
       <ReadModelCard
         title={t('studios.readmodel.title')}
         description={t('studios.readmodel.description')}
@@ -146,12 +146,15 @@ export function StudiosWorkspace() {
           </div>
         ) : null}
       </ReadModelCard>
+      </WorkspaceSection>
 
-      <UnavailableState
-        title={t('studios.unavailable.title')}
-        description={t('studios.unavailable.description')}
-        details={UNAVAILABLE_DETAILS.map((key) => t(key))}
-      />
+      <WorkspaceSection title={t('section.availability')}>
+        <UnavailableState
+          title={t('studios.unavailable.title')}
+          description={t('studios.unavailable.description')}
+          details={UNAVAILABLE_DETAILS.map((key) => t(key))}
+        />
+      </WorkspaceSection>
 
       <WorkspaceSection
         title={t('studios.list.title')}
@@ -195,7 +198,7 @@ export function StudiosWorkspace() {
           />
         ) : null}
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <CardGrid columns={4}>
           {visibleStudios.map((studio) => (
             <WorkspaceCard
               key={studio.key}
@@ -229,10 +232,11 @@ export function StudiosWorkspace() {
               }
             />
           ))}
-        </div>
+        </CardGrid>
       </WorkspaceSection>
 
       {selectedStudio ? (
+        <WorkspaceSection title={t('section.details')}>
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -257,12 +261,15 @@ export function StudiosWorkspace() {
             </InsetPanel>
           </CardContent>
         </Card>
+        </WorkspaceSection>
       ) : (
-        <EmptyState
-          title={t('studios.selection.emptyTitle')}
-          description={t('studios.selection.emptyDescription')}
-        />
+        <WorkspaceSection title={t('section.details')}>
+          <EmptyState
+            title={t('studios.selection.emptyTitle')}
+            description={t('studios.selection.emptyDescription')}
+          />
+        </WorkspaceSection>
       )}
-    </div>
+    </WorkspacePage>
   )
 }

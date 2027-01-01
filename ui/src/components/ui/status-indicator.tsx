@@ -19,7 +19,7 @@ export interface StatusIndicatorProps {
 
 export function StatusIndicator({ label, tone = 'neutral', pulse = false, className }: StatusIndicatorProps) {
   return (
-    <span className={cn('inline-flex items-center gap-2 text-xs font-medium text-muted-foreground', className)}>
+    <span data-slot="status-indicator" className={cn('inline-flex items-center gap-2 text-xs font-medium text-muted-foreground', className)}>
       <span className="relative flex size-2.5" aria-hidden="true">
         {pulse ? (
           <span className={cn('absolute inline-flex size-full animate-ping rounded-full opacity-40', toneClasses[tone])} />

@@ -62,6 +62,27 @@ export function InsetPanel({
   )
 }
 
+export interface CardGridProps {
+  children: ReactNode
+  columns?: 2 | 3 | 4
+  className?: string
+}
+
+const CARD_COLUMNS: Readonly<Record<2 | 3 | 4, string>> = {
+  2: 'grid gap-4 md:grid-cols-2',
+  3: 'grid gap-4 md:grid-cols-2 xl:grid-cols-3',
+  4: 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4',
+}
+
+/** The one responsive grid for workspace cards and tiles. */
+export function CardGrid({ children, columns = 3, className }: CardGridProps) {
+  return (
+    <div data-slot="card-grid" className={cn(CARD_COLUMNS[columns], className)}>
+      {children}
+    </div>
+  )
+}
+
 export interface StatGridProps {
   children: ReactNode
   columns?: 2 | 3 | 4
