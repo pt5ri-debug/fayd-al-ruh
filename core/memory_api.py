@@ -1025,6 +1025,17 @@ class MemorySession:
         self._log(EVENT_MEMORY_ACCESS, target, f"count kind={kind or 'all'}")
         return int(value)
 
+    def readable_owners(self) -> tuple[str, ...]:
+        """The owners this session's actor may read, own store first.
+
+        The registry resolves this through :mod:`core.learning_isolation`; a
+        session for a character therefore sees only that character, while the
+        main model sees itself plus the shareable characters. Natasha is absent
+        for the main model, so a caller cannot use this list to reach her.
+        """
+        self._require_open()
+        return tuple(self._registry.readable_owners(self.actor))
+
     def search_terms(
         self,
         terms: Sequence[str],
