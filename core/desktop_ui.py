@@ -37,6 +37,7 @@ actor, memory, character, or Romance data is reachable through these routes.
 
 from __future__ import annotations
 
+import gzip
 import json
 import mimetypes
 import os
@@ -89,6 +90,49 @@ BUILD_COMMAND = "npm run build"
 INSTALL_COMMAND = "npm ci"
 
 _SOURCE_SUFFIXES = frozenset({".css", ".html", ".js", ".json", ".ts", ".tsx"})
+#: Text resources are worth compressing; already-compressed formats are not.
+_COMPRESSIBLE_TYPES = frozenset(
+    {
+        "application/javascript",
+        "application/json",
+        "application/manifest+json",
+        "application/xml",
+        "image/svg+xml",
+        "text/css",
+        "text/html",
+        "text/javascript",
+        "text/plain",
+        "text/xml",
+    }
+)
+_COMPRESSIBLE_SUFFIXES = frozenset(
+    {".css", ".html", ".js", ".json", ".map", ".mjs", ".svg", ".txt", ".xml"}
+)
+_INCOMPRESSIBLE_SUFFIXES = frozenset(
+    {
+        ".avif",
+        ".br",
+        ".gif",
+        ".gz",
+        ".ico",
+        ".jpeg",
+        ".jpg",
+        ".mp3",
+        ".mp4",
+        ".ogg",
+        ".otf",
+        ".pdf",
+        ".png",
+        ".ttf",
+        ".webm",
+        ".webp",
+        ".woff",
+        ".woff2",
+        ".zip",
+    }
+)
+_MIN_COMPRESS_BYTES = 512
+_GZIP_LEVEL = 6
 _CSP = (
     "default-src 'self'; "
     "img-src 'self' data:; "
@@ -462,8 +506,24 @@ def _handler_for(
                 self.send_error(404, "Not found.")
                 return
             content_type, _encoding = mimetypes.guess_type(str(target))
+            content_type = content_type or "application/octet-stream"
+            compressible = _is_compressible(target, content_type, payload)
+            content_encoding: str | None = None
+            if (
+                compressible
+                and len(payload) >= _MIN_COMPRESS_BYTES
+                and _accepts_gzip(self.headers.get("Accept-Encoding"))
+            ):
+                compressed = _gzip_payload(payload)
+                if len(compressed) < len(payload):
+                    payload = compressed
+                    content_encoding = "gzip"
             self.send_response(200)
-            self.send_header("Content-Type", content_type or "application/octet-stream")
+            self.send_header("Content-Type", content_type)
+            if content_encoding:
+                self.send_header("Content-Encoding", content_encoding)
+            if compressible:
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", _cache_control(target))
             self.end_headers()
@@ -639,6 +699,48 @@ def _cache_control(target: Path) -> str:
     if "/assets/" in target.as_posix():
         return "public, max-age=31536000, immutable"
     return "no-cache"
+
+
+def _accepts_gzip(value: str | None) -> bool:
+    """Return whether the client explicitly accepts gzip (q > 0)."""
+    if not value:
+        return False
+    explicit: float | None = None
+    wildcard: float | None = None
+    for item in value.split(","):
+        parts = [part.strip() for part in item.split(";")]
+        coding = parts[0].lower()
+        if not coding:
+            continue
+        quality = 1.0
+        for parameter in parts[1:]:
+            if parameter.lower().startswith("q="):
+                try:
+                    quality = float(parameter[2:])
+                except ValueError:
+                    quality = 0.0
+                break
+        if coding in {"gzip", "x-gzip"}:
+            explicit = quality
+        elif coding == "*":
+            wildcard = quality
+    if explicit is not None:
+        return explicit > 0
+    return wildcard is not None and wildcard > 0
+
+
+def _is_compressible(target: Path, content_type: str, payload: bytes) -> bool:
+    if payload.startswith(b"\x1f\x8b"):
+        return False
+    suffix = target.suffix.lower()
+    if suffix in _INCOMPRESSIBLE_SUFFIXES:
+        return False
+    base_type = content_type.split(";", 1)[0].strip().lower()
+    return base_type in _COMPRESSIBLE_TYPES or suffix in _COMPRESSIBLE_SUFFIXES
+
+
+def _gzip_payload(payload: bytes) -> bytes:
+    return gzip.compress(payload, compresslevel=_GZIP_LEVEL, mtime=0)
 
 
 class DesktopUiServer:
