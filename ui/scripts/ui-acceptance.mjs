@@ -189,6 +189,93 @@ async function runWorkspaces(cdp) {
   return results
 }
 
+async function runLearning(cdp) {
+  await clickByText(cdp, 'Learning')
+  await cdp.waitFor(`document.querySelector('[data-workspace="learning"]') !== null`)
+  await cdp.waitFor(
+    `document.querySelector('[data-slot="learning-activity"]') !== null`,
+    30_000,
+  )
+  await cdp.waitFor(
+    `[...document.querySelectorAll('[data-slot="learning-activity"] select option')].length > 0`,
+    30_000,
+  )
+  await cdp.evaluate(`(() => {
+    const select = document.querySelector('[data-slot="learning-activity"] select')
+    if (!select) return false
+    const first = [...select.options][0]
+    if (!first) return false
+    select.value = first.value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  })()`)
+  await clickByText(cdp, 'Open the lesson')
+  await cdp.waitFor(
+    `(document.querySelector('[data-slot="learning-activity"]')?.innerText || '').includes('Relations the course teaches')`,
+    30_000,
+  )
+  await clickByText(cdp, 'Start the activity')
+  await cdp.waitFor(
+    `document.querySelector('input[name="learning-option"]') !== null`,
+    30_000,
+  )
+
+  let answers = 0
+  for (let index = 0; index < 12; index += 1) {
+    const completed = await cdp.evaluate(
+      `(document.querySelector('[data-slot="learning-activity"]')?.innerText || '').includes('Activity completed')`,
+    )
+    if (completed) break
+    const picked = await cdp.evaluate(`(() => {
+      const input = document.querySelector('input[name="learning-option"]')
+      if (!input) return false
+      input.click()
+      return true
+    })()`)
+    if (!picked) throw new Error('The learning activity offered no answer to choose.')
+    await clickByText(cdp, 'Submit the answer')
+    await cdp.waitFor(
+      `(document.querySelector('[data-slot="learning-activity"]')?.innerText || '').match(/Correct|Not quite/) !== null`,
+      30_000,
+    )
+    answers += 1
+    const next = await clickByText(cdp, 'Next question')
+    if (!next) {
+      const done = await cdp.evaluate(
+        `(document.querySelector('[data-slot="learning-activity"]')?.innerText || '').includes('Activity completed')`,
+      )
+      if (!done) throw new Error('The learning activity did not advance after an answer.')
+    }
+    await sleep(200)
+  }
+
+  const state = await cdp.evaluate(`(() => {
+    const root = document.querySelector('[data-slot="learning-activity"]')
+    const text = (root?.innerText || '').trim()
+    const resources = performance.getEntriesByType('resource').map((entry) => entry.name)
+    return {
+      present: root !== null,
+      answers: ${answers},
+      completed: text.includes('Activity completed'),
+      sessions: (document.querySelector('[data-slot="learning-activity"]')?.innerText || '').includes('Your learning sessions'),
+      requests: {
+        catalog: resources.some((name) => name.includes('/api/learning/catalog')),
+        lesson: resources.some((name) => name.includes('/api/learning/lesson')),
+        start: resources.some((name) => name.includes('/api/learning/start')),
+        answer: resources.some((name) => name.includes('/api/learning/answer')),
+        progress: resources.some((name) => name.includes('/api/learning/progress')),
+      },
+    }
+  })()`)
+  if (!state.present || state.answers < 1 || !state.completed || !state.sessions) {
+    throw new Error(`The Learning activity did not complete through the real runtime: ${JSON.stringify(state)}`)
+  }
+  if (!Object.values(state.requests).every(Boolean)) {
+    throw new Error(`The Learning activity did not call every real endpoint: ${JSON.stringify(state.requests)}`)
+  }
+  return state
+}
+
 async function runLanguages(cdp) {
   const englishDir = await cdp.evaluate(`document.documentElement.dir`)
   await cdp.evaluate(`(() => {
@@ -209,6 +296,16 @@ async function runLanguages(cdp) {
       `(document.querySelector('[data-workspace="${id}"]')?.innerText || '').trim().length`,
     )
     if (text < 20) throw new Error(`The Arabic ${id} workspace rendered no content.`)
+    if (id === 'learning') {
+      await cdp.waitFor(
+        `(() => {
+          const panel = document.querySelector('[data-slot="learning-activity"]')
+          const section = panel?.closest('[data-slot="workspace-section"]')
+          return (section?.innerText || '').includes('نشاط التعلّم')
+        })()`,
+        30_000,
+      )
+    }
     arabicWorkspaces.push({ id, label, text })
   }
   const arabic = await cdp.evaluate(`(() => ({
@@ -264,6 +361,7 @@ async function main() {
     port: args.port,
     ok: false,
     workspaces: [],
+    learning: null,
     languages: null,
     themes: null,
     errors: [],
@@ -271,6 +369,7 @@ async function main() {
   try {
     await cdp.waitFor(`document.querySelector('[data-workspace]') !== null`, 60_000)
     result.workspaces = await runWorkspaces(cdp)
+    result.learning = await runLearning(cdp)
     result.languages = await runLanguages(cdp)
     result.themes = await runThemes(cdp)
     result.errors = cdp.errors
@@ -284,6 +383,9 @@ async function main() {
       result.themes.system.dark === (result.themes.system.colorScheme === 'dark')
     result.ok =
       result.workspaces.length === WORKSPACES.length &&
+      result.learning.completed === true &&
+      result.learning.answers >= 1 &&
+      Object.values(result.learning.requests).every(Boolean) &&
       result.languages.arabic.dir === 'rtl' &&
       result.languages.arabic.workspaces.length === ARABIC_WORKSPACES.length &&
       result.languages.back === 'ltr' &&

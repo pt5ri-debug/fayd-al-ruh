@@ -31,6 +31,8 @@ from pathlib import Path
 IS_WINDOWS = os.name == "nt"
 
 WM_CLOSE = 0x0010
+WM_SYSCOMMAND = 0x0112
+SC_CLOSE = 0xF060
 TH32CS_SNAPPROCESS = 0x00000002
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
@@ -235,10 +237,17 @@ def window_is_open(hwnd: int) -> bool:
 
 
 def close_window(hwnd: int) -> bool:
-    """Ask a window to close with ``WM_CLOSE`` (never a forced terminate)."""
+    """Ask a window to close (never a forced terminate).
+
+    ``WM_CLOSE`` is the normal request. ``WM_SYSCOMMAND``/``SC_CLOSE`` is sent
+    as well because a webview that is still finishing its first navigation can
+    miss the first request; both are ordinary close requests, not a kill.
+    """
     if not _is_windows():
         return False
-    return bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+    posted = bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+    posted = bool(user32.PostMessageW(hwnd, WM_SYSCOMMAND, SC_CLOSE, 0)) or posted
+    return posted
 
 
 @dataclass(frozen=True)
@@ -527,8 +536,18 @@ def prove_native_window(
         else:
             detail = f"The process exited with code {code} before opening a window."
         return NativeWindowProof(False, False, code, None, detail)
-    close_window(window.hwnd)
-    closed = wait_for_window_closed(window.hwnd, timeout=close_timeout)
+    # A remote frontend starts navigating as soon as the window exists. Give it
+    # a moment, then retry a close request rather than treating one lost message
+    # as a window that cannot close.
+    time.sleep(1.0)
+    closed = False
+    attempts = 3
+    for _attempt in range(attempts):
+        close_window(window.hwnd)
+        remaining = max(1.0, close_timeout / attempts)
+        if wait_for_window_closed(window.hwnd, timeout=remaining):
+            closed = True
+            break
     if not closed:
         process.terminate()
     try:

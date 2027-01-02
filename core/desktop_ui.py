@@ -68,7 +68,13 @@ from api.desktop_routes import (
     HOME_STATUS_ROUTE,
     INTERACTIVE_ROUTES,
     KNOWLEDGE_ASK_ROUTE,
+    LEARNING_ANSWER_ROUTE,
+    LEARNING_CATALOG_ROUTE,
     LEARNING_CURRICULUM_ROUTE,
+    LEARNING_LESSON_ROUTE,
+    LEARNING_PROGRESS_ROUTE,
+    LEARNING_RESUME_ROUTE,
+    LEARNING_START_ROUTE,
     LEARNING_STATUS_ROUTE,
     MEMORY_STATUS_ROUTE,
     READY_ROUTE,
@@ -627,6 +633,12 @@ def _handler_for(
                 chat_send_response,
                 cookie_header,
                 knowledge_ask_response,
+                learning_answer_response,
+                learning_catalog_response,
+                learning_lesson_response,
+                learning_progress_response,
+                learning_resume_response,
+                learning_start_response,
             )
 
             if interactive is None:
@@ -655,6 +667,18 @@ def _handler_for(
                 status, response = characters_select_response(request, interactive, token=token)
             elif path == KNOWLEDGE_ASK_ROUTE:
                 status, response = knowledge_ask_response(request, interactive, token=token)
+            elif path == LEARNING_CATALOG_ROUTE:
+                status, response = learning_catalog_response(request, interactive, token=token)
+            elif path == LEARNING_LESSON_ROUTE:
+                status, response = learning_lesson_response(request, interactive, token=token)
+            elif path == LEARNING_START_ROUTE:
+                status, response = learning_start_response(request, interactive, token=token)
+            elif path == LEARNING_ANSWER_ROUTE:
+                status, response = learning_answer_response(request, interactive, token=token)
+            elif path == LEARNING_PROGRESS_ROUTE:
+                status, response = learning_progress_response(request, interactive, token=token)
+            elif path == LEARNING_RESUME_ROUTE:
+                status, response = learning_resume_response(request, interactive, token=token)
             else:  # The route table is closed; this is defensive only.
                 self.send_error(404, "Not found.")
                 return
@@ -1162,6 +1186,12 @@ def ui_status() -> dict[str, object]:
             "characters.list_available",
             "characters.select",
             "knowledge.ask",
+            "learning.catalog",
+            "learning.lesson",
+            "learning.start",
+            "learning.answer",
+            "learning.progress",
+            "learning.resume",
         ],
         "routes": {
             "chat.new_session": CHAT_NEW_SESSION_ROUTE,
@@ -1171,6 +1201,12 @@ def ui_status() -> dict[str, object]:
             "characters.list_available": CHARACTERS_LIST_AVAILABLE_ROUTE,
             "characters.select": CHARACTERS_SELECT_ROUTE,
             "knowledge.ask": KNOWLEDGE_ASK_ROUTE,
+            "learning.catalog": LEARNING_CATALOG_ROUTE,
+            "learning.lesson": LEARNING_LESSON_ROUTE,
+            "learning.start": LEARNING_START_ROUTE,
+            "learning.answer": LEARNING_ANSWER_ROUTE,
+            "learning.progress": LEARNING_PROGRESS_ROUTE,
+            "learning.resume": LEARNING_RESUME_ROUTE,
         },
         "authentication": "HttpOnly same-origin session cookie; React never reads it",
         "owner_policy": "fixed server-side to the project model owner; no owner field",
@@ -1210,8 +1246,9 @@ def status_text() -> str:
             "  chat   : POST /api/chat/send_message -> the real Python conversation engine (HttpOnly session cookie; owner fixed server-side)",
             "  cast   : POST /api/characters/list_available -> shareable characters only; private owners are unavailable",
             "  know   : POST /api/knowledge/ask -> a cited grounded answer in a temporary conversation (no corpus passages)",
+            "  learn  : POST /api/learning/catalog|lesson|start|answer|progress|resume -> the authored curriculum and a real evaluated activity",
             "  withheld: knowledge.search -> excluded by the owner decision D-C (R7-A0.09); the route is not registered and answers 404",
-            "  note   : twelve read-only operations plus seven authenticated chat/character/knowledge operations are connected; private owners, raw corpus search, and memory writes remain gated.",
+            "  note   : twelve read-only operations plus thirteen authenticated chat/character/knowledge/learning operations are connected; private owners, raw corpus search, and memory writes remain gated.",
             f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )

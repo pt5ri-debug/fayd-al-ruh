@@ -36,6 +36,20 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:12000',
+        changeOrigin: true,
+        configure: (proxy) => {
+          // The Python runtime checks Origin against its own Host. Vite is the
+          // development origin, so the proxy presents the runtime's origin to
+          // the same-origin guard; the browser still sees one Vite origin.
+          proxy.on('proxyReq', (request) => {
+            request.setHeader('origin', 'http://127.0.0.1:12000')
+          })
+        },
+      },
+    },
   },
   clearScreen: false,
   test: {

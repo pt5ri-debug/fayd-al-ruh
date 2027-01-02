@@ -42,6 +42,7 @@ from typing import Any
 
 from core.best_effort import best_effort
 from core.character_identity import IDENTITY_OWNERS, identity_for
+from core.learning_runtime import LearningRuntime, LearningRuntimeError
 from core.paths import data_dir
 
 from api.desktop_contract import (
@@ -60,6 +61,12 @@ CHAT_LIST_SESSIONS_OPERATION = "chat.list_sessions"
 CHARACTERS_LIST_AVAILABLE_OPERATION = "characters.list_available"
 CHARACTERS_SELECT_OPERATION = "characters.select"
 KNOWLEDGE_ASK_OPERATION = "knowledge.ask"
+LEARNING_CATALOG_OPERATION = "learning.catalog"
+LEARNING_LESSON_OPERATION = "learning.lesson"
+LEARNING_START_OPERATION = "learning.start"
+LEARNING_ANSWER_OPERATION = "learning.answer"
+LEARNING_PROGRESS_OPERATION = "learning.progress"
+LEARNING_RESUME_OPERATION = "learning.resume"
 
 INTERACTIVE_OPERATIONS: tuple[str, ...] = (
     CHAT_NEW_SESSION_OPERATION,
@@ -69,6 +76,12 @@ INTERACTIVE_OPERATIONS: tuple[str, ...] = (
     CHARACTERS_LIST_AVAILABLE_OPERATION,
     CHARACTERS_SELECT_OPERATION,
     KNOWLEDGE_ASK_OPERATION,
+    LEARNING_CATALOG_OPERATION,
+    LEARNING_LESSON_OPERATION,
+    LEARNING_START_OPERATION,
+    LEARNING_ANSWER_OPERATION,
+    LEARNING_PROGRESS_OPERATION,
+    LEARNING_RESUME_OPERATION,
 )
 
 SESSION_COOKIE = "FAYD_INTERACTIVE_SESSION"
@@ -247,6 +260,7 @@ class InteractiveChatRuntime:
         self._session_ttl = max(60, int(session_ttl))
         self._max_sessions = max(1, int(max_sessions))
         self._sessions: dict[str, _Session] = {}
+        self._learning: LearningRuntime | None = None
         self._lock = threading.RLock()
 
     # -- construction -----------------------------------------------------
@@ -424,6 +438,67 @@ class InteractiveChatRuntime:
                     retryable=True,
                 ) from error
             return _reply_payload(service, reply, DEFAULT_CHARACTER)
+
+    # -- learning ----------------------------------------------------------
+    def _learning_runtime(self) -> LearningRuntime:
+        if self._learning is None:
+            self._learning = LearningRuntime(root=self._data_root)
+        return self._learning
+
+    @staticmethod
+    def _learning_call(action: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return action()
+        except LearningRuntimeError as error:
+            raise InteractiveChatError(
+                error.code,
+                error.message,
+                status=error.status,
+            ) from error
+
+    def learning_catalog(self, token: str) -> dict[str, Any]:
+        with self._lock:
+            self._get(token)
+            return self._learning_call(self._learning_runtime().catalog)
+
+    def learning_lesson(self, token: str, course: str, language: str) -> dict[str, Any]:
+        with self._lock:
+            self._get(token)
+            return self._learning_call(
+                lambda: self._learning_runtime().lesson(course, language=language)
+            )
+
+    def learning_start(self, token: str, course: str, language: str) -> dict[str, Any]:
+        with self._lock:
+            self._get(token)
+            return self._learning_call(
+                lambda: self._learning_runtime().start(course, language=language)
+            )
+
+    def learning_answer(
+        self,
+        token: str,
+        session_id: str,
+        exercise_id: str,
+        option_id: str,
+    ) -> dict[str, Any]:
+        with self._lock:
+            self._get(token)
+            return self._learning_call(
+                lambda: self._learning_runtime().answer(session_id, exercise_id, option_id)
+            )
+
+    def learning_progress(self, token: str) -> dict[str, Any]:
+        with self._lock:
+            self._get(token)
+            return self._learning_call(self._learning_runtime().progress)
+
+    def learning_resume(self, token: str, session_id: str) -> dict[str, Any]:
+        with self._lock:
+            self._get(token)
+            return self._learning_call(
+                lambda: self._learning_runtime().resume(session_id)
+            )
 
     def history(self, token: str) -> dict[str, Any]:
         with self._lock:
@@ -678,6 +753,193 @@ def knowledge_ask_response(
     )
 
 
+def _learning_language(value: object) -> str | None:
+    language = str(value or "").strip().lower()
+    return language if language in {"en", "ar"} else None
+
+
+def learning_catalog_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    return _run(
+        request,
+        operation=LEARNING_CATALOG_OPERATION,
+        token=token,
+        action=runtime.learning_catalog,
+    )
+
+
+def learning_progress_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    return _run(
+        request,
+        operation=LEARNING_PROGRESS_OPERATION,
+        token=token,
+        action=runtime.learning_progress,
+    )
+
+
+def learning_lesson_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    return _learning_course_response(
+        request,
+        runtime,
+        token=token,
+        operation=LEARNING_LESSON_OPERATION,
+        action=runtime.learning_lesson,
+    )
+
+
+def learning_start_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    return _learning_course_response(
+        request,
+        runtime,
+        token=token,
+        operation=LEARNING_START_OPERATION,
+        action=runtime.learning_start,
+    )
+
+
+def _learning_course_response(
+    request: object,
+    runtime: InteractiveChatRuntime,
+    *,
+    token: str,
+    operation: str,
+    action: Callable[[str, str, str], dict[str, Any]],
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = _validated(
+        request,
+        operation=operation,
+        payload_keys=frozenset({"course", "language"}),
+    )
+    if validated is None:
+        error = InteractiveChatError(
+            code or "INVALID_REQUEST",
+            "The request did not match the learning contract.",
+            status=401 if code == "AUTH_REQUIRED" else 400,
+        )
+        return error.status, _failure(operation, request_id, error)
+    if not token:
+        return 401, _failure(
+            operation,
+            request_id,
+            InteractiveChatError(
+                "SESSION_REQUIRED",
+                "The interactive session is missing.",
+                status=401,
+                next_step="Reload the Learning workspace to start a session.",
+            ),
+        )
+    course = validated["payload"].get("course")
+    language = _learning_language(validated["payload"].get("language"))
+    if not isinstance(course, str) or not course.strip() or language is None:
+        error = InteractiveChatError(
+            "INVALID_REQUEST",
+            "The course must be text and the language must be en or ar.",
+            status=400,
+        )
+        return 400, _failure(operation, request_id, error)
+    try:
+        result = action(token, course, language)
+    except InteractiveChatError as error:
+        return error.status, _failure(operation, request_id, error)
+    return 200, success_response(operation=operation, request_id=request_id, result=result)
+
+
+def learning_answer_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = _validated(
+        request,
+        operation=LEARNING_ANSWER_OPERATION,
+        payload_keys=frozenset({"session_id", "exercise_id", "option_id"}),
+    )
+    if validated is None:
+        error = InteractiveChatError(
+            code or "INVALID_REQUEST",
+            "The request did not match the learning answer contract.",
+            status=401 if code == "AUTH_REQUIRED" else 400,
+        )
+        return error.status, _failure(LEARNING_ANSWER_OPERATION, request_id, error)
+    if not token:
+        return 401, _failure(
+            LEARNING_ANSWER_OPERATION,
+            request_id,
+            InteractiveChatError(
+                "SESSION_REQUIRED",
+                "The interactive session is missing.",
+                status=401,
+                next_step="Reload the Learning workspace to start a session.",
+            ),
+        )
+    payload = validated["payload"]
+    session_id = payload.get("session_id")
+    exercise_id = payload.get("exercise_id")
+    option_id = payload.get("option_id")
+    if not all(isinstance(value, str) and value.strip() for value in (session_id, exercise_id, option_id)):
+        error = InteractiveChatError(
+            "INVALID_REQUEST",
+            "The session, exercise, and option must be text.",
+            status=400,
+        )
+        return 400, _failure(LEARNING_ANSWER_OPERATION, request_id, error)
+    try:
+        result = runtime.learning_answer(token, session_id, exercise_id, option_id)
+    except InteractiveChatError as error:
+        return error.status, _failure(LEARNING_ANSWER_OPERATION, request_id, error)
+    return 200, success_response(
+        operation=LEARNING_ANSWER_OPERATION,
+        request_id=request_id,
+        result=result,
+    )
+
+
+def learning_resume_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = _validated(
+        request,
+        operation=LEARNING_RESUME_OPERATION,
+        payload_keys=frozenset({"session_id"}),
+    )
+    if validated is None:
+        error = InteractiveChatError(
+            code or "INVALID_REQUEST",
+            "The request did not match the learning resume contract.",
+            status=401 if code == "AUTH_REQUIRED" else 400,
+        )
+        return error.status, _failure(LEARNING_RESUME_OPERATION, request_id, error)
+    if not token:
+        return 401, _failure(
+            LEARNING_RESUME_OPERATION,
+            request_id,
+            InteractiveChatError(
+                "SESSION_REQUIRED",
+                "The interactive session is missing.",
+                status=401,
+                next_step="Reload the Learning workspace to start a session.",
+            ),
+        )
+    session_id = validated["payload"].get("session_id")
+    if not isinstance(session_id, str) or not session_id.strip():
+        error = InteractiveChatError("INVALID_REQUEST", "The session id must be text.", status=400)
+        return 400, _failure(LEARNING_RESUME_OPERATION, request_id, error)
+    try:
+        result = runtime.learning_resume(token, session_id)
+    except InteractiveChatError as error:
+        return error.status, _failure(LEARNING_RESUME_OPERATION, request_id, error)
+    return 200, success_response(
+        operation=LEARNING_RESUME_OPERATION,
+        request_id=request_id,
+        result=result,
+    )
+
+
 def characters_list_response(
     request: object, runtime: InteractiveChatRuntime, *, token: str
 ) -> tuple[int, dict[str, Any]]:
@@ -745,6 +1007,12 @@ __all__ = [
     "DEFAULT_CHARACTER",
     "INTERACTIVE_OPERATIONS",
     "KNOWLEDGE_ASK_OPERATION",
+    "LEARNING_ANSWER_OPERATION",
+    "LEARNING_CATALOG_OPERATION",
+    "LEARNING_LESSON_OPERATION",
+    "LEARNING_PROGRESS_OPERATION",
+    "LEARNING_RESUME_OPERATION",
+    "LEARNING_START_OPERATION",
     "SESSION_COOKIE",
     "InteractiveChatError",
     "InteractiveChatRuntime",
@@ -757,4 +1025,10 @@ __all__ = [
     "chat_send_response",
     "cookie_header",
     "knowledge_ask_response",
+    "learning_answer_response",
+    "learning_catalog_response",
+    "learning_lesson_response",
+    "learning_progress_response",
+    "learning_resume_response",
+    "learning_start_response",
 ]

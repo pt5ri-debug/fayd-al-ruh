@@ -9068,3 +9068,35 @@ regression monitor each can refuse a change.
   HTTP knowledge answer and the D-C `404`), `ui/src/lib/backend/interactive-chat.test.ts`,
   and `ui/src/features/workspace-workflows.test.tsx`. Report:
   `docs/architecture/R8_A0_10_02_MEMORY_KNOWLEDGE_RUNTIME.md`.
+- **R8-A0.10.03 — a real learning activity in React Web and React Desktop.**
+  The Learning workspace runs the project's own runtime instead of a
+  placeholder. `core/learning_runtime.py` composes the 48 authored
+  `core.curriculum_knowledge` courses, their concept objectives, their relation
+  sentences, and matching `core.petroleum_corpus` entries into lessons and
+  exercises; a correct option is the relation's target, an answer is evaluated
+  deterministically, and the explanation/citation name the curriculum or corpus
+  source. Sessions are durable JSON documents under
+  `data/learning_runtime/sessions` (bounded, `storage.json_store.JsonStore`), so
+  progress survives a process restart. Six operations join the authenticated
+  interactive bridge (`learning.catalog|lesson|start|answer|progress|resume`)
+  on `/api/learning/*`, all behind the existing HttpOnly session cookie, fixed
+  owner, loopback `Host`, same-origin `Origin`, POST-only, and 4 KB body cap.
+  `ui/src/lib/backend/interactive-chat.ts` gained strict parsers and
+  `ensureInteractiveSession()`, and `ui/src/features/learning/learning-activity.tsx`
+  is the live lesson → start → answer → progress → resume surface, bilingual
+  through the existing catalogue. **React Desktop now loads the same
+  Python-served workspace**: `tauri.conf.json`'s `frontendDist` is
+  `http://127.0.0.1:12000`, `ui/scripts/dev-with-runtime.mjs` starts/reuses the
+  runtime and then Vite, and the Vite `/api` proxy preserves the runtime's
+  origin and the cookie. No Tauri IPC command, D-07 change, Local API
+  activation, or raw `knowledge.search` was added; D-C remains closed. Real
+  browser acceptance completed a five-answer activity through every endpoint,
+  in English and Arabic RTL, with no console error; the Windows workflow starts
+  the same runtime before the native WebView2 proofs. The on-demand session
+  bootstrap is shared, so the catalog and progress requests a fresh Learning tab
+  sends together mint one session instead of racing. Tests:
+  `tests/test_learning_runtime.py` (10), the updated interactive/desktop suites
+  (79), `ui/src/features/workspace-workflows.test.tsx`, and the full frontend
+  suite. Gates: pytest `8989 passed / 560 skipped`, ruff and mypy clean,
+  evaluation PASS (`overall` 0.9918). Report:
+  `docs/architecture/R8_A0_10_03_LEARNING_RUNTIME.md`.
