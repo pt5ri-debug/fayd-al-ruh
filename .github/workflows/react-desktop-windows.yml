@@ -299,3 +299,4 @@ jobs:
           if ($env:FAYD_UI_RUNTIME_PID) {
             taskkill /PID $env:FAYD_UI_RUNTIME_PID /T /F 2>$null | Out-Null
           }
+          exit 0
