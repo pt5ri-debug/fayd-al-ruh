@@ -57,9 +57,16 @@ from api.desktop_routes import (
     APP_INFO_ROUTE,
     BRIDGE_ROUTES,
     CHARACTERS_CATALOG_ROUTE,
+    CHARACTERS_LIST_AVAILABLE_ROUTE,
+    CHARACTERS_SELECT_ROUTE,
+    CHAT_GET_SESSION_ROUTE,
+    CHAT_LIST_SESSIONS_ROUTE,
+    CHAT_NEW_SESSION_ROUTE,
+    CHAT_SEND_MESSAGE_ROUTE,
     CONVERSATION_STATUS_ROUTE,
     HEALTH_ROUTE,
     HOME_STATUS_ROUTE,
+    INTERACTIVE_ROUTES,
     LEARNING_CURRICULUM_ROUTE,
     LEARNING_STATUS_ROUTE,
     MEMORY_STATUS_ROUTE,
@@ -67,6 +74,7 @@ from api.desktop_routes import (
     SETTINGS_STATUS_ROUTE,
     STUDIOS_STATUS_ROUTE,
 )
+from api.interactive_chat import InteractiveChatRuntime
 
 from core import paths
 from core.best_effort import best_effort
@@ -458,6 +466,7 @@ def _handler_for(
     app_features_provider: Callable[[], Any] | None = None,
     runtime_snapshot_provider: Callable[[], Any] | None = None,
     static_only: bool = False,
+    interactive: InteractiveChatRuntime | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     resolved_root = root.resolve()
 
@@ -469,7 +478,7 @@ def _handler_for(
             return
 
         def do_GET(self) -> None:
-            if self._bridge_path():
+            if self._bridge_path() or self._interactive_path():
                 if static_only:
                     self.send_error(404, "The Local API bridge is not served in preview mode.")
                     return
@@ -478,7 +487,7 @@ def _handler_for(
             self._serve(head=False)
 
         def do_HEAD(self) -> None:
-            if self._bridge_path():
+            if self._bridge_path() or self._interactive_path():
                 if static_only:
                     self.send_error(404, "The Local API bridge is not served in preview mode.")
                     return
@@ -487,7 +496,7 @@ def _handler_for(
             self._serve(head=True)
 
         def do_POST(self) -> None:
-            if static_only or not self._bridge_path():
+            if static_only or not (self._bridge_path() or self._interactive_path()):
                 self.send_error(404, "Not found.")
                 return
             self._serve_operation()
@@ -561,6 +570,9 @@ def _handler_for(
                 except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
                     request = {}
             path = urlsplit(self.path).path
+            if self._interactive_path():
+                self._serve_interactive(path=path, request=request)
+                return
             if path == HEALTH_ROUTE:
                 status, response = health_check_response(request, probe=health_probe)
             elif path == READY_ROUTE:
@@ -596,6 +608,76 @@ def _handler_for(
                 return
             self._send_operation(status=status, payload=response)
 
+        def _serve_interactive(self, *, path: str, request: object) -> None:
+            """Serve one authenticated, state-changing conversation operation.
+
+            The caller is authenticated by the HttpOnly session cookie minted by
+            ``chat.new_session``; a missing or forged cookie is refused. The
+            origin must be present and exactly this workspace's origin, so a
+            different local page cannot drive the session. The runtime fixes the
+            owner server-side; no request field can name one.
+            """
+            from api.interactive_chat import (
+                characters_list_response,
+                characters_select_response,
+                chat_get_response,
+                chat_list_response,
+                chat_open_response,
+                chat_send_response,
+                cookie_header,
+            )
+
+            if interactive is None:
+                self.send_error(404, "The interactive conversation is not served here.")
+                return
+            if not self._interactive_origin_ok():
+                self.send_error(403, "The interactive conversation requires this workspace's origin.")
+                return
+            token = self._cookie_token()
+            set_cookie: str | None = None
+            if path == CHAT_NEW_SESSION_ROUTE:
+                status, response, new_token = chat_open_response(
+                    request, interactive, token=""
+                )
+                if new_token:
+                    set_cookie = cookie_header(new_token)
+            elif path == CHAT_SEND_MESSAGE_ROUTE:
+                status, response = chat_send_response(request, interactive, token=token)
+            elif path == CHAT_GET_SESSION_ROUTE:
+                status, response = chat_get_response(request, interactive, token=token)
+            elif path == CHAT_LIST_SESSIONS_ROUTE:
+                status, response = chat_list_response(request, interactive, token=token)
+            elif path == CHARACTERS_LIST_AVAILABLE_ROUTE:
+                status, response = characters_list_response(request, interactive, token=token)
+            elif path == CHARACTERS_SELECT_ROUTE:
+                status, response = characters_select_response(request, interactive, token=token)
+            else:  # The route table is closed; this is defensive only.
+                self.send_error(404, "Not found.")
+                return
+            self._send_operation(status=status, payload=response, set_cookie=set_cookie)
+
+        def _interactive_path(self) -> bool:
+            return urlsplit(self.path).path in INTERACTIVE_ROUTES
+
+        def _interactive_origin_ok(self) -> bool:
+            origin = self.headers.get("Origin")
+            if not origin:
+                return False
+            parsed = urlsplit(origin)
+            return (
+                parsed.scheme in {"http", "https"}
+                and parsed.netloc == self.headers.get("Host", "")
+                and _loopback_url(self.headers.get("Host", ""))
+            )
+
+        def _cookie_token(self) -> str:
+            header = str(self.headers.get("Cookie") or "")
+            for part in header.split(";"):
+                name, _, value = part.strip().partition("=")
+                if name == "FAYD_INTERACTIVE_SESSION":
+                    return value.strip()
+            return ""
+
         def _send_method_not_allowed(self) -> None:
             self.send_response(405)
             self.send_header("Allow", "POST")
@@ -609,9 +691,12 @@ def _handler_for(
             *,
             status: int,
             payload: dict[str, object] | None,
+            set_cookie: str | None = None,
         ) -> None:
             if payload is None:
                 self.send_response(status)
+                if set_cookie:
+                    self.send_header("Set-Cookie", set_cookie)
                 self.send_header("Content-Length", "0")
                 self.send_header("Cache-Control", "no-store")
                 self.close_connection = True
@@ -622,6 +707,8 @@ def _handler_for(
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(encoded)))
             self.send_header("Cache-Control", "no-store")
+            if set_cookie:
+                self.send_header("Set-Cookie", set_cookie)
             self.close_connection = True
             self.end_headers()
             self.wfile.write(encoded)
@@ -764,6 +851,8 @@ class DesktopUiServer:
         app_features_provider: Callable[[], Any] | None = None,
         runtime_snapshot_provider: Callable[[], Any] | None = None,
         static_only: bool = False,
+        interactive: InteractiveChatRuntime | None = None,
+        data_root: Path | None = None,
     ) -> None:
         if host not in {"127.0.0.1", "::1"} and not static_only:
             raise ValueError("The desktop workspace server may bind only to loopback.")
@@ -774,6 +863,9 @@ class DesktopUiServer:
             raise DesktopUiUnavailable(bundle.describe())
         self.assets = bundle
         self.static_only = static_only
+        self.interactive = interactive
+        if self.interactive is None and not static_only:
+            self.interactive = InteractiveChatRuntime(data_root=data_root)
         self._httpd = ThreadingHTTPServer(
             (host, port),
             _handler_for(
@@ -784,6 +876,7 @@ class DesktopUiServer:
                 app_features_provider=app_features_provider,
                 runtime_snapshot_provider=runtime_snapshot_provider,
                 static_only=static_only,
+                interactive=self.interactive,
             ),
         )
         self._httpd.daemon_threads = True
@@ -1055,6 +1148,29 @@ def ui_status() -> dict[str, object]:
     status["health_route"] = HEALTH_ROUTE
     status["health_requires_token"] = False
     status["health_owner_scoped"] = False
+    status["interactive_chat"] = {
+        "available": True,
+        "operations": [
+            "chat.new_session",
+            "chat.send_message",
+            "chat.get_session",
+            "chat.list_sessions",
+            "characters.list_available",
+            "characters.select",
+        ],
+        "routes": {
+            "chat.new_session": CHAT_NEW_SESSION_ROUTE,
+            "chat.send_message": CHAT_SEND_MESSAGE_ROUTE,
+            "chat.get_session": CHAT_GET_SESSION_ROUTE,
+            "chat.list_sessions": CHAT_LIST_SESSIONS_ROUTE,
+            "characters.list_available": CHARACTERS_LIST_AVAILABLE_ROUTE,
+            "characters.select": CHARACTERS_SELECT_ROUTE,
+        },
+        "authentication": "HttpOnly same-origin session cookie; React never reads it",
+        "owner_policy": "fixed server-side to the project model owner; no owner field",
+        "private_owners": "listed as unavailable and refused before a store is opened",
+        "state_changing": True,
+    }
     status["local_api"] = DesktopRuntime().snapshot().to_primitive()
     return status
 
@@ -1085,8 +1201,10 @@ def status_text() -> str:
             "  studio : POST /api/studios/status -> real studio runtime availability",
             "  setting: POST /api/settings/status -> runtime and data availability (no secrets)",
             "  curric : POST /api/learning/curriculum -> authored curriculum counts only",
+            "  chat   : POST /api/chat/send_message -> the real Python conversation engine (HttpOnly session cookie; owner fixed server-side)",
+            "  cast   : POST /api/characters/list_available -> shareable characters only; private owners are unavailable",
             "  withheld: knowledge.search -> excluded by the owner decision D-C (R7-A0.09); the route is not registered and answers 404",
-            "  note   : twelve read-only operations are connected; every owner-scoped capability remains gated by D-07.",
+            "  note   : twelve read-only operations plus six authenticated chat/character operations are connected; private owners and memory writes remain gated.",
             f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )

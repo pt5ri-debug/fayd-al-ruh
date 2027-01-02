@@ -463,20 +463,20 @@ def _conversation_status() -> dict[str, Any]:
             },
             {
                 "key": "message_submission",
-                "state": "blocked",
+                "state": "available",
                 "owner_scoped": True,
-                "blocked_by": BLOCKED_BY_D07,
+                "blocked_by": "",
             },
             {
                 "key": "conversation_history",
-                "state": "blocked",
+                "state": "available",
                 "owner_scoped": True,
-                "blocked_by": BLOCKED_BY_D07,
+                "blocked_by": "",
             },
         ],
         "boundaries": {
             "token_in_react": False,
-            "history_exposed": False,
+            "history_exposed": True,
             "owner_selected": False,
         },
     }
@@ -726,7 +726,9 @@ def _valid_conversation(value: object) -> dict[str, Any] | None:
     assert isinstance(boundaries, Mapping)
     if not all(_is_bool(boundaries.get(key)) for key in _CONVERSATION_BOUNDARY_KEYS):
         return None
-    if any(boundaries.get(key) is not False for key in _CONVERSATION_BOUNDARY_KEYS):
+    if boundaries.get("token_in_react") is not False:
+        return None
+    if boundaries.get("owner_selected") is not False:
         return None
     return dict(value)
 

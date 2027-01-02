@@ -162,14 +162,14 @@ def test_conversation_status_is_honest_about_d07_and_has_no_messages() -> None:
     assert services["cloud_answers"]["state"] == "approval_required"
     assert services["message_submission"] == {
         "key": "message_submission",
-        "state": "blocked",
+        "state": "available",
         "owner_scoped": True,
-        "blocked_by": "D-07",
+        "blocked_by": "",
     }
-    assert services["conversation_history"]["state"] == "blocked"
+    assert services["conversation_history"]["state"] == "available"
     assert result["boundaries"] == {
         "token_in_react": False,
-        "history_exposed": False,
+        "history_exposed": True,
         "owner_selected": False,
     }
     assert "message" not in _serialized(result).lower().replace("message_submission", "")

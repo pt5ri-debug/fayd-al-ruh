@@ -293,6 +293,14 @@ Each delivered phase has its own implementation report beside these documents:
   and the explicit boundaries (D-07 deferred, D-C enforced, Local API untouched,
   no Browser Bridge operation added). Its machine-readable capture is
   [`R8_A0_09_05_INTEGRATION_EVIDENCE.json`](R8_A0_09_05_INTEGRATION_EVIDENCE.json).
+- [`R8_A0_10_01_INTERACTIVE_CONVERSATION.md`](R8_A0_10_01_INTERACTIVE_CONVERSATION.md)
+  — **R8-A0.10.01**: the live, authenticated conversation path. Six exact
+  interactive operations run against the real Python `ChatService`; a server-side
+  HttpOnly cookie, a same-origin `Origin` check, and a fixed single owner replace
+  the former read-only canvas. The React workspace now sends a question, shows
+  the grounded answer with citations, keeps a follow-up's context, and switches
+  the answering character. D-07, the Local API, the twelve read-only operations,
+  and the preview's `404` refusal are unchanged.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the

@@ -9027,3 +9027,28 @@ regression monitor each can refuse a change.
   `docs/ui/R8_A0_06_THREE_SURFACE_CONCURRENT_RUNTIME.md`,
   `docs/ui/R8_A0_06_UI_ACCEPTANCE_REPORT.md`, and
   `docs/ui/R8_A0_06_WINDOWS_VERIFICATION_EVIDENCE.md`.
+
+- **R8-A0.10.01 — the live, authenticated React conversation.** The React
+  conversation workspace now talks to the real Python engine. `api/interactive_chat.py`
+  owns six exact operations (`chat.new_session`, `chat.send_message`,
+  `chat.get_session`, `chat.list_sessions`, `characters.list_available`,
+  `characters.select`) over one server-side session; the token lives only in an
+  **HttpOnly, SameSite=Strict** cookie scoped to `/api/`, never in React state,
+  storage, a URL, or a log. The server requires a loopback `Host` and a
+  same-origin `Origin`, accepts POST only, and caps the body at 4 KB. One fixed
+  owner (`fayd_al_ruh`) serves every session; no owner field is accepted, and a
+  private character is listed as unavailable and refused with
+  `PRIVATE_CHARACTER` **before** any store or service is built. The reply carries
+  the real `ChatService` history, the answer's citations, the answer model, and
+  its provenance. `ui/src/lib/backend/interactive-chat.ts` is the strict
+  same-origin client, and `conversation-workspace.tsx` is the live surface
+  (character list, composer, transcript with citations, follow-ups, switching,
+  private notice, outage that restores the draft, transcript auto-scroll).
+  `conversation.status` now reports submission and history as available through
+  the authenticated session. The preview (`static_only=True`) still answers every
+  interactive route with `404`. D-07, the Local API, the twelve read-only bridge
+  operations, and the Tauri shell are unchanged. Tests: `tests/test_interactive_chat.py`
+  (8, including a real HTTP round trip, private refusal, missing session, wrong
+  origin, wrong method, preview 404), the desktop suites (40), the frontend
+  transport and workspace suites, `npm run build`, and a browser check in English
+  and Arabic RTL. Report: `docs/architecture/R8_A0_10_01_INTERACTIVE_CONVERSATION.md`.
