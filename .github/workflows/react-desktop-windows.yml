@@ -184,6 +184,91 @@ jobs:
             Stop-Process -Id $desktop.Id -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Prove the Tauri development launcher starts, restarts, and cleans up on Windows
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          if ($env:FAYD_UI_RUNTIME_PID) {
+            taskkill /PID $env:FAYD_UI_RUNTIME_PID /T /F 2>$null | Out-Null
+            Remove-Item Env:\FAYD_UI_RUNTIME_PID
+          }
+          function Test-TcpPort([int]$port) {
+            $client = [System.Net.Sockets.TcpClient]::new()
+            try { $client.Connect("127.0.0.1", $port); return $true }
+            catch { return $false }
+            finally { $client.Dispose() }
+          }
+          function Wait-TcpPort([int]$port, [int]$seconds) {
+            for ($i = 0; $i -lt $seconds; $i++) {
+              if (Test-TcpPort $port) { return }
+              Start-Sleep -Seconds 1
+            }
+            throw "Port $port did not open within $seconds seconds"
+          }
+          function Wait-TcpClosed([int]$port, [int]$seconds) {
+            for ($i = 0; $i -lt $seconds; $i++) {
+              if (-not (Test-TcpPort $port)) { return }
+              Start-Sleep -Seconds 1
+            }
+            throw "Port $port was still open after $seconds seconds"
+          }
+          function Wait-Cdp([int]$seconds) {
+            for ($i = 0; $i -lt $seconds; $i++) {
+              try {
+                $null = Invoke-WebRequest "http://127.0.0.1:9223/json/version" -UseBasicParsing -TimeoutSec 2
+                return
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            throw "WebView2 CDP did not answer on 9223"
+          }
+          function Start-Dev([string]$log, [string]$err) {
+            Remove-Item $log, $err -ErrorAction SilentlyContinue
+            return Start-Process -FilePath "cmd.exe" `
+              -ArgumentList "/d", "/s", "/c", "npm run tauri:dev -- --config ./src-tauri/tauri.acceptance.conf.json" `
+              -WorkingDirectory (Join-Path $PWD "ui") -PassThru -NoNewWindow `
+              -RedirectStandardOutput $log -RedirectStandardError $err
+          }
+          $log = Join-Path $PWD "ui\tauri-dev-startup.log"
+          $err = Join-Path $PWD "ui\tauri-dev-startup.err.log"
+          $dev = $null
+          try {
+            $dev = Start-Dev $log $err
+            Wait-TcpPort 12000 120
+            Wait-TcpPort 1420 60
+            Wait-Cdp 240
+            node ui/scripts/ui-acceptance.mjs --port 9223 --surface desktop
+            if ($LASTEXITCODE -ne 0) { throw "React Desktop acceptance failed against npm run tauri:dev" }
+            $devLog = Get-Content $log -Raw -ErrorAction SilentlyContinue
+            $devErr = Get-Content $err -Raw -ErrorAction SilentlyContinue
+            if (("$devLog`n$devErr") -match "spawn EINVAL") { throw "The Vite spawn still failed with EINVAL" }
+          } catch {
+            $devLog = Get-Content $log -Raw -ErrorAction SilentlyContinue
+            $devErr = Get-Content $err -Raw -ErrorAction SilentlyContinue
+            Write-Host $devLog
+            Write-Host $devErr
+            throw
+          } finally {
+            if ($null -ne $dev) { taskkill /PID $dev.Id /T /F 2>$null | Out-Null }
+            Wait-TcpClosed 12000 30
+            Wait-TcpClosed 1420 30
+          }
+
+          # A second start proves no runtime, Vite, or port survived the first.
+          $dev = $null
+          try {
+            $dev = Start-Dev $log $err
+            Wait-TcpPort 12000 120
+            Wait-TcpPort 1420 60
+            Wait-Cdp 240
+            $devLog = Get-Content $log -Raw -ErrorAction SilentlyContinue
+            $devErr = Get-Content $err -Raw -ErrorAction SilentlyContinue
+            if (("$devLog`n$devErr") -match "spawn EINVAL") { throw "The Vite spawn failed on the restart with EINVAL" }
+          } finally {
+            if ($null -ne $dev) { taskkill /PID $dev.Id /T /F 2>$null | Out-Null }
+            Wait-TcpClosed 12000 30
+            Wait-TcpClosed 1420 30
+          }
+
       - name: Stop the local learning runtime service
         if: always()
         shell: pwsh
