@@ -367,9 +367,12 @@ async function main() {
     errors: [],
   }
   try {
+    const base = (await cdp.evaluate('window.location.href')).split(/[?#]/)[0]
     await cdp.evaluate("localStorage.setItem('fayd.ui.locale', 'en')")
-    await cdp.evaluate("window.location.hash = '#/home'")
-    await cdp.send('Page.reload', { ignoreCache: true })
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "localStorage.setItem('fayd.ui.locale', 'en')",
+    })
+    await cdp.send('Page.navigate', { url: `${base}?fayd-acceptance=1#/home` })
     await cdp.waitFor(`document.querySelector('[data-workspace]') !== null`, 60_000)
     result.workspaces = await runWorkspaces(cdp)
     result.learning = await runLearning(cdp)
