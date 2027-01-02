@@ -105,6 +105,146 @@ describe('workspace functional workflows', () => {
     expect(screen.getByText(/Foundations · authored course/)).toBeInTheDocument()
   })
 
+  it('runs a real learning activity through the interactive endpoints', async () => {
+    const user = userEvent.setup()
+    installBackendFixture()
+    const calls: string[] = []
+    const envelope = (operation: string, result: unknown, requestId = 'req-learning') => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        contract_version: '1.0',
+        operation,
+        request_id: requestId,
+        ok: true,
+        result,
+      }),
+    }) as Response
+    const session = {
+      character: 'jarvis',
+      characters: [],
+      history: [],
+    }
+    const catalog = {
+      programs: [
+        { key: 'Foundations', title: 'Foundations', title_ar: 'الأساسيات', course_count: 1, lesson_count: 1 },
+      ],
+      courses: [
+        {
+          key: 'math',
+          title: 'Mathematics',
+          title_ar: 'الرياضيات',
+          category: 'Foundations',
+          category_ar: 'الأساسيات',
+          concept_count: 7,
+          relation_count: 5,
+          lesson_count: 1,
+          exercise_count: 1,
+        },
+      ],
+      summary: { programs: 1, courses: 1, lessons: 1, exercises: 1 },
+    }
+    const exercise = {
+      id: 'math:1',
+      prompt: 'What is calculus used in?',
+      prompt_ar: 'أي مفهوم يرتبط بالتفاضل والتكامل؟',
+      options: [
+        { id: 'a', label: 'differential equations' },
+        { id: 'b', label: 'calculus' },
+      ],
+      relation_type: 'used_in',
+      citation: 'Curriculum: Mathematics',
+    }
+    const lesson = {
+      course: { key: 'math', title: 'Mathematics', title_ar: 'الرياضيات', category: 'Foundations', category_ar: 'الأساسيات' },
+      objectives: [{ label: 'calculus', label_ar: 'التفاضل والتكامل' }],
+      sections: [
+        {
+          key: 'relations',
+          title: 'Relations the course teaches',
+          lines: [{ text: 'calculus is used in differential equations.', text_ar: 'التفاضل والتكامل يُستخدم في المعادلات التفاضلية.' }],
+        },
+      ],
+      references: [],
+      exercises: [exercise],
+    }
+    const started = {
+      session_id: 'LS-test',
+      course_key: 'math',
+      course_title: 'Mathematics',
+      status: 'active',
+      score: 0,
+      answered: 0,
+      total: 1,
+      percent: 0,
+      created_at: '2026-01-01T00:00:00+00:00',
+      updated_at: '2026-01-01T00:00:00+00:00',
+      exercise,
+      feedback: null,
+    }
+    const completed = {
+      ...started,
+      status: 'completed',
+      score: 1,
+      answered: 1,
+      percent: 100,
+      exercise: null,
+      feedback: {
+        correct: true,
+        selected: 'differential equations',
+        expected: 'differential equations',
+        explanation: 'Mathematics: calculus is used in differential equations.',
+        explanation_ar: 'الرياضيات: التفاضل والتكامل يُستخدم في المعادلات التفاضلية.',
+        citation: 'Curriculum: Mathematics',
+      },
+      completed: true,
+    }
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://127.0.0.1').pathname
+      calls.push(path)
+      const body = init?.body ? (JSON.parse(String(init.body)) as { request_id?: string }) : {}
+      if (path === '/api/chat/get_session') {
+        return { ok: false, status: 401, json: async () => ({ ok: false }) } as Response
+      }
+      if (path === '/api/chat/new_session') return envelope('chat.new_session', session, body.request_id)
+      if (path === '/api/learning/catalog') return envelope('learning.catalog', catalog, body.request_id)
+      if (path === '/api/learning/lesson') return envelope('learning.lesson', lesson, body.request_id)
+      if (path === '/api/learning/start') return envelope('learning.start', started, body.request_id)
+      if (path === '/api/learning/answer') return envelope('learning.answer', completed, body.request_id)
+      if (path === '/api/learning/progress') {
+        return envelope(
+          'learning.progress',
+          { sessions: [], summary: { sessions: 0, completed: 0, average_percent: 0 } },
+          body.request_id,
+        )
+      }
+      return { ok: false, status: 404, json: async () => ({ ok: false }) } as Response
+    }) as typeof fetch
+
+    render(
+      <I18nProvider>
+        <LearningWorkspace />
+      </I18nProvider>,
+    )
+
+    expect(await screen.findByText('A real lesson and a measured activity')).toBeInTheDocument()
+    expect(await screen.findByText('1 courses')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open the lesson' }))
+    expect(await screen.findByText('calculus is used in differential equations.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start the activity' }))
+    expect(await screen.findByText('What is calculus used in?')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'differential equations' }))
+    await user.click(screen.getByRole('button', { name: 'Submit the answer' }))
+
+    expect(await screen.findByText('Correct')).toBeInTheDocument()
+    expect(screen.getByText('Activity completed')).toBeInTheDocument()
+    expect(calls).toContain('/api/learning/catalog')
+    expect(calls).toContain('/api/learning/lesson')
+    expect(calls).toContain('/api/learning/start')
+    expect(calls).toContain('/api/learning/answer')
+  })
+
   it('selects a public character and reports the D-07 boundary', async () => {
     const user = userEvent.setup()
     render(

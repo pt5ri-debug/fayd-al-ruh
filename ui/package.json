@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Fayd Al-Ruh desktop UI foundation (React 19, TypeScript, Tauri 2).",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-with-runtime.mjs",
+    "dev:vite": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",

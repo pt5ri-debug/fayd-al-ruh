@@ -98,6 +98,17 @@ jobs:
           if ($apps.Count -eq 0) { throw "No desktop executable was built in ui/src-tauri/target/release" }
           $apps | Format-List FullName,Length,LastWriteTime
 
+      - name: Start the local learning runtime service
+        shell: pwsh
+        run: |
+          $server = Start-Process python -ArgumentList "-m","cli","ui","open","--no-browser","--no-local-api","--port","12000" -PassThru
+          $ready = $false
+          for ($i = 0; $i -lt 90; $i++) {
+            try { $null = Invoke-WebRequest "http://127.0.0.1:12000/" -UseBasicParsing -TimeoutSec 2; $ready = $true; break } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ready) { throw "The local learning runtime did not answer on 127.0.0.1:12000" }
+          Add-Content -Path $env:GITHUB_ENV -Value "FAYD_UI_RUNTIME_PID=$($server.Id)"
+
       - name: Check the real Windows readiness
         run: python -m core.react_desktop check --json
 
@@ -171,4 +182,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "React Desktop UI acceptance failed" }
           } finally {
             Stop-Process -Id $desktop.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Stop the local learning runtime service
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:FAYD_UI_RUNTIME_PID) {
+            taskkill /PID $env:FAYD_UI_RUNTIME_PID /T /F 2>$null | Out-Null
           }

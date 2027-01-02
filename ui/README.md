@@ -147,7 +147,7 @@ npm test
 npm run build
 ```
 
-`npm run lint` currently exits successfully with five Fast Refresh warnings
+`npm run lint` currently exits successfully with six Fast Refresh warnings
 from files that intentionally export both a component and its context/hook or
 variant helper. They are warnings, not lint errors.
 
@@ -155,9 +155,16 @@ variant helper. They are warnings, not lint errors.
 
 ```bash
 cd ui
-npm run tauri:dev
+npm run dev          # Python runtime on 127.0.0.1:12000, then Vite
+npm run tauri:dev    # the same runtime, inside the Tauri window
 npm run tauri:build
 ```
+
+`npm run dev` starts the real Python runtime (or reuses one already on the
+port) and proxies `/api` to it, so the browser keeps one origin and the
+HttpOnly session cookie. The built Tauri app loads the same Python-served
+workspace at `http://127.0.0.1:12000`; start that service first with
+`python -m cli ui open --no-browser --no-local-api --port 12000`.
 
 These commands require Rust and the Tauri platform prerequisites. The shell
 registers **no custom IPC commands**. There is no generic `invoke` surface.

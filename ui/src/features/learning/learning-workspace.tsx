@@ -34,6 +34,7 @@ import {
   loadLearningStatus,
   type FeatureState,
 } from '@/lib/backend/workspace-read-models'
+import { LearningActivityPanel } from '@/features/learning/learning-activity'
 import { useI18n } from '@/lib/i18n/i18n-provider'
 import { formatMessage, type TranslationKey } from '@/lib/i18n/translations'
 
@@ -378,13 +379,16 @@ export function LearningWorkspace() {
       eyebrow={t('learning.eyebrow')}
       title={t('learning.title')}
       description={t('learning.description')}
-      actions={<Badge variant="warning">{t('learning.notConnectedBadge')}</Badge>}
+      actions={<Badge variant="success">{t('learning.connectedBadge')}</Badge>}
     >
       <WorkspaceSection title={t('section.status')}>
         <LearningStatusPanel />
       </WorkspaceSection>
       <WorkspaceSection title={t('section.curriculum')}>
         <CurriculumBrowser />
+      </WorkspaceSection>
+      <WorkspaceSection title={t('section.activity')} description={t('learning.activity.sectionDescription')}>
+        <LearningActivityPanel />
       </WorkspaceSection>
       <WorkspaceSection title={t('section.availability')}>
         <UnavailableState

@@ -362,6 +362,12 @@ def test_status_names_the_interactive_surface_without_claiming_the_local_api(tmp
         "characters.list_available",
         "characters.select",
         "knowledge.ask",
+        "learning.catalog",
+        "learning.lesson",
+        "learning.start",
+        "learning.answer",
+        "learning.progress",
+        "learning.resume",
     }
     assert set(interactive["routes"]) == set(interactive["operations"])
     assert set(INTERACTIVE_ROUTES) == set(interactive["routes"].values())

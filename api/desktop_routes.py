@@ -27,6 +27,16 @@ CHARACTERS_LIST_AVAILABLE_ROUTE = "/api/characters/list_available"
 CHARACTERS_SELECT_ROUTE = "/api/characters/select"
 KNOWLEDGE_ASK_ROUTE = "/api/knowledge/ask"
 
+#: R8-A0.10.03: the learning activity runtime. It is a separate authenticated
+#: interactive surface, not part of the read-only Browser Bridge contract, and
+#: it never exposes raw corpus search (D-C remains in force).
+LEARNING_CATALOG_ROUTE = "/api/learning/catalog"
+LEARNING_LESSON_ROUTE = "/api/learning/lesson"
+LEARNING_START_ROUTE = "/api/learning/start"
+LEARNING_ANSWER_ROUTE = "/api/learning/answer"
+LEARNING_PROGRESS_ROUTE = "/api/learning/progress"
+LEARNING_RESUME_ROUTE = "/api/learning/resume"
+
 INTERACTIVE_ROUTES: tuple[str, ...] = (
     CHAT_NEW_SESSION_ROUTE,
     CHAT_SEND_MESSAGE_ROUTE,
@@ -35,6 +45,12 @@ INTERACTIVE_ROUTES: tuple[str, ...] = (
     CHARACTERS_LIST_AVAILABLE_ROUTE,
     CHARACTERS_SELECT_ROUTE,
     KNOWLEDGE_ASK_ROUTE,
+    LEARNING_CATALOG_ROUTE,
+    LEARNING_LESSON_ROUTE,
+    LEARNING_START_ROUTE,
+    LEARNING_ANSWER_ROUTE,
+    LEARNING_PROGRESS_ROUTE,
+    LEARNING_RESUME_ROUTE,
 )
 
 #: Excluded by the owner's D-C decision (recorded in R7-A0.09): ``knowledge.search``
@@ -77,7 +93,13 @@ __all__ = [
     "INTERACTIVE_ROUTES",
     "KNOWLEDGE_ASK_ROUTE",
     "KNOWLEDGE_SEARCH_ROUTE",
+    "LEARNING_ANSWER_ROUTE",
+    "LEARNING_CATALOG_ROUTE",
     "LEARNING_CURRICULUM_ROUTE",
+    "LEARNING_LESSON_ROUTE",
+    "LEARNING_PROGRESS_ROUTE",
+    "LEARNING_RESUME_ROUTE",
+    "LEARNING_START_ROUTE",
     "LEARNING_STATUS_ROUTE",
     "MEMORY_STATUS_ROUTE",
     "READY_ROUTE",

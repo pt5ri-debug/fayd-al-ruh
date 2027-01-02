@@ -24,6 +24,12 @@ export const CHAT_LIST_SESSIONS_PATH = '/api/chat/list_sessions'
 export const CHARACTERS_LIST_AVAILABLE_PATH = '/api/characters/list_available'
 export const CHARACTERS_SELECT_PATH = '/api/characters/select'
 export const KNOWLEDGE_ASK_PATH = '/api/knowledge/ask'
+export const LEARNING_CATALOG_PATH = '/api/learning/catalog'
+export const LEARNING_LESSON_PATH = '/api/learning/lesson'
+export const LEARNING_START_PATH = '/api/learning/start'
+export const LEARNING_ANSWER_PATH = '/api/learning/answer'
+export const LEARNING_PROGRESS_PATH = '/api/learning/progress'
+export const LEARNING_RESUME_PATH = '/api/learning/resume'
 
 export type InteractiveOperation =
   | 'chat.new_session'
@@ -33,6 +39,12 @@ export type InteractiveOperation =
   | 'characters.list_available'
   | 'characters.select'
   | 'knowledge.ask'
+  | 'learning.catalog'
+  | 'learning.lesson'
+  | 'learning.start'
+  | 'learning.answer'
+  | 'learning.progress'
+  | 'learning.resume'
 
 export type InteractiveState = 'success' | 'unavailable' | 'unauthorized' | 'invalid' | 'failed'
 
@@ -94,6 +106,126 @@ export interface KnowledgeAnswer extends ChatReply {
   readonly confidence: number
   readonly confidence_note: string
   readonly reasoning_trace: string
+}
+
+export interface LearningProgram {
+  readonly key: string
+  readonly title: string
+  readonly title_ar: string
+  readonly course_count: number
+  readonly lesson_count: number
+}
+
+export interface LearningCourse {
+  readonly key: string
+  readonly title: string
+  readonly title_ar: string
+  readonly category: string
+  readonly category_ar: string
+  readonly concept_count: number
+  readonly relation_count: number
+  readonly lesson_count: number
+  readonly exercise_count: number
+}
+
+export interface LearningCatalog {
+  readonly programs: readonly LearningProgram[]
+  readonly courses: readonly LearningCourse[]
+  readonly summary: {
+    readonly programs: number
+    readonly courses: number
+    readonly lessons: number
+    readonly exercises: number
+  }
+}
+
+export interface LearningObjective {
+  readonly label: string
+  readonly label_ar: string
+}
+
+export interface LearningReference {
+  readonly key: string
+  readonly title: string
+  readonly title_ar: string
+  readonly definition: string
+  readonly formulas: readonly string[]
+  readonly procedures: readonly string[]
+  readonly standards: readonly string[]
+}
+
+export interface LearningExercise {
+  readonly id: string
+  readonly prompt: string
+  readonly prompt_ar: string
+  readonly options: readonly { readonly id: string; readonly label: string }[]
+  readonly relation_type: string
+  readonly citation: string
+}
+
+export interface LearningFeedback {
+  readonly correct: boolean
+  readonly selected: string
+  readonly expected: string
+  readonly explanation: string
+  readonly explanation_ar: string
+  readonly citation: string
+}
+
+export interface LearningSessionView {
+  readonly session_id: string
+  readonly course_key: string
+  readonly course_title: string
+  readonly status: 'active' | 'completed'
+  readonly score: number
+  readonly answered: number
+  readonly total: number
+  readonly percent: number
+  readonly created_at: string
+  readonly updated_at: string
+  readonly exercise: LearningExercise | null
+  readonly feedback: LearningFeedback | null
+  readonly completed?: boolean
+}
+
+export interface LearningSessionSummary {
+  readonly session_id: string
+  readonly course_key: string
+  readonly course_title: string
+  readonly status: 'active' | 'completed'
+  readonly score: number
+  readonly answered: number
+  readonly total: number
+  readonly percent: number
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+export interface LearningProgress {
+  readonly sessions: readonly LearningSessionSummary[]
+  readonly summary: {
+    readonly sessions: number
+    readonly completed: number
+    readonly average_percent: number
+  }
+}
+
+export interface LearningLesson {
+  readonly course: {
+    readonly key: string
+    readonly title: string
+    readonly title_ar: string
+    readonly category: string
+    readonly category_ar: string
+  }
+  readonly objectives: readonly LearningObjective[]
+  readonly sections: readonly {
+    readonly key: string
+    readonly title: string
+    readonly lines: readonly { readonly text: string; readonly text_ar: string }[]
+  }[]
+  readonly references: readonly LearningReference[]
+  readonly exercises: readonly LearningExercise[]
 }
 
 interface RequestOptions {
@@ -205,6 +337,224 @@ function parseCharacters(value: unknown): { characters: readonly ChatCharacter[]
   if (!isObject(value) || !Array.isArray(value.characters)) return null
   if (!value.characters.every(isCharacter)) return null
   return { characters: value.characters }
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function parseLearningCatalog(value: unknown): LearningCatalog | null {
+  if (!isObject(value)) return null
+  if (!Array.isArray(value.programs) || !Array.isArray(value.courses)) return null
+  const programs = value.programs.filter((item): item is LearningProgram =>
+    isObject(item) &&
+    typeof item.key === 'string' &&
+    typeof item.title === 'string' &&
+    typeof item.title_ar === 'string' &&
+    isNumber(item.course_count) &&
+    isNumber(item.lesson_count),
+  )
+  const courses = value.courses.filter((item): item is LearningCourse =>
+    isObject(item) &&
+    typeof item.key === 'string' &&
+    typeof item.title === 'string' &&
+    typeof item.title_ar === 'string' &&
+    typeof item.category === 'string' &&
+    typeof item.category_ar === 'string' &&
+    isNumber(item.concept_count) &&
+    isNumber(item.relation_count) &&
+    isNumber(item.lesson_count) &&
+    isNumber(item.exercise_count),
+  )
+  if (programs.length !== value.programs.length || courses.length !== value.courses.length) return null
+  if (!isObject(value.summary)) return null
+  const summary = value.summary
+  if (
+    !isNumber(summary.programs) ||
+    !isNumber(summary.courses) ||
+    !isNumber(summary.lessons) ||
+    !isNumber(summary.exercises)
+  ) {
+    return null
+  }
+  return {
+    programs,
+    courses,
+    summary: {
+      programs: summary.programs,
+      courses: summary.courses,
+      lessons: summary.lessons,
+      exercises: summary.exercises,
+    },
+  }
+}
+
+function parseExercise(value: unknown): LearningExercise | null {
+  if (!isObject(value)) return null
+  if (typeof value.id !== 'string' || typeof value.prompt !== 'string') return null
+  if (typeof value.prompt_ar !== 'string' || typeof value.relation_type !== 'string') return null
+  if (typeof value.citation !== 'string' || !Array.isArray(value.options)) return null
+  const options = value.options.filter(
+    (item): item is { id: string; label: string } =>
+      isObject(item) && typeof item.id === 'string' && typeof item.label === 'string',
+  )
+  if (options.length !== value.options.length || options.length < 2) return null
+  return {
+    id: value.id,
+    prompt: value.prompt,
+    prompt_ar: value.prompt_ar,
+    options,
+    relation_type: value.relation_type,
+    citation: value.citation,
+  }
+}
+
+function parseFeedback(value: unknown): LearningFeedback | null {
+  if (!isObject(value)) return null
+  if (
+    typeof value.correct !== 'boolean' ||
+    typeof value.selected !== 'string' ||
+    typeof value.expected !== 'string' ||
+    typeof value.explanation !== 'string' ||
+    typeof value.explanation_ar !== 'string' ||
+    typeof value.citation !== 'string'
+  ) {
+    return null
+  }
+  return {
+    correct: value.correct,
+    selected: value.selected,
+    expected: value.expected,
+    explanation: value.explanation,
+    explanation_ar: value.explanation_ar,
+    citation: value.citation,
+  }
+}
+
+function parseSessionView(value: unknown): LearningSessionView | null {
+  if (!isObject(value)) return null
+  if (
+    typeof value.session_id !== 'string' ||
+    typeof value.course_key !== 'string' ||
+    typeof value.course_title !== 'string' ||
+    (value.status !== 'active' && value.status !== 'completed') ||
+    !isNumber(value.score) ||
+    !isNumber(value.answered) ||
+    !isNumber(value.total) ||
+    !isNumber(value.percent) ||
+    typeof value.created_at !== 'string' ||
+    typeof value.updated_at !== 'string'
+  ) {
+    return null
+  }
+  const exercise = value.exercise === null ? null : parseExercise(value.exercise)
+  if (value.exercise !== null && exercise === null) return null
+  const feedback = value.feedback === null ? null : parseFeedback(value.feedback)
+  if (value.feedback !== null && feedback === null) return null
+  return {
+    session_id: value.session_id,
+    course_key: value.course_key,
+    course_title: value.course_title,
+    status: value.status,
+    score: value.score,
+    answered: value.answered,
+    total: value.total,
+    percent: value.percent,
+    created_at: value.created_at,
+    updated_at: value.updated_at,
+    exercise,
+    feedback,
+    ...(typeof value.completed === 'boolean' ? { completed: value.completed } : {}),
+  }
+}
+
+function parseLearningLesson(value: unknown): LearningLesson | null {
+  if (!isObject(value) || !isObject(value.course)) return null
+  const course = value.course
+  if (
+    typeof course.key !== 'string' ||
+    typeof course.title !== 'string' ||
+    typeof course.title_ar !== 'string' ||
+    typeof course.category !== 'string' ||
+    typeof course.category_ar !== 'string'
+  ) {
+    return null
+  }
+  if (!Array.isArray(value.objectives) || !Array.isArray(value.sections)) return null
+  if (!Array.isArray(value.references) || !Array.isArray(value.exercises)) return null
+  const objectives = value.objectives.filter(
+    (item): item is LearningObjective =>
+      isObject(item) && typeof item.label === 'string' && typeof item.label_ar === 'string',
+  )
+  if (objectives.length !== value.objectives.length) return null
+  const sections = value.sections.filter(
+    (item): item is LearningLesson['sections'][number] =>
+      isObject(item) &&
+      typeof item.key === 'string' &&
+      typeof item.title === 'string' &&
+      Array.isArray(item.lines) &&
+      item.lines.every(
+        (line) => isObject(line) && typeof line.text === 'string' && typeof line.text_ar === 'string',
+      ),
+  )
+  if (sections.length !== value.sections.length) return null
+  const references = value.references.filter(
+    (item): item is LearningReference =>
+      isObject(item) &&
+      typeof item.key === 'string' &&
+      typeof item.title === 'string' &&
+      typeof item.title_ar === 'string' &&
+      typeof item.definition === 'string' &&
+      isStringArray(item.formulas) &&
+      isStringArray(item.procedures) &&
+      isStringArray(item.standards),
+  )
+  if (references.length !== value.references.length) return null
+  const exercises = value.exercises.map(parseExercise)
+  if (exercises.some((exercise) => exercise === null)) return null
+  return {
+    course: {
+      key: course.key,
+      title: course.title,
+      title_ar: course.title_ar,
+      category: course.category,
+      category_ar: course.category_ar,
+    },
+    objectives,
+    sections,
+    references,
+    exercises: exercises as LearningExercise[],
+  }
+}
+
+function parseLearningProgress(value: unknown): LearningProgress | null {
+  if (!isObject(value) || !Array.isArray(value.sessions) || !isObject(value.summary)) return null
+  const sessions = value.sessions.filter((item): item is LearningSessionSummary =>
+    isObject(item) &&
+    typeof item.session_id === 'string' &&
+    typeof item.course_key === 'string' &&
+    typeof item.course_title === 'string' &&
+    (item.status === 'active' || item.status === 'completed') &&
+    isNumber(item.score) &&
+    isNumber(item.answered) &&
+    isNumber(item.total) &&
+    isNumber(item.percent) &&
+    typeof item.created_at === 'string' &&
+    typeof item.updated_at === 'string',
+  )
+  if (sessions.length !== value.sessions.length) return null
+  const summary = value.summary
+  if (!isNumber(summary.sessions) || !isNumber(summary.completed) || !isNumber(summary.average_percent)) {
+    return null
+  }
+  return {
+    sessions,
+    summary: {
+      sessions: summary.sessions,
+      completed: summary.completed,
+      average_percent: summary.average_percent,
+    },
+  }
 }
 
 function errorFor(status: number, payload: unknown): InteractiveError {
@@ -485,4 +835,110 @@ export function listChatSessions(
   options: RequestOptions = {},
 ): Promise<InteractiveResult<{ sessions: readonly string[] }>> {
   return callInteractive(CHAT_LIST_SESSIONS_PATH, 'chat.list_sessions', {}, parseSessions, options)
+}
+
+let sessionBootstrap: Promise<InteractiveError | null> | null = null
+
+async function ensureInteractiveSession(): Promise<InteractiveError | null> {
+  if (sessionBootstrap) return sessionBootstrap
+  sessionBootstrap = (async () => {
+    const existing = await getChatSession()
+    if (existing.state === 'success') return null
+    const opened = await startNewChat()
+    return opened.state === 'success' ? null : opened.error
+  })().finally(() => {
+    sessionBootstrap = null
+  })
+  return sessionBootstrap
+}
+
+/**
+ * Read the real learning catalog from the authored curriculum.
+ *
+ * The interactive cookie is opened on demand, exactly like the conversation
+ * workspace: a fresh Learning tab can start an activity without first visiting
+ * Conversation.
+ */
+export async function loadLearningCatalog(
+  options: RequestOptions = {},
+): Promise<InteractiveResult<LearningCatalog>> {
+  const sessionError = await ensureInteractiveSession()
+  if (sessionError) {
+    return { state: stateFor(sessionError), result: null, error: sessionError, requestId: null }
+  }
+  return callInteractive(
+    LEARNING_CATALOG_PATH,
+    'learning.catalog',
+    {},
+    parseLearningCatalog,
+    options,
+  )
+}
+
+export async function loadLearningLesson(
+  course: string,
+  language: 'en' | 'ar',
+  options: RequestOptions = {},
+): Promise<InteractiveResult<LearningLesson>> {
+  return callInteractive(
+    LEARNING_LESSON_PATH,
+    'learning.lesson',
+    { course, language },
+    parseLearningLesson,
+    options,
+  )
+}
+
+export async function startLearning(
+  course: string,
+  language: 'en' | 'ar',
+  options: RequestOptions = {},
+): Promise<InteractiveResult<LearningSessionView>> {
+  return callInteractive(
+    LEARNING_START_PATH,
+    'learning.start',
+    { course, language },
+    parseSessionView,
+    options,
+  )
+}
+
+export async function answerLearning(
+  sessionId: string,
+  exerciseId: string,
+  optionId: string,
+  options: RequestOptions = {},
+): Promise<InteractiveResult<LearningSessionView>> {
+  return callInteractive(
+    LEARNING_ANSWER_PATH,
+    'learning.answer',
+    { session_id: sessionId, exercise_id: exerciseId, option_id: optionId },
+    parseSessionView,
+    options,
+  )
+}
+
+export async function loadLearningProgress(
+  options: RequestOptions = {},
+): Promise<InteractiveResult<LearningProgress>> {
+  return callInteractive(
+    LEARNING_PROGRESS_PATH,
+    'learning.progress',
+    {},
+    parseLearningProgress,
+    options,
+  )
+}
+
+export async function resumeLearning(
+  sessionId: string,
+  options: RequestOptions = {},
+): Promise<InteractiveResult<LearningSessionView>> {
+  return callInteractive(
+    LEARNING_RESUME_PATH,
+    'learning.resume',
+    { session_id: sessionId },
+    parseSessionView,
+    options,
+  )
 }
