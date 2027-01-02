@@ -245,7 +245,7 @@ describe('workspace functional workflows', () => {
     expect(calls).toContain('/api/learning/answer')
   })
 
-  it('selects a public character and reports the D-07 boundary', async () => {
+  it('selects a public character and reads its real memory and learning', async () => {
     const user = userEvent.setup()
     render(
       <I18nProvider>
@@ -255,10 +255,17 @@ describe('workspace functional workflows', () => {
 
     await user.click((await screen.findAllByRole('button', { name: 'Select' }))[0])
 
-    expect(
-      screen.getByText(/Configuration, memory, and exchanges stay unavailable until D-07/),
-    ).toBeInTheDocument()
-    expect(screen.getByText('D-07 required')).toBeInTheDocument()
+    expect(await screen.findByText(/Now answering as/)).toBeInTheDocument()
+    expect(await screen.findByText('The user works with core samples.')).toBeInTheDocument()
+    expect(await screen.findByText('Porosity measures void space.')).toBeInTheDocument()
+    expect(screen.getByText('What this character remembers')).toBeInTheDocument()
+
+    await user.type(
+      screen.getByPlaceholderText('For example: the user works with core samples.'),
+      'The field is in the North Sea.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Remember this fact' }))
+    expect(await screen.findByText('The field is in the North Sea.')).toBeInTheDocument()
   })
 
   it('selects a studio and reports its honest launch boundary', async () => {
