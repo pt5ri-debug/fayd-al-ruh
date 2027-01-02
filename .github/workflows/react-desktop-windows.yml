@@ -287,6 +287,10 @@ jobs:
             Wait-TcpClosed 12000 30
             Wait-HttpClosed "http://localhost:1420/" 30
           }
+          # taskkill returns 128 when the tree already exited; do not let that
+          # native exit code decide the step after every check has passed.
+          Write-Host "Tauri dev started twice: runtime 12000, Vite 1420, React through WebView2, and both ports closed."
+          exit 0
 
       - name: Stop the local learning runtime service
         if: always()
