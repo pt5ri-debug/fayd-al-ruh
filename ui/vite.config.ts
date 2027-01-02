@@ -50,6 +50,13 @@ export default defineConfig({
         },
       },
     },
+    watch: {
+      ignored: [
+        '**/node_modules/**',
+        '**/.git/**',
+        '**/src-tauri/target/**',
+      ],
+    },
   },
   clearScreen: false,
   test: {
