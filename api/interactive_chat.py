@@ -9,7 +9,8 @@ The boundary is deliberately narrow and stays inside the existing application:
 
 * the operations are the DA-03 chat/character names (``chat.new_session``,
   ``chat.send_message``, ``chat.get_session``, ``chat.list_sessions``,
-  ``characters.list_available``, ``characters.select``) plus the grounded
+  ``characters.list_available``, ``characters.select``, ``characters.runtime``,
+  ``characters.detail``, ``characters.remember``) plus the grounded
   ``knowledge.ask`` answer (R8-A0.10.02). The answer is a cited conversation
   turn, never a raw corpus search, so the owner's D-C exclusion of
   ``knowledge.search`` is unchanged;
@@ -44,6 +45,11 @@ from core.best_effort import best_effort
 from core.character_identity import IDENTITY_OWNERS, identity_for
 from core.learning_runtime import LearningRuntime, LearningRuntimeError
 from core.paths import data_dir
+from gui.characters_runtime import (
+    MAX_FACT_CHARS,
+    CharactersRuntime,
+    CharactersRuntimeError,
+)
 
 from api.desktop_contract import (
     failure_response,
@@ -60,6 +66,9 @@ CHAT_GET_SESSION_OPERATION = "chat.get_session"
 CHAT_LIST_SESSIONS_OPERATION = "chat.list_sessions"
 CHARACTERS_LIST_AVAILABLE_OPERATION = "characters.list_available"
 CHARACTERS_SELECT_OPERATION = "characters.select"
+CHARACTERS_RUNTIME_OPERATION = "characters.runtime"
+CHARACTERS_DETAIL_OPERATION = "characters.detail"
+CHARACTERS_REMEMBER_OPERATION = "characters.remember"
 KNOWLEDGE_ASK_OPERATION = "knowledge.ask"
 LEARNING_CATALOG_OPERATION = "learning.catalog"
 LEARNING_LESSON_OPERATION = "learning.lesson"
@@ -75,6 +84,9 @@ INTERACTIVE_OPERATIONS: tuple[str, ...] = (
     CHAT_LIST_SESSIONS_OPERATION,
     CHARACTERS_LIST_AVAILABLE_OPERATION,
     CHARACTERS_SELECT_OPERATION,
+    CHARACTERS_RUNTIME_OPERATION,
+    CHARACTERS_DETAIL_OPERATION,
+    CHARACTERS_REMEMBER_OPERATION,
     KNOWLEDGE_ASK_OPERATION,
     LEARNING_CATALOG_OPERATION,
     LEARNING_LESSON_OPERATION,
@@ -261,6 +273,7 @@ class InteractiveChatRuntime:
         self._max_sessions = max(1, int(max_sessions))
         self._sessions: dict[str, _Session] = {}
         self._learning: LearningRuntime | None = None
+        self._characters: CharactersRuntime | None = None
         self._lock = threading.RLock()
 
     # -- construction -----------------------------------------------------
@@ -438,6 +451,60 @@ class InteractiveChatRuntime:
                     retryable=True,
                 ) from error
             return _reply_payload(service, reply, DEFAULT_CHARACTER)
+
+    # -- characters --------------------------------------------------------
+    def _characters_runtime(self) -> CharactersRuntime:
+        if self._characters is None:
+            self._characters = CharactersRuntime(data_root=self._data_root)
+        return self._characters
+
+    @staticmethod
+    def _characters_call(action: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return action()
+        except CharactersRuntimeError as error:
+            raise InteractiveChatError(
+                error.code,
+                error.message,
+                status=error.status,
+                next_step=error.next_step,
+                retryable=error.retryable,
+            ) from error
+
+    def characters_runtime(self, token: str) -> dict[str, Any]:
+        with self._lock:
+            session = self._get(token)
+            return self._characters_runtime().catalog(
+                active=session.character,
+                service=session.service,
+            ).as_dict()
+
+    def characters_detail(self, token: str, character: str, query: str = "") -> dict[str, Any]:
+        with self._lock:
+            session = self._get(token)
+            return self._characters_call(
+                lambda: self._characters_runtime().detail(
+                    character,
+                    active=session.character,
+                    service=session.service,
+                    query=query,
+                )
+            )
+
+    def characters_remember(self, token: str, character: str, fact: str) -> dict[str, Any]:
+        with self._lock:
+            session = self._get(token)
+            result = self._characters_call(
+                lambda: self._characters_runtime().remember(
+                    character, fact, active=session.character
+                )
+            )
+            # A remembered fact is the user's own; the session remains on the
+            # selected character. The detail is returned with the created flag.
+            result["conversation"] = self._characters_runtime().catalog(
+                active=session.character, service=session.service
+            ).conversation
+            return result
 
     # -- learning ----------------------------------------------------------
     def _learning_runtime(self) -> LearningRuntime:
@@ -989,6 +1056,110 @@ def characters_select_response(
     )
 
 
+
+def characters_runtime_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    return _run(
+        request,
+        operation=CHARACTERS_RUNTIME_OPERATION,
+        token=token,
+        action=runtime.characters_runtime,
+    )
+
+
+def characters_detail_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = _validated(
+        request,
+        operation=CHARACTERS_DETAIL_OPERATION,
+        payload_keys=frozenset({"character", "query"}),
+    )
+    if validated is None:
+        error = InteractiveChatError(
+            code or "INVALID_REQUEST",
+            "The request did not match the character detail contract.",
+            status=401 if code == "AUTH_REQUIRED" else 400,
+        )
+        return error.status, _failure(CHARACTERS_DETAIL_OPERATION, request_id, error)
+    if not token:
+        return 401, _failure(
+            CHARACTERS_DETAIL_OPERATION,
+            request_id,
+            InteractiveChatError(
+                "SESSION_REQUIRED",
+                "The interactive session is missing.",
+                status=401,
+                next_step="Reload the Characters workspace to start a session.",
+            ),
+        )
+    character = validated["payload"].get("character")
+    query = validated["payload"].get("query", "")
+    if not isinstance(character, str) or not character.strip():
+        error = InteractiveChatError("INVALID_REQUEST", "The character must be text.", status=400)
+        return 400, _failure(CHARACTERS_DETAIL_OPERATION, request_id, error)
+    if not isinstance(query, str):
+        error = InteractiveChatError("INVALID_REQUEST", "The query must be text.", status=400)
+        return 400, _failure(CHARACTERS_DETAIL_OPERATION, request_id, error)
+    try:
+        result = runtime.characters_detail(token, character, query)
+    except InteractiveChatError as error:
+        return error.status, _failure(CHARACTERS_DETAIL_OPERATION, request_id, error)
+    return 200, success_response(
+        operation=CHARACTERS_DETAIL_OPERATION,
+        request_id=request_id,
+        result=result,
+    )
+
+
+def characters_remember_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = _validated(
+        request,
+        operation=CHARACTERS_REMEMBER_OPERATION,
+        payload_keys=frozenset({"character", "fact"}),
+    )
+    if validated is None:
+        error = InteractiveChatError(
+            code or "INVALID_REQUEST",
+            "The request did not match the character memory contract.",
+            status=401 if code == "AUTH_REQUIRED" else 400,
+        )
+        return error.status, _failure(CHARACTERS_REMEMBER_OPERATION, request_id, error)
+    if not token:
+        return 401, _failure(
+            CHARACTERS_REMEMBER_OPERATION,
+            request_id,
+            InteractiveChatError(
+                "SESSION_REQUIRED",
+                "The interactive session is missing.",
+                status=401,
+                next_step="Reload the Characters workspace to start a session.",
+            ),
+        )
+    character = validated["payload"].get("character")
+    fact = validated["payload"].get("fact")
+    if not isinstance(character, str) or not isinstance(fact, str):
+        error = InteractiveChatError("INVALID_REQUEST", "The character and fact must be text.", status=400)
+        return 400, _failure(CHARACTERS_REMEMBER_OPERATION, request_id, error)
+    if len(fact) > MAX_FACT_CHARS:
+        error = InteractiveChatError(
+            "FACT_TOO_LONG", f"A fact may be at most {MAX_FACT_CHARS} characters.", status=400
+        )
+        return 400, _failure(CHARACTERS_REMEMBER_OPERATION, request_id, error)
+    try:
+        result = runtime.characters_remember(token, character, fact)
+    except InteractiveChatError as error:
+        return error.status, _failure(CHARACTERS_REMEMBER_OPERATION, request_id, error)
+    return 200, success_response(
+        operation=CHARACTERS_REMEMBER_OPERATION,
+        request_id=request_id,
+        result=result,
+    )
+
+
 def cookie_header(token: str, *, max_age: int = SESSION_TTL_SECONDS) -> str:
     """The one HttpOnly cookie the browser sends; React never reads it."""
     return (
@@ -998,7 +1169,10 @@ def cookie_header(token: str, *, max_age: int = SESSION_TTL_SECONDS) -> str:
 
 
 __all__ = [
+    "CHARACTERS_DETAIL_OPERATION",
     "CHARACTERS_LIST_AVAILABLE_OPERATION",
+    "CHARACTERS_REMEMBER_OPERATION",
+    "CHARACTERS_RUNTIME_OPERATION",
     "CHARACTERS_SELECT_OPERATION",
     "CHAT_GET_SESSION_OPERATION",
     "CHAT_LIST_SESSIONS_OPERATION",
@@ -1016,7 +1190,10 @@ __all__ = [
     "SESSION_COOKIE",
     "InteractiveChatError",
     "InteractiveChatRuntime",
+    "characters_detail_response",
     "characters_list_response",
+    "characters_remember_response",
+    "characters_runtime_response",
     "characters_select_response",
     "chat_get_response",
     "chat_list_response",

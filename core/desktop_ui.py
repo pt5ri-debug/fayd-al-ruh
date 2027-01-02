@@ -57,7 +57,10 @@ from api.desktop_routes import (
     APP_INFO_ROUTE,
     BRIDGE_ROUTES,
     CHARACTERS_CATALOG_ROUTE,
+    CHARACTERS_DETAIL_ROUTE,
     CHARACTERS_LIST_AVAILABLE_ROUTE,
+    CHARACTERS_REMEMBER_ROUTE,
+    CHARACTERS_RUNTIME_ROUTE,
     CHARACTERS_SELECT_ROUTE,
     CHAT_GET_SESSION_ROUTE,
     CHAT_LIST_SESSIONS_ROUTE,
@@ -625,7 +628,10 @@ def _handler_for(
             owner server-side; no request field can name one.
             """
             from api.interactive_chat import (
+                characters_detail_response,
                 characters_list_response,
+                characters_remember_response,
+                characters_runtime_response,
                 characters_select_response,
                 chat_get_response,
                 chat_list_response,
@@ -665,6 +671,12 @@ def _handler_for(
                 status, response = characters_list_response(request, interactive, token=token)
             elif path == CHARACTERS_SELECT_ROUTE:
                 status, response = characters_select_response(request, interactive, token=token)
+            elif path == CHARACTERS_RUNTIME_ROUTE:
+                status, response = characters_runtime_response(request, interactive, token=token)
+            elif path == CHARACTERS_DETAIL_ROUTE:
+                status, response = characters_detail_response(request, interactive, token=token)
+            elif path == CHARACTERS_REMEMBER_ROUTE:
+                status, response = characters_remember_response(request, interactive, token=token)
             elif path == KNOWLEDGE_ASK_ROUTE:
                 status, response = knowledge_ask_response(request, interactive, token=token)
             elif path == LEARNING_CATALOG_ROUTE:
@@ -1185,6 +1197,9 @@ def ui_status() -> dict[str, object]:
             "chat.list_sessions",
             "characters.list_available",
             "characters.select",
+            "characters.runtime",
+            "characters.detail",
+            "characters.remember",
             "knowledge.ask",
             "learning.catalog",
             "learning.lesson",
@@ -1200,6 +1215,9 @@ def ui_status() -> dict[str, object]:
             "chat.list_sessions": CHAT_LIST_SESSIONS_ROUTE,
             "characters.list_available": CHARACTERS_LIST_AVAILABLE_ROUTE,
             "characters.select": CHARACTERS_SELECT_ROUTE,
+            "characters.runtime": CHARACTERS_RUNTIME_ROUTE,
+            "characters.detail": CHARACTERS_DETAIL_ROUTE,
+            "characters.remember": CHARACTERS_REMEMBER_ROUTE,
             "knowledge.ask": KNOWLEDGE_ASK_ROUTE,
             "learning.catalog": LEARNING_CATALOG_ROUTE,
             "learning.lesson": LEARNING_LESSON_ROUTE,
@@ -1248,7 +1266,7 @@ def status_text() -> str:
             "  know   : POST /api/knowledge/ask -> a cited grounded answer in a temporary conversation (no corpus passages)",
             "  learn  : POST /api/learning/catalog|lesson|start|answer|progress|resume -> the authored curriculum and a real evaluated activity",
             "  withheld: knowledge.search -> excluded by the owner decision D-C (R7-A0.09); the route is not registered and answers 404",
-            "  note   : twelve read-only operations plus thirteen authenticated chat/character/knowledge/learning operations are connected; private owners, raw corpus search, and memory writes remain gated.",
+            "  note   : twelve read-only operations plus sixteen authenticated interactive operations are connected; public character memory and learning use the fixed server-side owner, while caller-selected owners, private owners, and raw corpus search remain gated.",
             f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )

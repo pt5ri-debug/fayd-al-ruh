@@ -55,6 +55,111 @@ const CHARACTERS = [
   { key: 'model', name: 'Fayd Al-Ruh Model', role: 'the project model', scope: 'project' },
 ]
 
+const CHAT_CHARACTERS = [
+  { key: 'jarvis', name: 'Jarvis', role: 'Grounded sources', mouth: 'sources', private: false, available: true, reason: '' },
+  { key: 'ultron', name: 'Ultron', role: 'General local model', mouth: 'ultron', private: false, available: true, reason: '' },
+  { key: 'vision', name: 'Vision', role: 'Petroleum local model', mouth: 'vision', private: false, available: true, reason: '' },
+  { key: 'banner', name: 'Banner', role: 'Presentation local model', mouth: 'banner', private: false, available: true, reason: '' },
+  { key: 'natasha', name: 'Natasha', role: 'Companion', mouth: 'natasha', private: true, available: false, reason: 'Private memory owner: not available in the shared workspace.' },
+  { key: 'hakeem', name: 'Hakeem', role: 'Scholar', mouth: 'hakeem', private: false, available: true, reason: '' },
+  { key: 'cloud', name: 'Cloud', role: 'Remote model', mouth: 'cloud', private: false, available: true, reason: '' },
+  { key: 'fayd_al_ruh', name: 'Fayd Al-Ruh Model', role: 'Project model', mouth: 'model', private: false, available: true, reason: '' },
+]
+
+function runtimeRow(
+  key: string,
+  name: string,
+  role: string,
+  mouth: string,
+  privateOwner: boolean,
+  ready: boolean,
+  readiness: string,
+  detail: string,
+  hint: string,
+  model: string,
+  modelKey: string,
+  facts: number,
+  exchanges: number,
+  records: number,
+  active: boolean,
+) {
+  return {
+    key,
+    name,
+    role,
+    mouth,
+    private: privateOwner,
+    available: !privateOwner,
+    reason: privateOwner ? 'Private memory owner: not available in the shared workspace.' : '',
+    ready,
+    readiness,
+    readiness_detail: detail,
+    readiness_hint: hint,
+    model,
+    model_key: modelKey,
+    facts,
+    exchanges,
+    records,
+    active,
+  }
+}
+
+const RUNTIME_ROWS = [
+  runtimeRow('jarvis', 'Jarvis', 'Grounded sources', 'sources', false, true, 'ready', 'The grounded source assistant uses the project corpus.', '', 'Project corpus (retrieval)', '', 2, 1, 3, true),
+  runtimeRow('ultron', 'Ultron', 'General local model', 'ultron', false, false, 'model-missing', 'Qwen2.5 7B Instruct is not on disk.', 'Download a model for this character.', 'Qwen2.5 7B Instruct', 'qwen2.5-7b', 0, 0, 0, false),
+  runtimeRow('vision', 'Vision', 'Petroleum local model', 'vision', false, false, 'model-missing', 'OGAI Reasoner is not on disk.', 'Download a model for this character.', 'OGAI Reasoner', 'ogai-reasoner', 0, 0, 0, false),
+  runtimeRow('banner', 'Banner', 'Presentation local model', 'banner', false, false, 'model-missing', 'Qwen3 8B is not on disk.', 'Download a model for this character.', 'Qwen3 8B', 'qwen3-8b', 0, 0, 0, false),
+  runtimeRow('natasha', 'Natasha', 'Companion', 'natasha', true, false, 'private', 'This character’s records are private to this workspace.', 'Choose a shareable character.', '', '', 0, 0, 0, false),
+  runtimeRow('hakeem', 'Hakeem', 'Scholar', 'hakeem', false, false, 'model-missing', 'Qwen3.5 4B is not on disk.', 'Download a model for this character.', 'Qwen3.5 4B', 'qwen3.5-4b', 0, 0, 0, false),
+  runtimeRow('cloud', 'Cloud', 'Remote model', 'cloud', false, false, 'needs-key', 'No cloud API key is set.', 'Set the provider key or stay local.', 'OpenAI · gpt-4o-mini', '', 0, 0, 0, false),
+  runtimeRow('fayd_al_ruh', 'Fayd Al-Ruh Model', 'Project model', 'model', false, false, 'model-missing', 'The trained checkpoint is not on disk.', 'Train or install the checkpoint.', 'Fayd Al-Ruh trained model', 'fayd-local-llm', 0, 0, 0, false),
+]
+
+const CHAT_SESSION = { character: 'jarvis', characters: CHAT_CHARACTERS, history: [] }
+
+const CHARACTER_DETAIL = {
+  active: 'jarvis',
+  conversation: { id: 'conv-fixture', messages: 2, active_character: 'jarvis' },
+  character: RUNTIME_ROWS[0],
+  config: {
+    name: 'Jarvis',
+    description: 'The grounded assistant',
+    role: 'Grounded sources',
+    active: true,
+    personality: {
+      traits: ['precise'],
+      communication_style: 'clear',
+      reasoning_style: 'evidence-led',
+      formality: 0.5,
+      emotional_expression: 0.4,
+      response_length: 'balanced',
+      preferred_language: 'match',
+      rules: ['cite sources'],
+      objectives: ['answer from evidence'],
+    },
+    model: { key: '', provider: '', model: '', temperature: 0.7, top_p: 0.95, context_length: 4096, max_tokens: 512, active: true },
+    voice: { engine: 'system', voice: '', language: '', speed: 1, pitch: 0, volume: 1, active: true },
+    learning: { enabled: true, mode: 'supervised', learn_from_model: true, learn_from_internet: false, effective_sharing: true },
+    knowledge: { limit: 6, max_chars: 8000, passage_chars: 1200, effective_training: false },
+  },
+  memory: {
+    allowed: true,
+    reason: '',
+    stats: { facts: 2, exchanges: 1, records: 3, episodic: 0, semantic: 0, procedural: 0, durable_total: 0, all_total: 6 },
+    entries: [
+      { kind: 'fact', text: 'The user works with core samples.', provenance: 'told', at: '', store: 'facts', record_id: '', confidence: 0, verification: '' },
+    ],
+  },
+  learning: {
+    allowed: true,
+    reason: '',
+    stats: { total: 3, by_status: { verified: 1, provisional: 2 }, by_source: { language_model: 3 }, latest: '2026-01-01T00:00:00Z' },
+    records: [
+      { record_id: 'r1', status: 'verified', text: 'Porosity measures void space.', source_type: 'language_model', confidence: 0.8, created_at: '2026-01-01T00:00:00Z' },
+    ],
+  },
+}
+
 const MEMORY = {
   storage: { present: true, schema_version: 1 },
   categories: [
@@ -169,6 +274,30 @@ export function backendFixtureResult(operation: OperationId): unknown {
   return structuredClone(RESULTS[operation])
 }
 
+let activeCharacter = 'jarvis'
+
+function runtimeSnapshot() {
+  return {
+    active: activeCharacter,
+    conversation: { id: 'conv-fixture', messages: 2, active_character: activeCharacter },
+    characters: RUNTIME_ROWS.map((row) => ({ ...row, active: row.key === activeCharacter })),
+  }
+}
+
+function interactiveEnvelope(operation: string, requestId: string, result: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      contract_version: '1.0',
+      operation,
+      request_id: requestId,
+      ok: true,
+      result,
+    }),
+  } as Response
+}
+
 const ROUTES: Readonly<Record<string, OperationId>> = {
   '/api/health': 'health.check',
   '/api/health/ready': 'health.ready',
@@ -187,7 +316,51 @@ const ROUTES: Readonly<Record<string, OperationId>> = {
 function responseFor(url: string, init?: RequestInit): Response {
   const path = new URL(url, 'http://127.0.0.1').pathname
   const operation = ROUTES[path]
-  const body = init?.body ? JSON.parse(String(init.body)) as { request_id?: string } : {}
+  const body = init?.body ? JSON.parse(String(init.body)) as { request_id?: string; operation?: string; payload?: Record<string, unknown> } : {}
+  const requestId = body.request_id ?? 'req-fixture-0001'
+  if (path === '/api/chat/get_session' || path === '/api/chat/new_session') {
+    return interactiveEnvelope(body.operation ?? 'chat.get_session', requestId, {
+      ...CHAT_SESSION,
+      character: activeCharacter,
+    })
+  }
+  if (path === '/api/characters/runtime') {
+    return interactiveEnvelope('characters.runtime', requestId, runtimeSnapshot())
+  }
+  if (path === '/api/characters/select') {
+    const requested = String(body.payload?.character ?? '')
+    if (CHAT_CHARACTERS.some((character) => character.key === requested && character.available)) {
+      activeCharacter = requested
+    }
+    return interactiveEnvelope('characters.select', requestId, {
+      ...CHAT_SESSION,
+      character: activeCharacter,
+    })
+  }
+  if (path === '/api/characters/detail') {
+    const requested = String(body.payload?.character ?? '')
+    const row = RUNTIME_ROWS.find((character) => character.key === requested) ?? RUNTIME_ROWS[0]
+    return interactiveEnvelope('characters.detail', requestId, {
+      ...CHARACTER_DETAIL,
+      active: activeCharacter,
+      character: { ...row, active: row.key === activeCharacter },
+    })
+  }
+  if (path === '/api/characters/remember') {
+    const fact = String(body.payload?.fact ?? 'The user works with core samples.')
+    return interactiveEnvelope('characters.remember', requestId, {
+      ...CHARACTER_DETAIL,
+      created: true,
+      memory: {
+        ...CHARACTER_DETAIL.memory,
+        stats: { ...CHARACTER_DETAIL.memory.stats, facts: CHARACTER_DETAIL.memory.stats.facts + 1 },
+        entries: [
+          { kind: 'fact', text: fact, provenance: 'told', at: '', store: 'facts', record_id: '', confidence: 0, verification: '' },
+          ...CHARACTER_DETAIL.memory.entries,
+        ],
+      },
+    })
+  }
   if (!operation || !(operation in RESULTS)) {
     return {
       ok: false,
@@ -209,6 +382,7 @@ function responseFor(url: string, init?: RequestInit): Response {
 }
 
 export function installBackendFixture(): void {
+  activeCharacter = 'jarvis'
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) =>
     responseFor(String(input), init)) as typeof fetch
   Object.defineProperty(globalThis, 'fetch', {

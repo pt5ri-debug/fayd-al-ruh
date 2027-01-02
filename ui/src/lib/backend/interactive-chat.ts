@@ -23,6 +23,11 @@ export const CHAT_GET_SESSION_PATH = '/api/chat/get_session'
 export const CHAT_LIST_SESSIONS_PATH = '/api/chat/list_sessions'
 export const CHARACTERS_LIST_AVAILABLE_PATH = '/api/characters/list_available'
 export const CHARACTERS_SELECT_PATH = '/api/characters/select'
+export const MAX_FACT_CHARS = 2_000
+
+export const CHARACTERS_RUNTIME_PATH = '/api/characters/runtime'
+export const CHARACTERS_DETAIL_PATH = '/api/characters/detail'
+export const CHARACTERS_REMEMBER_PATH = '/api/characters/remember'
 export const KNOWLEDGE_ASK_PATH = '/api/knowledge/ask'
 export const LEARNING_CATALOG_PATH = '/api/learning/catalog'
 export const LEARNING_LESSON_PATH = '/api/learning/lesson'
@@ -38,6 +43,9 @@ export type InteractiveOperation =
   | 'chat.list_sessions'
   | 'characters.list_available'
   | 'characters.select'
+  | 'characters.runtime'
+  | 'characters.detail'
+  | 'characters.remember'
   | 'knowledge.ask'
   | 'learning.catalog'
   | 'learning.lesson'
@@ -106,6 +114,148 @@ export interface KnowledgeAnswer extends ChatReply {
   readonly confidence: number
   readonly confidence_note: string
   readonly reasoning_trace: string
+}
+
+export interface CharacterRuntimeRow {
+  readonly key: string
+  readonly name: string
+  readonly role: string
+  readonly mouth: string
+  readonly private: boolean
+  readonly available: boolean
+  readonly reason: string
+  readonly ready: boolean
+  readonly readiness: 'ready' | 'model-missing' | 'needs-key' | 'private'
+  readonly readiness_detail: string
+  readonly readiness_hint: string
+  readonly model: string
+  readonly model_key: string
+  readonly facts: number
+  readonly exchanges: number
+  readonly records: number
+  readonly active: boolean
+}
+
+export interface CharacterConversationSummary {
+  readonly id: string
+  readonly messages: number
+  readonly active_character: string
+}
+
+export interface CharactersRuntimeSnapshot {
+  readonly active: string
+  readonly conversation: CharacterConversationSummary
+  readonly characters: readonly CharacterRuntimeRow[]
+}
+
+export interface CharacterMemoryStats {
+  readonly facts: number
+  readonly exchanges: number
+  readonly records: number
+  readonly episodic: number
+  readonly semantic: number
+  readonly procedural: number
+  readonly durable_total: number
+  readonly all_total: number
+}
+
+export interface CharacterMemoryEntry {
+  readonly kind: string
+  readonly text: string
+  readonly provenance: string
+  readonly at: string
+  readonly store: string
+  readonly record_id: string
+  readonly confidence: number
+  readonly verification: string
+}
+
+export interface CharacterMemoryView {
+  readonly allowed: boolean
+  readonly reason: string
+  readonly stats: CharacterMemoryStats
+  readonly entries: readonly CharacterMemoryEntry[]
+}
+
+export interface CharacterLearningRecord {
+  readonly record_id: string
+  readonly status: string
+  readonly text: string
+  readonly source_type: string
+  readonly confidence: number
+  readonly created_at: string
+}
+
+export interface CharacterLearningView {
+  readonly allowed: boolean
+  readonly reason: string
+  readonly stats: {
+    readonly total: number
+    readonly by_status: Readonly<Record<string, number>>
+    readonly by_source: Readonly<Record<string, number>>
+    readonly latest: string
+  }
+  readonly records: readonly CharacterLearningRecord[]
+}
+
+export interface CharacterConfigView {
+  readonly name: string
+  readonly description: string
+  readonly role: string
+  readonly active: boolean
+  readonly personality: {
+    readonly traits: readonly string[]
+    readonly communication_style: string
+    readonly reasoning_style: string
+    readonly formality: number
+    readonly emotional_expression: number
+    readonly response_length: string
+    readonly preferred_language: string
+    readonly rules: readonly string[]
+    readonly objectives: readonly string[]
+  }
+  readonly model: {
+    readonly key: string
+    readonly provider: string
+    readonly model: string
+    readonly temperature: number
+    readonly top_p: number
+    readonly context_length: number
+    readonly max_tokens: number
+    readonly active: boolean
+  }
+  readonly voice: {
+    readonly engine: string
+    readonly voice: string
+    readonly language: string
+    readonly speed: number
+    readonly pitch: number
+    readonly volume: number
+    readonly active: boolean
+  }
+  readonly learning: {
+    readonly enabled: boolean
+    readonly mode: string
+    readonly learn_from_model: boolean
+    readonly learn_from_internet: boolean
+    readonly effective_sharing: boolean
+  }
+  readonly knowledge: {
+    readonly limit: number
+    readonly max_chars: number
+    readonly passage_chars: number
+    readonly effective_training: boolean
+  }
+}
+
+export interface CharacterDetail {
+  readonly active: string
+  readonly conversation: CharacterConversationSummary
+  readonly character: CharacterRuntimeRow
+  readonly config: CharacterConfigView | null
+  readonly memory: CharacterMemoryView
+  readonly learning: CharacterLearningView
+  readonly created?: boolean
 }
 
 export interface LearningProgram {
@@ -341,6 +491,278 @@ function parseCharacters(value: unknown): { characters: readonly ChatCharacter[]
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isCountRecord(value: unknown): value is Record<string, number> {
+  return isObject(value) && Object.values(value).every(isNumber)
+}
+
+function isCharacterRuntimeRow(value: unknown): value is CharacterRuntimeRow {
+  return (
+    isObject(value) &&
+    typeof value.key === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.role === 'string' &&
+    typeof value.mouth === 'string' &&
+    typeof value.private === 'boolean' &&
+    typeof value.available === 'boolean' &&
+    typeof value.reason === 'string' &&
+    typeof value.ready === 'boolean' &&
+    (value.readiness === 'ready' ||
+      value.readiness === 'model-missing' ||
+      value.readiness === 'needs-key' ||
+      value.readiness === 'private') &&
+    typeof value.readiness_detail === 'string' &&
+    typeof value.readiness_hint === 'string' &&
+    typeof value.model === 'string' &&
+    typeof value.model_key === 'string' &&
+    isNumber(value.facts) &&
+    isNumber(value.exchanges) &&
+    isNumber(value.records) &&
+    typeof value.active === 'boolean'
+  )
+}
+
+function parseConversationSummary(value: unknown): CharacterConversationSummary | null {
+  if (!isObject(value) || typeof value.id !== 'string') return null
+  if (!isNumber(value.messages) || typeof value.active_character !== 'string') return null
+  return {
+    id: value.id,
+    messages: value.messages,
+    active_character: value.active_character,
+  }
+}
+
+function parseCharactersRuntime(value: unknown): CharactersRuntimeSnapshot | null {
+  if (!isObject(value) || typeof value.active !== 'string') return null
+  const conversation = parseConversationSummary(value.conversation)
+  if (conversation === null) return null
+  if (!Array.isArray(value.characters) || !value.characters.every(isCharacterRuntimeRow)) {
+    return null
+  }
+  return {
+    active: value.active,
+    conversation,
+    characters: value.characters,
+  }
+}
+
+function parseMemoryStats(value: unknown): CharacterMemoryStats | null {
+  if (!isObject(value)) return null
+  if (
+    !isNumber(value.facts) ||
+    !isNumber(value.exchanges) ||
+    !isNumber(value.records) ||
+    !isNumber(value.episodic) ||
+    !isNumber(value.semantic) ||
+    !isNumber(value.procedural) ||
+    !isNumber(value.durable_total) ||
+    !isNumber(value.all_total)
+  ) {
+    return null
+  }
+  return {
+    facts: value.facts,
+    exchanges: value.exchanges,
+    records: value.records,
+    episodic: value.episodic,
+    semantic: value.semantic,
+    procedural: value.procedural,
+    durable_total: value.durable_total,
+    all_total: value.all_total,
+  }
+}
+
+function isMemoryEntry(value: unknown): value is CharacterMemoryEntry {
+  return (
+    isObject(value) &&
+    typeof value.kind === 'string' &&
+    typeof value.text === 'string' &&
+    typeof value.provenance === 'string' &&
+    typeof value.at === 'string' &&
+    typeof value.store === 'string' &&
+    typeof value.record_id === 'string' &&
+    isNumber(value.confidence) &&
+    typeof value.verification === 'string'
+  )
+}
+
+function parseMemoryView(value: unknown): CharacterMemoryView | null {
+  if (!isObject(value) || typeof value.allowed !== 'boolean') return null
+  if (typeof value.reason !== 'string') return null
+  const stats = parseMemoryStats(value.stats)
+  if (stats === null || !Array.isArray(value.entries) || !value.entries.every(isMemoryEntry)) {
+    return null
+  }
+  return { allowed: value.allowed, reason: value.reason, stats, entries: value.entries }
+}
+
+function isLearningRecord(value: unknown): value is CharacterLearningRecord {
+  return (
+    isObject(value) &&
+    typeof value.record_id === 'string' &&
+    typeof value.status === 'string' &&
+    typeof value.text === 'string' &&
+    typeof value.source_type === 'string' &&
+    isNumber(value.confidence) &&
+    typeof value.created_at === 'string'
+  )
+}
+
+function parseLearningView(value: unknown): CharacterLearningView | null {
+  if (!isObject(value) || typeof value.allowed !== 'boolean') return null
+  if (typeof value.reason !== 'string' || !isObject(value.stats)) return null
+  const stats = value.stats
+  if (
+    !isNumber(stats.total) ||
+    !isCountRecord(stats.by_status) ||
+    !isCountRecord(stats.by_source) ||
+    typeof stats.latest !== 'string'
+  ) {
+    return null
+  }
+  if (!Array.isArray(value.records) || !value.records.every(isLearningRecord)) return null
+  return {
+    allowed: value.allowed,
+    reason: value.reason,
+    stats: {
+      total: stats.total,
+      by_status: stats.by_status,
+      by_source: stats.by_source,
+      latest: stats.latest,
+    },
+    records: value.records,
+  }
+}
+
+function parseConfigView(value: unknown): CharacterConfigView | null {
+  if (!isObject(value)) return null
+  if (
+    typeof value.name !== 'string' ||
+    typeof value.description !== 'string' ||
+    typeof value.role !== 'string' ||
+    typeof value.active !== 'boolean' ||
+    !isObject(value.personality) ||
+    !isObject(value.model) ||
+    !isObject(value.voice) ||
+    !isObject(value.learning) ||
+    !isObject(value.knowledge)
+  ) {
+    return null
+  }
+  const personality = value.personality
+  const model = value.model
+  const voice = value.voice
+  const learning = value.learning
+  const knowledge = value.knowledge
+  if (
+    !isStringArray(personality.traits) ||
+    typeof personality.communication_style !== 'string' ||
+    typeof personality.reasoning_style !== 'string' ||
+    !isNumber(personality.formality) ||
+    !isNumber(personality.emotional_expression) ||
+    typeof personality.response_length !== 'string' ||
+    typeof personality.preferred_language !== 'string' ||
+    !isStringArray(personality.rules) ||
+    !isStringArray(personality.objectives) ||
+    typeof model.key !== 'string' ||
+    typeof model.provider !== 'string' ||
+    typeof model.model !== 'string' ||
+    !isNumber(model.temperature) ||
+    !isNumber(model.top_p) ||
+    !isNumber(model.context_length) ||
+    !isNumber(model.max_tokens) ||
+    typeof model.active !== 'boolean' ||
+    typeof voice.engine !== 'string' ||
+    typeof voice.voice !== 'string' ||
+    typeof voice.language !== 'string' ||
+    !isNumber(voice.speed) ||
+    !isNumber(voice.pitch) ||
+    !isNumber(voice.volume) ||
+    typeof voice.active !== 'boolean' ||
+    typeof learning.enabled !== 'boolean' ||
+    typeof learning.mode !== 'string' ||
+    typeof learning.learn_from_model !== 'boolean' ||
+    typeof learning.learn_from_internet !== 'boolean' ||
+    typeof learning.effective_sharing !== 'boolean' ||
+    !isNumber(knowledge.limit) ||
+    !isNumber(knowledge.max_chars) ||
+    !isNumber(knowledge.passage_chars) ||
+    typeof knowledge.effective_training !== 'boolean'
+  ) {
+    return null
+  }
+  return {
+    name: value.name,
+    description: value.description,
+    role: value.role,
+    active: value.active,
+    personality: {
+      traits: personality.traits,
+      communication_style: personality.communication_style,
+      reasoning_style: personality.reasoning_style,
+      formality: personality.formality,
+      emotional_expression: personality.emotional_expression,
+      response_length: personality.response_length,
+      preferred_language: personality.preferred_language,
+      rules: personality.rules,
+      objectives: personality.objectives,
+    },
+    model: {
+      key: model.key,
+      provider: model.provider,
+      model: model.model,
+      temperature: model.temperature,
+      top_p: model.top_p,
+      context_length: model.context_length,
+      max_tokens: model.max_tokens,
+      active: model.active,
+    },
+    voice: {
+      engine: voice.engine,
+      voice: voice.voice,
+      language: voice.language,
+      speed: voice.speed,
+      pitch: voice.pitch,
+      volume: voice.volume,
+      active: voice.active,
+    },
+    learning: {
+      enabled: learning.enabled,
+      mode: learning.mode,
+      learn_from_model: learning.learn_from_model,
+      learn_from_internet: learning.learn_from_internet,
+      effective_sharing: learning.effective_sharing,
+    },
+    knowledge: {
+      limit: knowledge.limit,
+      max_chars: knowledge.max_chars,
+      passage_chars: knowledge.passage_chars,
+      effective_training: knowledge.effective_training,
+    },
+  }
+}
+
+function parseCharacterDetail(value: unknown): CharacterDetail | null {
+  if (!isObject(value) || typeof value.active !== 'string') return null
+  const conversation = parseConversationSummary(value.conversation)
+  if (conversation === null) return null
+  if (!isCharacterRuntimeRow(value.character)) return null
+  const config = value.config === null ? null : parseConfigView(value.config)
+  if (value.config !== null && config === null) return null
+  const memory = parseMemoryView(value.memory)
+  if (memory === null) return null
+  const learning = parseLearningView(value.learning)
+  if (learning === null) return null
+  return {
+    active: value.active,
+    conversation,
+    character: value.character,
+    config,
+    memory,
+    learning,
+    ...(typeof value.created === 'boolean' ? { created: value.created } : {}),
+  }
 }
 
 function parseLearningCatalog(value: unknown): LearningCatalog | null {
@@ -850,6 +1272,87 @@ async function ensureInteractiveSession(): Promise<InteractiveError | null> {
     sessionBootstrap = null
   })
   return sessionBootstrap
+}
+
+/**
+ * Read the live Characters runtime from Python.
+ *
+ * The interactive cookie is opened on demand, exactly like Conversation and
+ * Learning, so a fresh Characters tab can read real memory and learning counts
+ * without first visiting Conversation.
+ */
+export async function loadCharactersRuntime(
+  options: RequestOptions = {},
+): Promise<InteractiveResult<CharactersRuntimeSnapshot>> {
+  const sessionError = await ensureInteractiveSession()
+  if (sessionError) {
+    return { state: stateFor(sessionError), result: null, error: sessionError, requestId: null }
+  }
+  return callInteractive(
+    CHARACTERS_RUNTIME_PATH,
+    'characters.runtime',
+    {},
+    parseCharactersRuntime,
+    options,
+  )
+}
+
+export async function loadCharacterDetail(
+  character: string,
+  query = '',
+  options: RequestOptions = {},
+): Promise<InteractiveResult<CharacterDetail>> {
+  const sessionError = await ensureInteractiveSession()
+  if (sessionError) {
+    return { state: stateFor(sessionError), result: null, error: sessionError, requestId: null }
+  }
+  return callInteractive(
+    CHARACTERS_DETAIL_PATH,
+    'characters.detail',
+    { character, query },
+    parseCharacterDetail,
+    options,
+  )
+}
+
+export async function rememberCharacterFact(
+  character: string,
+  fact: string,
+  options: RequestOptions = {},
+): Promise<InteractiveResult<CharacterDetail>> {
+  const text = fact.trim()
+  if (!text) {
+    return Promise.resolve({
+      state: 'invalid',
+      result: null,
+      error: { code: 'EMPTY_FACT', message: 'Type a fact to remember.', retryable: false, category: 'invalid' },
+      requestId: null,
+    })
+  }
+  if (text.length > MAX_FACT_CHARS) {
+    return Promise.resolve({
+      state: 'invalid',
+      result: null,
+      error: {
+        code: 'FACT_TOO_LONG',
+        message: `A fact may be at most ${MAX_FACT_CHARS} characters.`,
+        retryable: false,
+        category: 'invalid',
+      },
+      requestId: null,
+    })
+  }
+  const sessionError = await ensureInteractiveSession()
+  if (sessionError) {
+    return { state: stateFor(sessionError), result: null, error: sessionError, requestId: null }
+  }
+  return callInteractive(
+    CHARACTERS_REMEMBER_PATH,
+    'characters.remember',
+    { character, fact: text },
+    parseCharacterDetail,
+    options,
+  )
 }
 
 /**

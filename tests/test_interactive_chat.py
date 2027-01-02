@@ -23,7 +23,10 @@ from typing import Any
 
 import pytest
 from api.desktop_routes import (
+    CHARACTERS_DETAIL_ROUTE,
     CHARACTERS_LIST_AVAILABLE_ROUTE,
+    CHARACTERS_REMEMBER_ROUTE,
+    CHARACTERS_RUNTIME_ROUTE,
     CHARACTERS_SELECT_ROUTE,
     CHAT_GET_SESSION_ROUTE,
     CHAT_NEW_SESSION_ROUTE,
@@ -323,6 +326,88 @@ def test_the_http_round_trip_is_authenticated_and_keeps_context(tmp_path: Path) 
         server.stop()
 
 
+def test_the_characters_runtime_reads_and_writes_through_the_authenticated_bridge(
+    tmp_path: Path,
+) -> None:
+    assets = ui_assets(ui_dir=_source(tmp_path))
+    server = DesktopUiServer(assets=assets, port=0, data_root=tmp_path / "data")
+    server.start()
+    try:
+        http = _Http(server)
+        status, headers, payload = http.call(CHAT_NEW_SESSION_ROUTE, "chat.new_session")
+        assert status == 200
+        cookie = _cookie(headers)
+
+        status, _, payload = http.call(
+            CHARACTERS_RUNTIME_ROUTE,
+            "characters.runtime",
+            cookie=cookie,
+        )
+        assert status == 200
+        assert payload["result"]["active"] == "jarvis"
+        assert len(payload["result"]["characters"]) == 8
+        assert any(
+            row["key"] == "natasha" and row["private"] is True
+            for row in payload["result"]["characters"]
+        )
+
+        status, _, payload = http.call(
+            CHARACTERS_DETAIL_ROUTE,
+            "characters.detail",
+            {"character": "jarvis", "query": ""},
+            cookie=cookie,
+        )
+        assert status == 200
+        assert payload["result"]["memory"]["allowed"] is True
+        assert payload["result"]["learning"]["allowed"] is True
+        assert payload["result"]["config"]["name"]
+
+        status, _, payload = http.call(
+            CHARACTERS_REMEMBER_ROUTE,
+            "characters.remember",
+            {"character": "jarvis", "fact": "The user works with core samples."},
+            cookie=cookie,
+        )
+        assert status == 200
+        assert payload["result"]["created"] is True
+        assert any(
+            entry["text"] == "The user works with core samples."
+            for entry in payload["result"]["memory"]["entries"]
+        )
+
+        status, _, payload = http.call(
+            CHARACTERS_DETAIL_ROUTE,
+            "characters.detail",
+            {"character": "natasha", "query": ""},
+            cookie=cookie,
+        )
+        assert status == 200
+        assert payload["result"]["memory"]["allowed"] is False
+        assert payload["result"]["memory"]["entries"] == []
+        assert payload["result"]["learning"]["allowed"] is False
+        assert payload["result"]["learning"]["records"] == []
+
+        status, _, payload = http.call(
+            CHARACTERS_REMEMBER_ROUTE,
+            "characters.remember",
+            {"character": "natasha", "fact": "a private fact"},
+            cookie=cookie,
+        )
+        assert status == 403
+        assert payload["error"]["code"] == "PRIVATE_CHARACTER"
+
+        for path, operation, payload in (
+            (CHARACTERS_RUNTIME_ROUTE, "characters.runtime", {}),
+            (CHARACTERS_DETAIL_ROUTE, "characters.detail", {"character": "jarvis", "query": ""}),
+            (CHARACTERS_REMEMBER_ROUTE, "characters.remember", {"character": "jarvis", "fact": "x"}),
+        ):
+            status, _, body = http.call(path, operation, payload)
+            assert status == 401
+            assert body["error"]["code"] == "SESSION_REQUIRED"
+    finally:
+        server.stop()
+
+
 def test_the_preview_refuses_every_interactive_route(tmp_path: Path) -> None:
     assets = ui_assets(ui_dir=_source(tmp_path))
     server = DesktopUiServer(host="0.0.0.0", port=0, assets=assets, static_only=True)
@@ -361,6 +446,9 @@ def test_status_names_the_interactive_surface_without_claiming_the_local_api(tmp
         "chat.list_sessions",
         "characters.list_available",
         "characters.select",
+        "characters.runtime",
+        "characters.detail",
+        "characters.remember",
         "knowledge.ask",
         "learning.catalog",
         "learning.lesson",

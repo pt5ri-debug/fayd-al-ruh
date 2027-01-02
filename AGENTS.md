@@ -9100,3 +9100,26 @@ regression monitor each can refuse a change.
   suite. Gates: pytest `8989 passed / 560 skipped`, ruff and mypy clean,
   evaluation PASS (`overall` 0.9918). Report:
   `docs/architecture/R8_A0_10_03_LEARNING_RUNTIME.md`.
+- **R8-A0.10.04 — a real Characters runtime in React Web and React Desktop.**
+  The Characters workspace now reads and writes live character state through
+  Python. `gui/characters_runtime.py` composes the existing
+  `CharacterManagerService`, `CharacterMemoryView`, learning store, model catalog,
+  and cloud status into eight owner rows plus one character's configuration,
+  memory, and learning. Three authenticated interactive operations join the
+  bridge: `characters.runtime`, `characters.detail`, and `characters.remember` on
+  `/api/characters/{runtime,detail,remember}`, all behind the existing HttpOnly
+  session cookie, fixed server-side owner, loopback `Host`, same-origin `Origin`,
+  POST-only envelope, and body cap. Public character memory is read through the
+  existing shareable-owner policy; Natasha is refused before a store is opened;
+  no request field names an owner. A fact is written through
+  `CharacterManagerService.remember_fact`, so the live mouth reads it next turn.
+  React Web and React Desktop share the same implementation: strict parsers in
+  `ui/src/lib/backend/interactive-chat.ts`, live readiness/model/memory/learning
+  rows in `ui/src/features/characters/characters-workspace.tsx`, selection through
+  `characters.select`, open/start conversation actions, and an explicit
+  `characters.remember` form. All copy is bilingual. D-07, the Local API, D-C's
+  `knowledge.search` exclusion, Tauri IPC, Tkinter, the CLI, and every
+  configuration/memory schema are unchanged. Tests: `tests/test_characters_runtime.py`
+  (7), the updated `tests/test_interactive_chat.py`, the frontend workflow test,
+  and the full UI suite. Report:
+  `docs/architecture/R8_A0_10_04_CHARACTERS_RUNTIME_INTEGRATION.md`.
