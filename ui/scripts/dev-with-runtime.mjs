@@ -12,16 +12,23 @@ import { createConnection } from 'node:net'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import {
+  buildPythonSpawn,
+  buildViteSpawn,
+  DEV_VITE_PORT,
+  stopChild,
+} from './dev-runtime-process.mjs'
+
 const here = dirname(fileURLToPath(import.meta.url))
 const uiDir = resolve(here, '..')
 const root = resolve(uiDir, '..')
 const port = Number(process.env.FAYD_UI_PORT || 12000)
+const vitePort = Number(process.env.FAYD_UI_VITE_PORT || DEV_VITE_PORT)
 const host = '127.0.0.1'
-const python = process.env.FAYD_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
 
-function portOpen() {
+function portOpen(target = port) {
   return new Promise((accept) => {
-    const socket = createConnection({ host, port })
+    const socket = createConnection({ host, port: target })
     socket.setTimeout(400)
     socket.once('connect', () => {
       socket.destroy()
@@ -35,9 +42,10 @@ function portOpen() {
   })
 }
 
-async function waitForPort(attempts = 120) {
+async function waitForPort(target = port, attempts = 120) {
   for (let index = 0; index < attempts; index += 1) {
-    if (await portOpen()) return true
+    if (stopping) return false
+    if (await portOpen(target)) return true
     await new Promise((accept) => setTimeout(accept, 500))
   }
   return false
@@ -45,44 +53,100 @@ async function waitForPort(attempts = 120) {
 
 let runtime = null
 let vite = null
+let ownedRuntime = false
 let stopping = false
+let stopPromise = null
 
-function stop(code = 0) {
-  if (stopping) return
+function reportSpawnError(label, error) {
+  const code = error?.code ? ` (${error.code})` : ''
+  console.error(`[fayd] could not start ${label}${code}: ${error?.message || error}`)
+}
+
+async function shutdown(code = 0) {
   stopping = true
-  if (vite) vite.kill()
-  if (runtime) runtime.kill()
+  if (vite) await stopChild(vite)
+  if (runtime && ownedRuntime) await stopChild(runtime)
   process.exit(code)
 }
 
-process.on('SIGINT', () => stop(0))
-process.on('SIGTERM', () => stop(0))
+function stop(code = 0) {
+  if (!stopPromise) stopPromise = shutdown(code)
+  return stopPromise
+}
 
-if (!(await portOpen())) {
-  runtime = spawn(
-    python,
-    ['-m', 'cli', 'ui', 'open', '--no-browser', '--no-local-api', '--port', String(port)],
-    { cwd: root, stdio: 'inherit', env: { ...process.env, PYTHONUNBUFFERED: '1' } },
-  )
+process.on('SIGINT', () => void stop(0))
+process.on('SIGTERM', () => void stop(0))
+if (process.platform === 'win32') process.on('SIGBREAK', () => void stop(0))
+
+if (await portOpen()) {
+  console.log(`[fayd] reusing the Python runtime already on http://${host}:${port}`)
+} else {
+  const spec = buildPythonSpawn({ port })
+  console.log(`[fayd] starting the Python runtime with ${spec.command}`)
+  runtime = spawn(spec.command, spec.args, {
+    cwd: root,
+    stdio: 'inherit',
+    detached: process.platform !== 'win32',
+    windowsHide: false,
+    env: { ...process.env, PYTHONUNBUFFERED: '1' },
+  })
+  ownedRuntime = true
+  runtime.once('error', (error) => {
+    reportSpawnError('the Python runtime', error)
+    void stop(1)
+  })
   runtime.once('exit', (code, signal) => {
-    if (!stopping && code !== 0 && signal === null) {
-      console.error(`[fayd] the Python runtime exited with code ${code}`)
-      stop(code || 1)
+    if (!stopping) {
+      console.error(
+        `[fayd] the Python runtime exited${code === null ? ` from ${signal}` : ` with code ${code}`}`,
+      )
+      void stop(code === 0 ? 1 : code || 1)
     }
   })
   if (!(await waitForPort())) {
-    console.error(`[fayd] the Python runtime did not answer on http://${host}:${port}`)
-    stop(1)
+    if (!stopping) console.error(`[fayd] the Python runtime did not answer on http://${host}:${port}`)
+    await stop(1)
   }
   console.log(`[fayd] Python runtime ready on http://${host}:${port}`)
-} else {
-  console.log(`[fayd] reusing the Python runtime already on http://${host}:${port}`)
 }
 
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-vite = spawn(npm, ['run', 'dev:vite'], {
+if (await portOpen(vitePort)) {
+  console.error(
+    `[fayd] Vite is already listening on http://localhost:${vitePort}; stop it before starting Tauri dev`,
+  )
+  await stop(1)
+}
+
+const spec = buildViteSpawn()
+console.log(`[fayd] starting Vite with ${spec.command}`)
+vite = spawn(spec.command, spec.args, {
   cwd: uiDir,
   stdio: 'inherit',
-  env: { ...process.env, FAYD_UI_RUNTIME: `http://${host}:${port}` },
+  detached: process.platform !== 'win32',
+  windowsHide: false,
+  env: {
+    ...process.env,
+    FAYD_UI_RUNTIME: `http://${host}:${port}`,
+    FAYD_UI_VITE_PORT: String(vitePort),
+  },
 })
-vite.once('exit', (code) => stop(code || 0))
+vite.once('error', (error) => {
+  reportSpawnError('Vite', error)
+  void stop(1)
+})
+vite.once('exit', (code, signal) => {
+  if (!stopping) {
+    console.error(`[fayd] Vite exited${code === null ? ` from ${signal}` : ` with code ${code}`}`)
+    void stop(code === 0 ? 0 : 1)
+  }
+})
+
+// The runtime must not outlive a Vite failure; shutdown is idempotent.
+process.on('exit', () => {
+  if (!ownedRuntime || !runtime || runtime.exitCode !== null) return
+  try {
+    runtime.kill()
+  } catch {
+    // Best effort during process teardown.
+  }
+})

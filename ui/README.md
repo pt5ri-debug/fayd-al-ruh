@@ -166,6 +166,14 @@ HttpOnly session cookie. The built Tauri app loads the same Python-served
 workspace at `http://127.0.0.1:12000`; start that service first with
 `python -m cli ui open --no-browser --no-local-api --port 12000`.
 
+On Windows the launcher reaches npm through its JavaScript CLI when npm
+provides `npm_execpath`, with `cmd.exe /d /s /c` as the documented fallback. It
+never spawns the `npm.cmd` shim directly (Node 24 rejects that with
+`spawn EINVAL`) and never enables `shell: true`. Vite keeps port 1420 as its
+exclusive development port; an occupied port is refused with a readable
+message before Tauri starts. Ctrl+C and a Vite failure stop only the runtime
+and Vite this launcher started; a runtime it reused is left running.
+
 These commands require Rust and the Tauri platform prerequisites. The shell
 registers **no custom IPC commands**. There is no generic `invoke` surface.
 
