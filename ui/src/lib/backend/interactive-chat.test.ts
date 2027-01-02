@@ -4,6 +4,8 @@ import {
   CHARACTERS_SELECT_PATH,
   CHAT_NEW_SESSION_PATH,
   CHAT_SEND_MESSAGE_PATH,
+  KNOWLEDGE_ASK_PATH,
+  askKnowledge,
   getChatSession,
   selectChatCharacter,
   sendChatMessage,
@@ -190,6 +192,40 @@ describe('interactive conversation transport', () => {
     expect(result.state).toBe('unavailable')
     expect(result.result).toBeNull()
     expect(result.error?.code).toBe('NOT_CONNECTED')
+  })
+
+  it('asks a knowledge question on its own fixed route and parses the answer', async () => {
+    const knowledge = {
+      ...REPLY,
+      answer_text: 'Porosity is the fraction of void space in a rock.',
+      relation_facts: ['porosity —increases→ permeability'],
+      relation_conflicts: [],
+      inferred: [],
+      connections: [],
+      causal_paths: [],
+      confidence: 0.82,
+      confidence_note: 'Evidence term 0.70, graph support 0.12.',
+      reasoning_trace: 'Retrieved evidence: 1 passage.',
+    }
+    const fetcher = fakeFetch(envelope('knowledge.ask', 'req-from-test', knowledge))
+    const result = await askKnowledge('What is porosity?', {
+      fetcher: fetcher as unknown as typeof fetch,
+    })
+    expect(result.state).toBe('success')
+    expect(result.result?.answer_text).toContain('fraction of void space')
+    expect(result.result?.relation_facts).toEqual(['porosity —increases→ permeability'])
+    expect(result.result?.confidence).toBe(0.82)
+    const [path, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe(KNOWLEDGE_ASK_PATH)
+    expect(JSON.parse(String(init.body)).payload).toEqual({ question: 'What is porosity?' })
+  })
+
+  it('refuses an empty knowledge question before any request', async () => {
+    const fetcher = vi.fn()
+    const result = await askKnowledge('   ', { fetcher: fetcher as unknown as typeof fetch })
+    expect(result.state).toBe('invalid')
+    expect(result.error?.code).toBe('EMPTY_QUESTION')
+    expect(fetcher).not.toHaveBeenCalled()
   })
 
   it('rejects a response that does not match the documented shape', async () => {

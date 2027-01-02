@@ -67,6 +67,7 @@ from api.desktop_routes import (
     HEALTH_ROUTE,
     HOME_STATUS_ROUTE,
     INTERACTIVE_ROUTES,
+    KNOWLEDGE_ASK_ROUTE,
     LEARNING_CURRICULUM_ROUTE,
     LEARNING_STATUS_ROUTE,
     MEMORY_STATUS_ROUTE,
@@ -625,6 +626,7 @@ def _handler_for(
                 chat_open_response,
                 chat_send_response,
                 cookie_header,
+                knowledge_ask_response,
             )
 
             if interactive is None:
@@ -651,6 +653,8 @@ def _handler_for(
                 status, response = characters_list_response(request, interactive, token=token)
             elif path == CHARACTERS_SELECT_ROUTE:
                 status, response = characters_select_response(request, interactive, token=token)
+            elif path == KNOWLEDGE_ASK_ROUTE:
+                status, response = knowledge_ask_response(request, interactive, token=token)
             else:  # The route table is closed; this is defensive only.
                 self.send_error(404, "Not found.")
                 return
@@ -1157,6 +1161,7 @@ def ui_status() -> dict[str, object]:
             "chat.list_sessions",
             "characters.list_available",
             "characters.select",
+            "knowledge.ask",
         ],
         "routes": {
             "chat.new_session": CHAT_NEW_SESSION_ROUTE,
@@ -1165,6 +1170,7 @@ def ui_status() -> dict[str, object]:
             "chat.list_sessions": CHAT_LIST_SESSIONS_ROUTE,
             "characters.list_available": CHARACTERS_LIST_AVAILABLE_ROUTE,
             "characters.select": CHARACTERS_SELECT_ROUTE,
+            "knowledge.ask": KNOWLEDGE_ASK_ROUTE,
         },
         "authentication": "HttpOnly same-origin session cookie; React never reads it",
         "owner_policy": "fixed server-side to the project model owner; no owner field",
@@ -1203,8 +1209,9 @@ def status_text() -> str:
             "  curric : POST /api/learning/curriculum -> authored curriculum counts only",
             "  chat   : POST /api/chat/send_message -> the real Python conversation engine (HttpOnly session cookie; owner fixed server-side)",
             "  cast   : POST /api/characters/list_available -> shareable characters only; private owners are unavailable",
+            "  know   : POST /api/knowledge/ask -> a cited grounded answer in a temporary conversation (no corpus passages)",
             "  withheld: knowledge.search -> excluded by the owner decision D-C (R7-A0.09); the route is not registered and answers 404",
-            "  note   : twelve read-only operations plus six authenticated chat/character operations are connected; private owners and memory writes remain gated.",
+            "  note   : twelve read-only operations plus seven authenticated chat/character/knowledge operations are connected; private owners, raw corpus search, and memory writes remain gated.",
             f"  local API: {runtime.state} ({runtime.detail})",
         ]
     )

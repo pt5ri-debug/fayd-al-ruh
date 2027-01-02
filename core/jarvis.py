@@ -350,6 +350,32 @@ class JarvisMode:
         self._last_reasoning = ""
         return self._conversation
 
+    def handle_in_isolation(
+        self, utterance: str, *, require_wake: bool = False, speak: bool = False
+    ) -> JarvisTurn:
+        """Answer one question in a temporary conversation, then restore the session.
+
+        A knowledge question must not append itself to the user's conversation, and
+        must not be answered with its history. The temporary conversation is created
+        in memory only -- it is never saved -- and the previous conversation, the
+        last reasoning trace, and the context status are restored even when the
+        answer raises.
+        """
+        previous_conversation = self._conversation
+        previous_reasoning = self._last_reasoning
+        previous_context = self.last_context
+        previous_context_error = self._last_context_error
+        temporary = self.memory.start("Knowledge question")
+        self._conversation = temporary
+        try:
+            return self.handle(utterance, require_wake=require_wake, speak=speak)
+        finally:
+            self._conversation = previous_conversation
+            self._last_reasoning = previous_reasoning
+            self.last_context = previous_context
+            self._last_context_error = previous_context_error
+            self.memory.discard(temporary.id)
+
     def save_session(self) -> str:
         """Persist the current session. Returns a status line.
 

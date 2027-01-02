@@ -14,19 +14,78 @@ describe('workspace functional workflows', () => {
     installBackendFixture()
   })
 
-  it('offers no knowledge search and names the owner decision that closed it', async () => {
+  it('keeps raw corpus search closed but offers a grounded knowledge answer', async () => {
     render(
       <I18nProvider>
         <MemoryWorkspace />
       </I18nProvider>,
     )
 
-    // D-C (R7-A0.09): the Browser Bridge serves no knowledge.search route, so the
-    // workspace must not offer the workflow at all.
+    // D-C (R7-A0.09) still closes knowledge.search. The workspace instead offers
+    // the authenticated grounded answer, which is a cited conversation turn and
+    // returns no passage, chunk, path, or private record.
     expect(screen.queryByRole('textbox', { name: 'Shared knowledge search' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull()
-    expect(screen.getByText('Shared corpus search is closed')).toBeInTheDocument()
+    expect(screen.getByText('Shared corpus search stays closed')).toBeInTheDocument()
     expect(screen.getByText(/owner decision D-C \(R7-A0\.09\)/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Your knowledge question')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask the knowledge base' })).toBeInTheDocument()
+  })
+
+  it('answers a knowledge question with sources and graph relations', async () => {
+    const user = userEvent.setup()
+    installBackendFixture()
+    const baseFetch = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input), 'http://127.0.0.1').pathname !== '/api/knowledge/ask') {
+        return baseFetch(input, init)
+      }
+      const body = init?.body ? (JSON.parse(String(init.body)) as { request_id?: string }) : {}
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          contract_version: '1.0',
+          operation: 'knowledge.ask',
+          request_id: body.request_id ?? 'req-knowledge',
+          ok: true,
+          result: {
+            character: 'jarvis',
+            characters: [],
+            history: [],
+            conversation_id: 'conv-knowledge',
+            answer_model: 'Jarvis · internal sources',
+            provenance: 'Jarvis answered from the project corpus.',
+            citations: ['Reservoir Engineering — Porosity'],
+            used_web: false,
+            learned: false,
+            context_note: '',
+            answer_text: 'Porosity is the fraction of void space in a rock.',
+            relation_facts: ['porosity —increases→ permeability'],
+            relation_conflicts: [],
+            inferred: [],
+            connections: [],
+            causal_paths: [],
+            confidence: 0.82,
+            confidence_note: 'Evidence term 0.70, graph support 0.12.',
+            reasoning_trace: 'Retrieved evidence: 1 passage.',
+          },
+        }),
+      } as Response
+    }) as typeof fetch
+
+    render(
+      <I18nProvider>
+        <MemoryWorkspace />
+      </I18nProvider>,
+    )
+
+    await user.type(screen.getByLabelText('Your knowledge question'), 'What is porosity?')
+    await user.click(screen.getByRole('button', { name: 'Ask the knowledge base' }))
+
+    expect(await screen.findByText('Porosity is the fraction of void space in a rock.')).toBeInTheDocument()
+    expect(screen.getByText('Reservoir Engineering — Porosity')).toBeInTheDocument()
+    expect(screen.getByText('porosity —increases→ permeability')).toBeInTheDocument()
+    expect(screen.getByText('Confidence 0.82')).toBeInTheDocument()
   })
 
   it('browses the authored curriculum and selects a course', async () => {

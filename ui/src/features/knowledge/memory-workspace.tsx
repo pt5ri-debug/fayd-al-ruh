@@ -7,10 +7,11 @@ import {
   LockKeyhole,
   Network,
   ScrollText,
+  Search,
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { FilterBar } from '@/components/layout/filter-bar'
 import { WorkspacePage } from '@/components/layout/workspace-page'
@@ -19,7 +20,9 @@ import { WorkspaceSection } from '@/components/layout/workspace-section'
 import { WorkspaceCard } from '@/components/layout/workspace-card'
 import { ReadModelBadge, ReadModelCard, ReadModelRows } from '@/components/workspace-read-model'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { UnavailableState } from '@/components/ui/states'
+import { askKnowledge, type KnowledgeAnswer } from '@/lib/backend/interactive-chat'
 import { useDesktopResource } from '@/lib/backend/use-desktop-resource'
 import { loadMemoryStatus } from '@/lib/backend/workspace-read-models'
 import { useI18n } from '@/lib/i18n/i18n-provider'
@@ -117,6 +120,143 @@ function KnowledgeSearchClosedNote() {
   )
 }
 
+function LineList({ lines, empty }: { lines: readonly string[]; empty: string }) {
+  if (lines.length === 0) {
+    return <p className="text-sm text-muted-foreground">{empty}</p>
+  }
+  return (
+    <ul className="space-y-2 text-sm leading-6">
+      {lines.map((line, index) => (
+        <li
+          key={`${index}-${line}`}
+          className="rounded-md border border-border-subtle bg-surface px-3 py-2"
+        >
+          {line}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function KnowledgeAnswerPanel({ answer }: { answer: KnowledgeAnswer }) {
+  const { t } = useI18n()
+  const derived = [...answer.inferred, ...answer.connections, ...answer.causal_paths]
+  return (
+    <div className="space-y-4">
+      <InsetPanel title={t('memory.ask.answer')}>
+        <p className="whitespace-pre-wrap text-sm leading-7">{answer.answer_text}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">{answer.answer_model || t('memory.ask.unknownModel')}</Badge>
+          <Badge variant="outline">
+            {formatMessage(t('memory.ask.confidence'), {
+              value: answer.confidence.toFixed(2),
+            })}
+          </Badge>
+        </div>
+        {answer.provenance ? (
+          <p className="mt-2 text-xs text-muted-foreground">{answer.provenance}</p>
+        ) : null}
+        {answer.confidence_note ? (
+          <p className="mt-2 text-xs text-muted-foreground">{answer.confidence_note}</p>
+        ) : null}
+      </InsetPanel>
+
+      <InsetPanel title={t('memory.ask.sources')}>
+        <LineList lines={answer.citations} empty={t('memory.ask.noSources')} />
+      </InsetPanel>
+
+      <InsetPanel title={t('memory.ask.relations')}>
+        <LineList lines={answer.relation_facts} empty={t('memory.ask.noRelations')} />
+      </InsetPanel>
+
+      {answer.relation_conflicts.length > 0 ? (
+        <InsetPanel title={t('memory.ask.conflicts')}>
+          <LineList lines={answer.relation_conflicts} empty={t('memory.ask.noRelations')} />
+        </InsetPanel>
+      ) : null}
+
+      {derived.length > 0 ? (
+        <InsetPanel title={t('memory.ask.derived')}>
+          <LineList lines={derived} empty={t('memory.ask.noRelations')} />
+        </InsetPanel>
+      ) : null}
+
+      {answer.reasoning_trace ? (
+        <details className="rounded-lg border border-border-subtle bg-surface p-3">
+          <summary className="cursor-pointer text-sm font-medium">{t('memory.ask.trace')}</summary>
+          <pre className="mt-3 whitespace-pre-wrap font-sans text-xs leading-6 text-muted-foreground">
+            {answer.reasoning_trace}
+          </pre>
+        </details>
+      ) : null}
+    </div>
+  )
+}
+
+function KnowledgeAsk() {
+  const { t } = useI18n()
+  const [question, setQuestion] = useState('')
+  const [answer, setAnswer] = useState<KnowledgeAnswer | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = question.trim()
+    if (!text || busy) {
+      setError(t('memory.ask.empty'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    const result = await askKnowledge(text)
+    setBusy(false)
+    if (result.state === 'success' && result.result) {
+      setAnswer(result.result)
+      return
+    }
+    setAnswer(null)
+    setError(result.error?.message || t('memory.ask.error'))
+  }
+
+  return (
+    <div className="space-y-4">
+      <InsetPanel title={t('memory.ask.title')}>
+        <p className="mb-3 text-sm text-muted-foreground">{t('memory.ask.description')}</p>
+        <form className="space-y-3" onSubmit={submit}>
+          <label className="block text-sm font-medium" htmlFor="knowledge-question">
+            {t('memory.ask.label')}
+          </label>
+          <textarea
+            id="knowledge-question"
+            name="knowledge-question"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={t('memory.ask.placeholder')}
+            rows={3}
+            maxLength={4000}
+            className="w-full resize-y rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-primary"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={busy || question.trim().length === 0}>
+              <Search className="size-4" aria-hidden="true" />
+              {busy ? t('memory.ask.asking') : t('memory.ask.submit')}
+            </Button>
+            <span className="text-xs text-muted-foreground">{t('memory.ask.notSearch')}</span>
+          </div>
+        </form>
+        {error ? (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </InsetPanel>
+
+      {answer ? <KnowledgeAnswerPanel answer={answer} /> : null}
+    </div>
+  )
+}
+
 function countScope(scope: MemoryScope): number {
   return MEMORY_STORES.filter((store) => store.scope === scope).length
 }
@@ -149,6 +289,13 @@ export function MemoryWorkspace() {
     >
       <WorkspaceSection title={t('section.status')}>
         <MemoryStatusPanel />
+      </WorkspaceSection>
+
+      <WorkspaceSection
+        title={t('memory.ask.section')}
+        description={t('memory.ask.sectionDescription')}
+      >
+        <KnowledgeAsk />
       </WorkspaceSection>
 
       <WorkspaceSection title={t('section.availability')}>

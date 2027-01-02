@@ -29,6 +29,7 @@ from api.desktop_routes import (
     CHAT_NEW_SESSION_ROUTE,
     CHAT_SEND_MESSAGE_ROUTE,
     INTERACTIVE_ROUTES,
+    KNOWLEDGE_ASK_ROUTE,
 )
 from api.interactive_chat import (
     InteractiveChatError,
@@ -91,7 +92,10 @@ class _Http:
         raw = response.read()
         headers_out = {key.lower(): value for key, value in response.getheaders()}
         connection.close()
-        parsed = json.loads(raw) if raw else {}
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            parsed = {}
         return response.status, headers_out, parsed
 
 
@@ -116,6 +120,31 @@ def test_runtime_answers_and_keeps_the_conversation_context(tmp_path: Path) -> N
     second = runtime.send(token, "What does it measure?", "jarvis")
     assert len(second["history"]) == 4
     assert second["conversation_id"] == first["conversation_id"]
+
+
+def test_a_knowledge_answer_is_grounded_and_does_not_touch_the_chat(tmp_path: Path) -> None:
+    runtime = InteractiveChatRuntime(data_root=tmp_path)
+    token, _ = runtime.open()
+    first = runtime.send(token, "What is porosity?", "jarvis")
+    assert len(first["history"]) == 2
+
+    service = runtime._sessions[token].service
+    assert service is not None
+    conversations_before = service.mode.memory.conversations()
+    answer = runtime.ask_knowledge(token, "What is the relationship between porosity and permeability?")
+    assert answer["answer_text"]
+    assert answer["citations"]
+    assert isinstance(answer["relation_facts"], list)
+    assert isinstance(answer["confidence"], float)
+    assert 0.0 <= answer["confidence"] <= 1.0
+
+    # The knowledge question ran in its own temporary conversation: the user's
+    # chat history is exactly what it was before the question, and the temporary
+    # conversation is discarded rather than left in the process.
+    session = runtime.history(token)
+    assert len(session["history"]) == 2
+    assert session["history"][1]["text"] == first["history"][1]["text"]
+    assert service.mode.memory.conversations() == conversations_before
 
 
 def test_selecting_the_project_model_changes_the_answer_model(tmp_path: Path) -> None:
@@ -227,6 +256,26 @@ def test_the_http_round_trip_is_authenticated_and_keeps_context(tmp_path: Path) 
         assert len(payload["result"]["history"]) == 4
 
         status, _, payload = http.call(
+            KNOWLEDGE_ASK_ROUTE,
+            "knowledge.ask",
+            {"question": "What is the relationship between porosity and permeability?"},
+            cookie=cookie,
+        )
+        assert status == 200
+        assert payload["ok"] is True
+        assert payload["result"]["answer_text"]
+        assert payload["result"]["citations"]
+
+        # D-C still closes the raw corpus search route.
+        status, _, _ = http.call(
+            "/api/knowledge/search",
+            "knowledge.search",
+            {"query": "porosity"},
+            cookie=cookie,
+        )
+        assert status == 404
+
+        status, _, payload = http.call(
             CHAT_GET_SESSION_ROUTE,
             "chat.get_session",
             cookie=cookie,
@@ -312,6 +361,7 @@ def test_status_names_the_interactive_surface_without_claiming_the_local_api(tmp
         "chat.list_sessions",
         "characters.list_available",
         "characters.select",
+        "knowledge.ask",
     }
     assert set(interactive["routes"]) == set(interactive["operations"])
     assert set(INTERACTIVE_ROUTES) == set(interactive["routes"].values())

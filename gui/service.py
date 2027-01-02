@@ -63,6 +63,8 @@ class ChatReply:
     """One rendered assistant reply, ready for the GUI to display."""
 
     text: str
+    answer_text: str = ""
+    """The answer body alone, without the rendered citations and relation blocks."""
     citations: tuple[str, ...] = ()
     used_web: bool = False
     learned: bool = False
@@ -85,6 +87,22 @@ class ChatReply:
     """The learned procedures/lessons the turn actually used."""
     context_status: str = ""
     """A content-free status line naming which context sources were available."""
+    relation_facts: tuple[str, ...] = ()
+    """Typed relations the knowledge graph states on the question's concepts."""
+    relation_conflicts: tuple[str, ...] = ()
+    """Contradictory graph claims on the question's concepts, never resolved here."""
+    inferred: tuple[str, ...] = ()
+    """Relations the graph entails, each with the steps it rests on."""
+    connections: tuple[str, ...] = ()
+    """Multi-hop relation chains walked between the question's concepts."""
+    causal_paths: tuple[str, ...] = ()
+    """Directed causal chains the graph states, never an association read as a cause."""
+    confidence: float = 0.0
+    """The answer confidence, including graph support and contradiction penalties."""
+    confidence_note: str = ""
+    """Why the confidence is what it is, naming each term that moved it."""
+    reasoning_trace: str = ""
+    """The complete, user-visible reasoning trace for this answer."""
 
     def context_note(self) -> str:
         """A short, human-readable note for the transcript, or ``""``.
@@ -867,6 +885,20 @@ class ChatService:
         turn = self.mode.handle(message, require_wake=False, speak=False)
         return self._to_reply(turn)
 
+    def ask_knowledge(self, question: str) -> ChatReply:
+        """Answer one knowledge question from the cited corpus, outside the chat.
+
+        The answer comes from the project's grounded assistant -- the same engine
+        that answers Jarvis -- so it carries citations, typed relations, and the
+        reasoning the graph holds. It is deliberately *not* a corpus search: no
+        passage, chunk, path, or owner record is returned, and the D-C exclusion of
+        ``knowledge.search`` is untouched. The temporary conversation keeps the
+        question out of the user's chat history.
+        """
+        with self.switcher.temporary_sources():
+            turn = self.mode.handle_in_isolation(question, require_wake=False, speak=False)
+        return self._to_reply(turn)
+
     def save(self) -> str:
         """Persist the current session; returns the status line."""
         result = self.mode.save_session()
@@ -1511,6 +1543,7 @@ class ChatService:
         ]
         return ChatReply(
             text=text,
+            answer_text=turn.answer_text or turn.response,
             citations=tuple(turn.citations),
             used_web=bool(turn.used_web),
             learned=bool(turn.learned),
@@ -1522,6 +1555,14 @@ class ChatService:
             memory_context=tuple(turn.memory_context),
             learning_context=tuple(turn.learning_context),
             context_status=turn.context_status,
+            relation_facts=tuple(turn.relation_facts),
+            relation_conflicts=tuple(turn.relation_conflicts),
+            inferred=tuple(turn.inferred),
+            connections=tuple(turn.connections),
+            causal_paths=tuple(turn.causal_paths),
+            confidence=float(turn.confidence),
+            confidence_note=turn.confidence_note,
+            reasoning_trace=turn.reasoning_trace,
         )
 
 

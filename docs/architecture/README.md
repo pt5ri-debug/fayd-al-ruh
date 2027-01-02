@@ -301,6 +301,14 @@ Each delivered phase has its own implementation report beside these documents:
   the grounded answer with citations, keeps a follow-up's context, and switches
   the answering character. D-07, the Local API, the twelve read-only operations,
   and the preview's `404` refusal are unchanged.
+- [`R8_A0_10_02_MEMORY_KNOWLEDGE_RUNTIME.md`](R8_A0_10_02_MEMORY_KNOWLEDGE_RUNTIME.md)
+  — **R8-A0.10.02**: the live Memory & Knowledge answer. A seventh interactive
+  operation, `knowledge.ask`, runs a question through the same authenticated
+  HttpOnly session, the same fixed owner, and the project's own grounded
+  assistant in a temporary conversation. The answer returns its body, citations,
+  graph relations, contradictions, derived reasoning, confidence, and trace.
+  D-C keeps the raw `knowledge.search` route closed (`404`); D-07, the Local API,
+  and the twelve read-only operations are unchanged.
 - `PHASE_1A_OWNER_DECISIONS.md` — the **approved Phase 1A decisions (D11–D18)**:
   `AccessDecision.action`, `AuditEvent.kind`, `MemoryPromotionResult`,
   `MemoryQuery.owner`, `contract_version` placement, packaging deferral, the
