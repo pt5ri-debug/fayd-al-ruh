@@ -25,6 +25,7 @@ CHAT_GET_SESSION_ROUTE = "/api/chat/get_session"
 CHAT_LIST_SESSIONS_ROUTE = "/api/chat/list_sessions"
 CHARACTERS_LIST_AVAILABLE_ROUTE = "/api/characters/list_available"
 CHARACTERS_SELECT_ROUTE = "/api/characters/select"
+KNOWLEDGE_ASK_ROUTE = "/api/knowledge/ask"
 
 INTERACTIVE_ROUTES: tuple[str, ...] = (
     CHAT_NEW_SESSION_ROUTE,
@@ -33,6 +34,7 @@ INTERACTIVE_ROUTES: tuple[str, ...] = (
     CHAT_LIST_SESSIONS_ROUTE,
     CHARACTERS_LIST_AVAILABLE_ROUTE,
     CHARACTERS_SELECT_ROUTE,
+    KNOWLEDGE_ASK_ROUTE,
 )
 
 #: Excluded by the owner's D-C decision (recorded in R7-A0.09): ``knowledge.search``
@@ -73,6 +75,7 @@ __all__ = [
     "HEALTH_ROUTE",
     "HOME_STATUS_ROUTE",
     "INTERACTIVE_ROUTES",
+    "KNOWLEDGE_ASK_ROUTE",
     "KNOWLEDGE_SEARCH_ROUTE",
     "LEARNING_CURRICULUM_ROUTE",
     "LEARNING_STATUS_ROUTE",

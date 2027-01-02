@@ -248,6 +248,15 @@ class ConversationMemory:
     def get(self, conversation_id: str) -> Conversation | None:
         return self._conversations.get(conversation_id)
 
+    def discard(self, conversation_id: str) -> None:
+        """Drop an in-memory conversation that was never saved.
+
+        Used by a one-off answer (a knowledge question) so its temporary
+        conversation cannot accumulate in the process. A persisted copy is not
+        deleted; forgetting a saved conversation is a store operation.
+        """
+        self._conversations.pop(conversation_id, None)
+
     def conversations(self) -> tuple[Conversation, ...]:
         return tuple(self._conversations.values())
 

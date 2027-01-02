@@ -55,7 +55,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -415,6 +416,30 @@ class ModelSwitcher:
         self.mode.help_text = self.grounded_help
         self._mouth = MOUTH_SOURCES
         self._apply_context(MOUTH_SOURCES)
+
+    @contextmanager
+    def temporary_sources(self) -> Iterator[Any]:
+        """Answer one turn from the grounded sources, then restore the chosen mouth.
+
+        A knowledge question is answered from the cited corpus even when the user's
+        chat is set to a language model, and the user's mouth must be in force again
+        afterwards. The assistant, help text, mouth key, and authorized memory
+        context are all restored, so this never changes the session the user sees.
+        """
+        previous_assistant = self.mode.assistant
+        previous_voice_assistant = self.mode.voice.assistant
+        previous_help = self.mode.help_text
+        previous_mouth = self._mouth
+        previous_context = self.mode.context_service
+        self.use_sources()
+        try:
+            yield self.grounded
+        finally:
+            self.mode.assistant = previous_assistant
+            self.mode.voice.assistant = previous_voice_assistant
+            self.mode.help_text = previous_help
+            self._mouth = previous_mouth
+            self.mode.context_service = previous_context
 
 
 def format_turn(turn: JarvisTurn) -> str:

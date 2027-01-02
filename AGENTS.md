@@ -9052,3 +9052,19 @@ regression monitor each can refuse a change.
   origin, wrong method, preview 404), the desktop suites (40), the frontend
   transport and workspace suites, `npm run build`, and a browser check in English
   and Arabic RTL. Report: `docs/architecture/R8_A0_10_01_INTERACTIVE_CONVERSATION.md`.
+- **R8-A0.10.02 — Memory & Knowledge answers from the real engine.** The React
+  Memory & Knowledge workspace gained a live **Grounded knowledge answer**
+  (`knowledge.ask`, `POST /api/knowledge/ask`) beside the status read model. The
+  question runs through the same HttpOnly session cookie, the same fixed owner,
+  and the project's own `ChatService`; `ai.chat.ModelSwitcher.temporary_sources()`
+  puts the grounded assistant in force and `JarvisMode.handle_in_isolation`
+  answers in a temporary conversation, restoring the previous conversation and
+  trace afterwards, so a knowledge question never changes the chat transcript.
+  The reply carries the answer body, citations, graph relations, contradictions,
+  derived lines, confidence, and reasoning trace. D-C still closes the raw
+  `knowledge.search` route (`404`); D-07, the Local API, and the twelve read-only
+  operations are unchanged. The native Tauri shell remains UI-only (no Python
+  IPC bridge). Tests: `tests/test_interactive_chat.py` (9, including the real
+  HTTP knowledge answer and the D-C `404`), `ui/src/lib/backend/interactive-chat.test.ts`,
+  and `ui/src/features/workspace-workflows.test.tsx`. Report:
+  `docs/architecture/R8_A0_10_02_MEMORY_KNOWLEDGE_RUNTIME.md`.

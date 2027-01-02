@@ -10,7 +10,9 @@
  *
  * Every route is fixed. A caller cannot pass a URL, an operation name, an
  * owner, a model, or a token. The operation names are the DA-03 chat/character
- * names the Python bridge serves.
+ * names the Python bridge serves, plus the grounded ``knowledge.ask`` answer.
+ * ``knowledge.ask`` is a cited conversation turn, not the raw corpus search the
+ * owner decision D-C keeps excluded.
  */
 
 import { DESKTOP_CONTRACT_VERSION, createRequestId } from '@/lib/backend/contract'
@@ -21,6 +23,7 @@ export const CHAT_GET_SESSION_PATH = '/api/chat/get_session'
 export const CHAT_LIST_SESSIONS_PATH = '/api/chat/list_sessions'
 export const CHARACTERS_LIST_AVAILABLE_PATH = '/api/characters/list_available'
 export const CHARACTERS_SELECT_PATH = '/api/characters/select'
+export const KNOWLEDGE_ASK_PATH = '/api/knowledge/ask'
 
 export type InteractiveOperation =
   | 'chat.new_session'
@@ -29,6 +32,7 @@ export type InteractiveOperation =
   | 'chat.list_sessions'
   | 'characters.list_available'
   | 'characters.select'
+  | 'knowledge.ask'
 
 export type InteractiveState = 'success' | 'unavailable' | 'unauthorized' | 'invalid' | 'failed'
 
@@ -78,6 +82,18 @@ export interface ChatReply extends ChatSession {
   readonly used_web: boolean
   readonly learned: boolean
   readonly context_note: string
+}
+
+export interface KnowledgeAnswer extends ChatReply {
+  readonly answer_text: string
+  readonly relation_facts: readonly string[]
+  readonly relation_conflicts: readonly string[]
+  readonly inferred: readonly string[]
+  readonly connections: readonly string[]
+  readonly causal_paths: readonly string[]
+  readonly confidence: number
+  readonly confidence_note: string
+  readonly reasoning_trace: string
 }
 
 interface RequestOptions {
@@ -151,6 +167,32 @@ function parseReply(value: unknown): ChatReply | null {
     used_web: value.used_web,
     learned: value.learned,
     context_note: value.context_note,
+  }
+}
+
+function parseKnowledgeAnswer(value: unknown): KnowledgeAnswer | null {
+  const reply = parseReply(value)
+  if (reply === null || !isObject(value)) return null
+  if (typeof value.answer_text !== 'string') return null
+  if (!isStringArray(value.relation_facts)) return null
+  if (!isStringArray(value.relation_conflicts)) return null
+  if (!isStringArray(value.inferred)) return null
+  if (!isStringArray(value.connections)) return null
+  if (!isStringArray(value.causal_paths)) return null
+  if (typeof value.confidence !== 'number' || !Number.isFinite(value.confidence)) return null
+  if (typeof value.confidence_note !== 'string') return null
+  if (typeof value.reasoning_trace !== 'string') return null
+  return {
+    ...reply,
+    answer_text: value.answer_text,
+    relation_facts: value.relation_facts,
+    relation_conflicts: value.relation_conflicts,
+    inferred: value.inferred,
+    connections: value.connections,
+    causal_paths: value.causal_paths,
+    confidence: value.confidence,
+    confidence_note: value.confidence_note,
+    reasoning_trace: value.reasoning_trace,
   }
 }
 
@@ -370,6 +412,46 @@ export function sendChatMessage(
     'chat.send_message',
     { message: text, character },
     parseReply,
+    options,
+  )
+}
+
+export function askKnowledge(
+  question: string,
+  options: RequestOptions = {},
+): Promise<InteractiveResult<KnowledgeAnswer>> {
+  const text = question.trim()
+  if (!text) {
+    return Promise.resolve({
+      state: 'invalid',
+      result: null,
+      error: {
+        code: 'EMPTY_QUESTION',
+        message: 'Type a knowledge question before asking.',
+        retryable: false,
+        category: 'invalid',
+      },
+      requestId: null,
+    })
+  }
+  if (text.length > MAX_MESSAGE_CHARS) {
+    return Promise.resolve({
+      state: 'invalid',
+      result: null,
+      error: {
+        code: 'QUESTION_TOO_LONG',
+        message: `A knowledge question may be at most ${MAX_MESSAGE_CHARS} characters.`,
+        retryable: false,
+        category: 'invalid',
+      },
+      requestId: null,
+    })
+  }
+  return callInteractive(
+    KNOWLEDGE_ASK_PATH,
+    'knowledge.ask',
+    { question: text },
+    parseKnowledgeAnswer,
     options,
   )
 }

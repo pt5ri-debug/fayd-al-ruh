@@ -9,7 +9,10 @@ The boundary is deliberately narrow and stays inside the existing application:
 
 * the operations are the DA-03 chat/character names (``chat.new_session``,
   ``chat.send_message``, ``chat.get_session``, ``chat.list_sessions``,
-  ``characters.list_available``, ``characters.select``);
+  ``characters.list_available``, ``characters.select``) plus the grounded
+  ``knowledge.ask`` answer (R8-A0.10.02). The answer is a cited conversation
+  turn, never a raw corpus search, so the owner's D-C exclusion of
+  ``knowledge.search`` is unchanged;
 * the caller is authenticated by an **HttpOnly session cookie** minted by this
   loopback server -- React never sees a token, a bearer header, or an owner id;
 * the owner is fixed server-side to the project model's owner. A request cannot
@@ -56,6 +59,7 @@ CHAT_GET_SESSION_OPERATION = "chat.get_session"
 CHAT_LIST_SESSIONS_OPERATION = "chat.list_sessions"
 CHARACTERS_LIST_AVAILABLE_OPERATION = "characters.list_available"
 CHARACTERS_SELECT_OPERATION = "characters.select"
+KNOWLEDGE_ASK_OPERATION = "knowledge.ask"
 
 INTERACTIVE_OPERATIONS: tuple[str, ...] = (
     CHAT_NEW_SESSION_OPERATION,
@@ -64,6 +68,7 @@ INTERACTIVE_OPERATIONS: tuple[str, ...] = (
     CHAT_LIST_SESSIONS_OPERATION,
     CHARACTERS_LIST_AVAILABLE_OPERATION,
     CHARACTERS_SELECT_OPERATION,
+    KNOWLEDGE_ASK_OPERATION,
 )
 
 SESSION_COOKIE = "FAYD_INTERACTIVE_SESSION"
@@ -204,6 +209,17 @@ def _reply_payload(service: Any, reply: Any, character: str) -> dict[str, Any]:
         "used_web": bool(getattr(reply, "used_web", False)),
         "learned": bool(getattr(reply, "learned", False)),
         "context_note": str(getattr(reply, "context_note", lambda: "")() or ""),
+        "answer_text": str(
+            getattr(reply, "answer_text", "") or getattr(reply, "text", "") or ""
+        ),
+        "relation_facts": list(getattr(reply, "relation_facts", ()) or ()),
+        "relation_conflicts": list(getattr(reply, "relation_conflicts", ()) or ()),
+        "inferred": list(getattr(reply, "inferred", ()) or ()),
+        "connections": list(getattr(reply, "connections", ()) or ()),
+        "causal_paths": list(getattr(reply, "causal_paths", ()) or ()),
+        "confidence": float(getattr(reply, "confidence", 0.0) or 0.0),
+        "confidence_note": str(getattr(reply, "confidence_note", "") or ""),
+        "reasoning_trace": str(getattr(reply, "reasoning_trace", "") or ""),
     }
 
 
@@ -375,6 +391,39 @@ class InteractiveChatRuntime:
             with best_effort("persist the interactive conversation turn"):
                 service.save()
             return _reply_payload(service, reply, session.character)
+
+    def ask_knowledge(self, token: str, question: str) -> dict[str, Any]:
+        """Answer one knowledge question from the cited corpus, not the chat."""
+        text = str(question or "").strip()
+        if not text:
+            raise InteractiveChatError(
+                "EMPTY_QUESTION",
+                "Type a knowledge question before asking.",
+                status=400,
+            )
+        if len(text) > MAX_MESSAGE_CHARS:
+            raise InteractiveChatError(
+                "QUESTION_TOO_LONG",
+                f"A knowledge question may be at most {MAX_MESSAGE_CHARS} characters.",
+                status=400,
+            )
+        with self._lock:
+            session = self._get(token)
+            service = self._service(session)
+            try:
+                reply = service.ask_knowledge(text)
+            except Exception as error:
+                raise InteractiveChatError(
+                    "KNOWLEDGE_ANSWER_FAILED",
+                    f"The knowledge engine could not answer ({type(error).__name__}).",
+                    status=500,
+                    next_step=(
+                        "Retry once; if it still fails, open the Conversation "
+                        "workspace and ask there."
+                    ),
+                    retryable=True,
+                ) from error
+            return _reply_payload(service, reply, DEFAULT_CHARACTER)
 
     def history(self, token: str) -> dict[str, Any]:
         with self._lock:
@@ -589,6 +638,46 @@ def chat_new_response(
     )
 
 
+def knowledge_ask_response(
+    request: object, runtime: InteractiveChatRuntime, *, token: str
+) -> tuple[int, dict[str, Any]]:
+    validated, request_id, code = _validated(
+        request,
+        operation=KNOWLEDGE_ASK_OPERATION,
+        payload_keys=frozenset({"question"}),
+    )
+    if validated is None:
+        error = InteractiveChatError(
+            code or "INVALID_REQUEST",
+            "The request did not match the knowledge answer contract.",
+            status=400,
+        )
+        return error.status, _failure(KNOWLEDGE_ASK_OPERATION, request_id, error)
+    if not token:
+        error = InteractiveChatError(
+            "SESSION_REQUIRED",
+            "The interactive session is missing.",
+            status=401,
+            next_step="Reload the Memory workspace to start a session.",
+        )
+        return 401, _failure(KNOWLEDGE_ASK_OPERATION, request_id, error)
+    question = validated["payload"].get("question")
+    if not isinstance(question, str):
+        error = InteractiveChatError(
+            "INVALID_REQUEST", "The question must be text.", status=400
+        )
+        return 400, _failure(KNOWLEDGE_ASK_OPERATION, request_id, error)
+    try:
+        result = runtime.ask_knowledge(token, question)
+    except InteractiveChatError as error:
+        return error.status, _failure(KNOWLEDGE_ASK_OPERATION, request_id, error)
+    return 200, success_response(
+        operation=KNOWLEDGE_ASK_OPERATION,
+        request_id=request_id,
+        result=result,
+    )
+
+
 def characters_list_response(
     request: object, runtime: InteractiveChatRuntime, *, token: str
 ) -> tuple[int, dict[str, Any]]:
@@ -655,6 +744,7 @@ __all__ = [
     "CHAT_SEND_MESSAGE_OPERATION",
     "DEFAULT_CHARACTER",
     "INTERACTIVE_OPERATIONS",
+    "KNOWLEDGE_ASK_OPERATION",
     "SESSION_COOKIE",
     "InteractiveChatError",
     "InteractiveChatRuntime",
@@ -666,4 +756,5 @@ __all__ = [
     "chat_open_response",
     "chat_send_response",
     "cookie_header",
+    "knowledge_ask_response",
 ]
