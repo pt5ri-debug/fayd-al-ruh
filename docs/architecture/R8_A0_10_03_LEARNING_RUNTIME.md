@@ -115,9 +115,9 @@ against the built bundle and the real Python runtime completed:
 
 The same run verified all seven workspaces, Arabic RTL (`learning` text about 5.6–5.8k
 characters and the activity's Arabic title `نشاط التعلّم` present), the return
-to LTR, and light/dark/system themes with no console error. The harness now
-resets the saved locale to English before it starts, so a previously Arabic
-browser cannot make a run depend on order.
+to LTR, and light/dark/system themes with no console error. The CI workflow starts Edge
+with a fresh profile, so the run begins in English; the harness waits for the
+page the workflow opened instead of reloading it.
 
 Python coverage:
 
